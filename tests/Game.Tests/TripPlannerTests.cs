@@ -118,7 +118,8 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
         var flight = Orbiting(); using var desk = new TripDesk(); var failures = new System.Collections.Generic.List<Exception>(); desk.Failed += failures.Add;
         var planner = desk.Planner; desk.Planner = (_, _, _, _, _) => throw new DivideByZeroException();
         desk.Go("Rust"); desk.Update(flight); Assert.True(desk.Searching);
-        for (int i = 0; i < 1000 && desk.Searching; i++) { System.Threading.Thread.Sleep(5); desk.Update(flight); }
+        // Its thread may have to wait for the searches of the other tests.
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 120 && desk.Searching;) { System.Threading.Thread.Sleep(5); desk.Update(flight); }
         Assert.False(desk.Searching); Assert.Null(desk.Plan); Assert.NotNull(desk.Problem); Assert.IsType<DivideByZeroException>(Assert.Single(failures));
         desk.Update(flight); desk.Update(flight); Assert.False(desk.Searching); Assert.Single(failures);
         desk.Planner = planner; desk.Go("Luna"); desk.Finish(flight); Assert.NotNull(desk.Plan); Assert.Null(desk.Problem);
@@ -216,6 +217,19 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
         var node = Assert.Single(flight.Plan.Nodes); Assert.Equal(told!.Node.Tick, node.Tick); Assert.InRange(told.AtSeconds - option.DepartureSeconds, -21600, 2 * 21600); Assert.Equal(option.LeaveDeltaV, told.DeltaV);
         var ahead = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, flight.Plan.Nodes);
         Assert.Contains(ahead.Legs, l => l.AfterNode == 0 && l.Body.Name == "Veil");
+    }
+
+    /// <summary>Most ways to Luna come by a second time a few weeks later. The panel once told how high that one was: 1,883 km, for a burn that passed 22 km over the ground.</summary>
+    [Fact]
+    public void TheFirstPassIsTheOneThatCounts()
+    {
+        var flight = Orbiting(); using var desk = new TripDesk(); desk.Go("Luna"); desk.Finish(flight); desk.Accept(flight, desk.Plan!.Options[0]); desk.Finish(flight); var node = Assert.Single(flight.Plan.Nodes); int twice = 0;
+        for (int i = -60; i <= 60; i++)
+        {
+            var other = node with { DeltaVPnr = node.DeltaVPnr * (1 + i * .0004) }; var ahead = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, [other]);
+            var passes = ahead.Legs.Where(l => l.AfterNode == 0 && l.Body.Name == "Luna").ToArray(); if (passes.Length > 1) twice++; Assert.Same(passes.FirstOrDefault(), ahead.Arrival("Luna"));
+        }
+        Assert.True(twice > 0);
     }
 
     /// <summary>A change too small for new dates still puts the craft elsewhere on its orbit a hundred turns later. The burn has to be for the orbit it is on.</summary>

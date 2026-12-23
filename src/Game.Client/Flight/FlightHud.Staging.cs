@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Game.Client.Ui;
+using Engine.Sim;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
 using Game.Craft;
@@ -113,18 +114,18 @@ internal sealed partial class FlightHud
     private bool _stageDue; private bool _stageCan, _stageTorn;
     private void ReadStageButton(FlightSession session, FlightTelemetry t)
     {
-        var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : []; var command = StageAnalysis.CommandOf(steps); _stageCan = steps.Count > 0 && t.HasControl && t.Condition != HullCondition.Destroyed;
+        var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : []; var command = StageAnalysis.CommandOf(steps); _stageCan = steps.Count > 0 && t.HasControl && t.Condition != HullCondition.Destroyed && !session.AwaitsThrottle;
         _stageTorn = command == StageCommand.DeployParachutes && t.Chutes == ChuteSafety.Unsafe; StageNext = _stageCan ? Naming(command) : null;
         _stageDue = _stageCan && command switch
         {
             StageCommand.Ignition => t.Situation == FlightSituation.Prelaunch && t.Throttle > 0 || session.StageSpent,
             StageCommand.DeployParachutes => t.VerticalSpeed < -5 && t.Chutes is ChuteSafety.Safe or ChuteSafety.Risky, _ => session.StageSpent,
-        };
+        } || _stageCan && t.Mode != VesselMode.Landed && session.EnginesCold && (t.Throttle > 0 || session.Maneuver is { TimeToIgnition: < 60 });
     }
     private void DrawStageButton(FlightSession session, Vector2 at)
     {
         var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : [];
-        string tip = !_stageCan ? steps.Count == 0 ? "That was the last stage." : "The craft does not answer."
+        string tip = !_stageCan ? steps.Count == 0 ? "That was the last stage." : session.AwaitsThrottle ? $"The engine is ready. Open the throttle first. ({services.Keys.NameOf(GameAction.ThrottleFull)})" : "The craft does not answer."
             : _stageTorn ? "Too fast. The parachute would tear off." : $"{string.Join(". ", steps.Select(Sentence))}. ({services.Keys.NameOf(GameAction.Stage)})";
         ImGui.SetCursorScreenPos(at); var kind = _stageTorn ? ButtonKind.Danger : _stageDue ? ButtonKind.Primary : ButtonKind.Normal;
         string sign = services.Pad.InUse && _stageCan ? services.Keys.NameOf(GameAction.Stage) + " " : "";

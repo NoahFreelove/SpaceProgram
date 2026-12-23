@@ -96,7 +96,7 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>What may lie over something else: the ball's square has empty corners, and a menu the pilot opened by clicking belongs on top.</summary>
-    private static bool Allowed(string a, string b) => a == b && a is "lamp" || (a, b) is ("ball", "speed" or "altitude" or "landing") or ("speed" or "altitude" or "landing", "ball") || a is "part" or "card" || b is "part" or "card";
+    private static bool Allowed(string a, string b) => a == b && a is "lamp" || (a, b) is ("ball", "speed" or "altitude" or "landing" or "burn") or ("speed" or "altitude" or "landing" or "burn", "ball") || a is "part" or "card" || b is "part" or "card";
 
     private static List<string> Overlaps(Vector2 room)
     {

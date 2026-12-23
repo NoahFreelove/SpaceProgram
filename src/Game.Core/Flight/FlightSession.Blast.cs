@@ -68,7 +68,7 @@ public sealed partial class FlightSession
         if ((felt & Hit.Place) == 0)
         {
             felt |= Hit.Place;
-            if (distance < 1.2 * blast.CraterRadius) { End(craft, $"It came down on top of {craft.VesselName}", 1000); return all; }
+            if (distance < 1.2 * blast.CraterRadius) { End(craft, $"A rock from the sky came down on top of {craft.VesselName}", 1000); return all; }
         }
         if ((felt & Hit.Light) == 0 && age >= BlastPhysics.BrightestAt(blast.Energy))
         { felt |= Hit.Light; Scorch(craft, blast, site, -away, distance); }

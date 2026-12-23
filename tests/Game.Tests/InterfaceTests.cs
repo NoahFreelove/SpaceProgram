@@ -96,6 +96,15 @@ public class InterfaceTests
         var orbit = TestWorld.Flight(LaunchKind.Orbit); orbit.Tick(); coach.Update(orbit, false); Assert.Equal("map", coach.Current?.Id); coach.Update(orbit, true); Assert.Contains("map", learned); Assert.Equal("plan", coach.Current?.Id); orbit.Plan.Add(new(orbit.Clock.TickCount + 5000, Vec3d.Zero)); coach.Update(orbit, true); Assert.Contains("plan", learned);
     }
 
+    /// <summary>"Go somewhere: plan a trip" stood beside the open trip planner, and came up in the middle of pulling at a burn.</summary>
+    [Fact]
+    public void NobodyIsToldToBeginWhatHeIsDoing()
+    {
+        var flight = TestWorld.Flight(LaunchKind.Orbit); flight.Tick(); var coach = new FlightCoach(TestWorld.Content, new List<string> { "map" }); coach.Update(flight, true); Assert.Equal("plan", coach.Current?.Id);
+        flight.Plan.Add(new(flight.Clock.TickCount + 5000, Vec3d.Zero)); coach.Planning = true; coach.Update(flight, true); Assert.NotEqual("trip", coach.Current?.Id);
+        coach.Planning = false; coach.Update(flight, true); Assert.Equal("trip", coach.Current?.Id);
+    }
+
     [Fact]
     public void CaptureHelperTurnsTheCraftWhereItSays()
     {

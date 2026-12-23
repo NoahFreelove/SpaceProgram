@@ -17,7 +17,7 @@ internal sealed class NewCareerOverlay(CareerStore store) : Overlay
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         float y = min.Y;
-        canvas.Text(Fonts.Body, new(min.X, y), "A cape, a fence, a kettle, and a rocket. It needs somebody in charge.", Theme.Color(Theme.Dim));
+        canvas.Text(Fonts.Body, new(min.X, y), "A very small space programme needs somebody in charge.", Theme.Color(Theme.Dim));
         y += 42;
         bool enter = Field("What the programme is called", "name", ref _name, 40, null);
         enter |= Field("Luck (optional)", "seed", ref _seed, 24, "Any word or number. The same one deals the same contracts and recruits.");

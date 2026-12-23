@@ -11,6 +11,26 @@ internal readonly record struct TileOrder(PlanetSurface Surface, LodPatchId Id, 
     public bool Matches(in TileOrder other) => Id == other.Id && ReferenceEquals(Surface, other.Surface);
 }
 
+/// <summary>What the background is asked for when two pictures are painted in turn, as on the start screen: a globe, and small pictures of the other worlds.</summary>
+/// <remarks>Every picture replaces the wish list. What the picture before it still lacks, on bodies that are not in this one, stays on the list; otherwise
+/// nobody would ever build it.</remarks>
+internal sealed class TileWishes
+{
+    private readonly List<TileOrder> _before = [], _all = [];
+
+    /// <param name="orders">What this picture lacks.</param>
+    /// <param name="here">Whether a surface is in this picture.</param>
+    internal List<TileOrder> With(List<TileOrder> orders, Func<PlanetSurface, bool> here)
+    {
+        _all.Clear(); _all.AddRange(orders); foreach (var order in _before) if (!here(order.Surface)) _all.Add(order);
+        _before.Clear(); _before.AddRange(orders); return _all;
+    }
+    /// <summary>Has been built.</summary>
+    internal void Done(in TileOrder order) { for (int i = _before.Count - 1; i >= 0; i--) if (_before[i].Matches(order)) _before.RemoveAt(i); }
+    internal void Forget(PlanetSurface surface) { for (int i = _before.Count - 1; i >= 0; i--) if (ReferenceEquals(_before[i].Surface, surface)) _before.RemoveAt(i); }
+    internal void Clear() => _before.Clear();
+}
+
 /// <summary>A tile that is ready to draw.</summary>
 internal sealed class SurfaceTile(LodPatchId id, SurfaceTile? parent, int slot)
 {

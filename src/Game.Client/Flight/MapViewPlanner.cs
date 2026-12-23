@@ -87,10 +87,9 @@ internal sealed partial class MapView
 
         ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 42));
         if (Kit.Button("Delete", new(82, 30), ButtonKind.Danger)) { session.Plan.Remove(node); _node = -1; Kit.EndPanel(); return; }
-        double half = StageAnalysis.BurnSeconds(session.StagesForBurn, total / 2), early = double.IsFinite(half) ? half : 0;
         ImGui.SetCursorScreenPos(new(x + 90, min.Y + size.Y - 42));
-        if (Kit.Button("Warp to burn", new(w - 90, 30), ButtonKind.Primary, until - early > 25 && _node == 0))
-            session.WarpTo(session.Clock.CurrentSeconds + until - early - 20);
+        // With its handles still at nothing there is no burn to go to.
+        if (Kit.Button("Warp to the burn", new(w - 90, 30), total > .05 ? ButtonKind.Primary : ButtonKind.Normal, total > .05 && _node == 0 && session.CanWarpToBurn, FlightHud.BurnTip)) session.WarpToBurn();
         Lead("node", first); Kit.EndPanel(); if (changed || shift != 0) Edit(session, node with { DeltaVPnr = dv, Tick = Math.Max(session.Clock.TickCount + 1, node.Tick + shift) });
     }
 

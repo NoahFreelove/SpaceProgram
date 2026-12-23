@@ -57,32 +57,33 @@ internal sealed partial class FlightHud
 
     /// <summary>Close enough to get ready for, or not possible as it is planned. Whoever has to do something about it wants to know now.</summary>
     private static bool Soon(FlightSession session, ManeuverReadout m) => m.Started || m.TimeToIgnition < 180 || !double.IsFinite(m.BurnSeconds) || session.EnginesOff;
-    /// <summary>Guidance for the next planned burn: all of it when it is close, and until then only how long there is.</summary>
-    private void DrawBurn(FlightSession session, Vector2 bottom)
+    internal const string BurnTip = "Points the craft along the burn, and stops in good time before the engine has to light";
+    /// <summary>Guidance for the next planned burn, to the right of the ball: all of it when it is close, and until then only how long there is.</summary>
+    /// <param name="corner">Its lower left corner.</param>
+    private void DrawBurn(FlightSession session, Vector2 corner)
     {
-        if (Planning || session.Maneuver is not { } m) return; bool full = Panels.Of(Instrument.Burn) == Extent.Full; var size = new Vector2(full ? 452 : 250, full ? 50 : 38);
-        var min = Canvas.Snap(bottom - new Vector2(size.X / 2, size.Y)); Panels.Shown(Instrument.Burn); var canvas = Open(Instrument.Burn, "burn", min, size); var calendar = CalendarOf(session);
-        bool late = m.TimeToIgnition < 0, burning = session.Active.Engines.Count > 0, possible = double.IsFinite(m.BurnSeconds) && !session.EnginesOff;
-        uint dim = Theme.Color(Theme.Dim); float middle = min.Y + size.Y / 2; string left = calendar.Duration(Math.Abs(m.Started ? m.TimeToNode : m.TimeToIgnition));
-        Icons.Draw(canvas, Icon.Maneuver, new(min.X + (full ? 26 : 20), middle), full ? 11 : 9, Theme.Color(Theme.Plan)); float x = min.X + 48, top = min.Y + 10;
-        if (full)
+        if (Planning || session.Maneuver is not { } m || BurnTold && !Soon(session, m)) return; bool full = Panels.Of(Instrument.Burn) == Extent.Full, late = m.TimeToIgnition < 0, possible = double.IsFinite(m.BurnSeconds) && !session.EnginesOff;
+        // Whoever warps there is turned on the way. Whoever is there already has to be told that the craft points elsewhere.
+        bool hurried = session.WarpTarget is not null, warp = !hurried && session.CanWarpToBurn, turn = !hurried && !warp && possible && session.Controls.Sas != SasMode.Maneuver && CanHold(session, SasMode.Maneuver), press = hurried || warp || turn;
+        float height = Panels.Tall(Instrument.Burn, full ? press ? 98 : 64 : 38); var size = new Vector2(WingWidth, height); var min = Canvas.Snap(corner - new Vector2(0, height)); Panels.Shown(Instrument.Burn);
+        var canvas = Open(Instrument.Burn, "burn", min, size); var calendar = CalendarOf(session); uint dim = Theme.Color(Theme.Dim); float x = min.X + 14, right = min.X + size.X - 14; string wait = calendar.Duration(Math.Abs(m.TimeToIgnition));
+        if (!full)
         {
-            canvas.Text(Fonts.Small, new(x, top), "Burn remaining", dim); canvas.Text(Fonts.Number, new(x, min.Y + 25), Format.DeltaV(m.RemainingDeltaV), Theme.Color(Theme.Text));
-            Kit.SegmentedBar(canvas, new(x + 118, min.Y + 28), new(112, 7), m.RemainingDeltaV / Math.Max(m.TotalDeltaV, 1e-6), Theme.Accent, 8);
-            if (possible)
-            {
-                canvas.Text(Fonts.Small, new(x + 118, top), "Burn time", dim);
-                canvas.Text(Fonts.Strong, new(x + 230, top), calendar.Duration(Math.Ceiling(m.BurnSeconds)), Theme.Color(Theme.Text), new(1, 0));
-            }
-            else canvas.Text(Fonts.Strong, new(x + 118, top), session.EnginesOff ? "Engine shut down" : session.Telemetry.TotalDeltaV > 0 ? "Not enough fuel" : "No fuel", Theme.Color(Theme.Danger));
-            canvas.Text(Fonts.Small, new(x + 252, top), m.Started ? "Node" : late ? "Late by" : "Ignition in", dim);
-            canvas.Text(Fonts.Number, new(x + 252, min.Y + 25), left, Theme.Color(late && !burning && !m.Started ? Theme.Warning : Theme.Accent));
+            Icons.Draw(canvas, Icon.Maneuver, new(min.X + 20, min.Y + 19), 9, Theme.Color(Theme.Plan)); canvas.Text(Fonts.Strong, new(min.X + 36, min.Y + 19), Fonts.Strong.Fit($"Burn in {wait}", press ? 100 : 154), Theme.Color(Theme.Text), new(0, .5f));
+            if (press) Hurry("Warp", new(min.X + size.X - 64, min.Y + 6), new(58, 26), ButtonKind.Normal); Shut(Instrument.Burn, false); return;
         }
-        else canvas.Text(Fonts.Strong, new(min.X + 38, middle), $"Burn in {left}", Theme.Color(Theme.Text), new(0, .5f));
-        ImGui.SetCursorScreenPos(new(min.X + size.X - 68, middle - 13));
-        if (session.WarpTarget is not null) { if (Kit.Button("Stop", new(60, 26))) session.CancelWarp(); }
-        else if (Kit.Button("Warp", new(60, 26), enabled: m.TimeToIgnition > 25, tip: "Warp to 20 seconds before ignition"))
-            session.WarpTo(session.Clock.CurrentSeconds + m.TimeToIgnition - 20);
-        Shut(Instrument.Burn, false);
+        string length = possible ? calendar.Duration(Math.Ceiling(m.BurnSeconds)) : ""; var ink = Theme.Color(Theme.Text);
+        canvas.Text(Fonts.Small, new(x, min.Y + 10), m.Started ? "Left to burn" : "Burn", dim); canvas.Text(Fonts.Number, new(x, min.Y + 25), Format.DeltaV(m.RemainingDeltaV), ink);
+        if (possible) { canvas.Text(Fonts.Small, new(right, min.Y + 10), m.Started ? "Time left" : late ? "Late by" : "Ignition in", dim, new(1, 0)); canvas.Text(Fonts.Number, new(right, min.Y + 25), m.Started ? length : wait, Theme.Color(late && !m.Started ? Theme.Warning : Theme.Accent), new(1, 0)); }
+        else canvas.Text(Fonts.Small, new(right, min.Y + 28), session.EnginesOff ? "Engine shut down" : session.Telemetry.TotalDeltaV > 0 ? "Not enough fuel" : "No fuel", Theme.Color(Theme.Danger), new(1, 0));
+        Kit.SegmentedBar(canvas, new(x, min.Y + 49), new(size.X - 28, 6), m.RemainingDeltaV / Math.Max(m.TotalDeltaV, 1e-6), Theme.Accent, 8);
+        if (press) Hurry("Warp to the burn", new(min.X + 8, min.Y + 64), new(size.X - 16, 26), turn ? ButtonKind.Primary : ButtonKind.Normal); Shut(Instrument.Burn, false);
+
+        void Hurry(string label, Vector2 at, Vector2 room, ButtonKind kind)
+        {
+            ImGui.SetCursorScreenPos(at); if (hurried) { if (Kit.Button("Stop", room)) session.CancelWarp(); }
+            else if (warp) { if (Kit.Button(label, room, kind, tip: BurnTip)) session.WarpToBurn(); }
+            else if (Kit.Button(room.X > 100 ? "Point at the burn" : "Point", room, kind, tip: Describe(SasMode.Maneuver, true))) session.Controls.Sas = SasMode.Maneuver;
+        }
     }
 }

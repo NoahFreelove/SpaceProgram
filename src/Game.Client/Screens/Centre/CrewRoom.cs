@@ -17,6 +17,8 @@ internal sealed class CrewRoom(SpaceCentreScreen centre) : Room(centre)
     internal override string Host => "rendell";
     internal override string Mood => _tab == 2 ? "deep" : "meridian";
     internal override void Update(double seconds) => _age += seconds;
+    /// <summary>Whoever comes because there is somebody new to meet finds them, not the people already here.</summary>
+    internal void Greet() { if (Centre.Attention(Place) > 0) Show(1); }
     internal void Show(int tab) { if (_tab == tab) return; _tab = tab; _selected = null; _age = 0; }
 
     internal static string TradeOf(CrewRole role) => role switch { CrewRole.Pilot => "Pilot", CrewRole.Engineer => "Engineer", _ => "Scientist" };

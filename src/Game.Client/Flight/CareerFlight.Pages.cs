@@ -37,7 +37,7 @@ internal sealed partial class CareerFlight
             canvas.Text(Fonts.Strong, new(x, y + 9), Fonts.Strong.Fit(o.Experiment.Name, width - 92), Theme.Color(ready ? Theme.Text : Theme.Dim),
                 new(0, .5f));
             string line = o.Job is { } job ? $"For {job}" : ready ? o.Value < .05 ? "Nothing new here"
-                : $"Worth {Units.Count(Math.Round(o.Value, 1))}{(o.Experiment.PerBiome ? $", {o.Biome.ToLowerInvariant()}" : "")}" : o.Blocked;
+                : $"Worth {Units.Count(Math.Round(o.Value, 1))}{(o.Experiment.PerBiome ? $" · {o.Biome}" : "")}" : o.Blocked;
             canvas.Text(Fonts.Small, new(x, y + 26), Fonts.Small.Fit(line, width - (ready ? 92 : 0)),
                 Theme.Color(ready ? Marks.Science : Theme.Faint), new(0, .5f));
             if (ready)

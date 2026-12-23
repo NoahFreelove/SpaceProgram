@@ -84,7 +84,8 @@ internal sealed record Measure(string Name, Func<FlightFacts, double> Read, Func
 }
 
 /// <summary>Any telemetry number inside a range. <c>altitude</c>, <c>speed</c> and <c>mach</c> are shorthands.</summary>
-internal sealed class MeasureObjective(Measure measure, Bounds range, string? body, bool limit) : Objective
+/// <param name="home">The world everybody means when they name none.</param>
+internal sealed class MeasureObjective(Measure measure, Bounds range, string? body, bool limit, string home) : Objective
 {
     public override bool Latches => !limit;
     internal override IEnumerable<string> Bodies => body is null ? [] : [body];
@@ -93,7 +94,7 @@ internal sealed class MeasureObjective(Measure measure, Bounds range, string? bo
         p.Done && Latches ? (1, "") : (body is null || Same(body, f.Body.Name) ? range.Fraction(measure.Read(f)) : 0, measure.Unit(measure.Read(f)));
     protected override string Describe()
     {
-        string where = body is null ? "" : $" at {body}";
+        string where = body is null || Same(body, home) ? "" : $" at {body}";
         return measure.Name switch
         {
             "altitude" when range is { Min: { } a, Max: null } => $"Climb above {Units.Distance(a)}{where}",
