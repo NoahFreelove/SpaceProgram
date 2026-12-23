@@ -134,9 +134,9 @@ radius defaults to `2*mu/c²`; forces and capture remain Newtonian.
 `promoteNBody` with an `aim` sends one of its bodies into another:
 
 ```json
-{"id":"luna-falls","trigger":{"type":"atTime","seconds":120},"effects":[
+{"id":"luna-falls","trigger":{"type":"atTime","seconds":75600},"effects":[
   {"type":"promoteNBody","bodies":["Terra","Luna"],
-   "aim":{"body":"Luna","at":"Terra","afterSeconds":14400,"impactParameter":0.65}}]}
+   "aim":{"body":"Luna","at":"Terra","afterSeconds":20600,"impactParameter":0.65}}]}
 ```
 
 | `aim` | |
@@ -148,7 +148,8 @@ radius defaults to `2*mu/c²`; forces and capture remain Newtonian.
 The push itself is not explained: something in your story has to do it. The planet of two moons belongs into `bodies` too.
 
 What the contact does is not for the author to say. It follows from the masses, the speed and the angle: one world with a ring, one
-with a basin in it, a graze after which both go on, or rubble. The rules and their sources are in PRECISION.md, section 91. `collide` in the
+with a basin in it, a graze after which both go on, or rubble. Very fast ones (a short `afterSeconds` over a long way) leave nothing of
+either, and what their planet cannot hold goes round the sun. The rules and their sources are in PRECISION.md, section 91. `collide` in the
 `resolution` only sets the number of pieces and the seed; without it the same thing happens. Any two worlds that touch in a window collide,
 aimed or not, unless the `resolution` of that event says itself what becomes of one of the two (`disrupt`, `removeBody`, `nudgeBody`).
 
@@ -159,6 +160,15 @@ Afterwards:
 - A melted world has new ground: no craters, sea, named places or known biomes. It cools within some weeks, and until then it burns what comes near.
 - Craft on either world are lost if it melts or breaks up. Whoever stands far from the blow has until the front comes round.
 - `atTime` events that need a world which is gone are `Skipped`, as ever.
+
+**What one sees** follows from the same record, so there is nothing to describe: the falling moon cracks open, the flash, the curtain of
+rock, the fire round the globe, and new ground that cools. Only how a melted world looks in the end is yours. Write `planets/<id>-remade`
+for one world, or replace `planets/new-ground` for all that have none of their own; both are ordinary looks (see MODDING.md). The air of
+the old world stays over it and is thick with dust for a few weeks, unless the new look has an `atmosphere` itself.
+
+**The light** at the place depends on the hour. A set that is composed for one evening says `onTheCalendar` (see below), or it happens at
+night for half of all players. Give two worlds that both go round the sun a date of their own (`atTime`) rather than a trigger that comes as
+a surprise: their way takes a second or two to find, and with a date the game has found it before anybody waits for it.
 
 A way that cannot be found makes the event `Failed` with `collision-no-course` and leaves everything as it was. The star itself cannot be hit, and systems with a
 pair of suns refuse windows altogether.

@@ -1075,7 +1075,8 @@ optional `description` and `world`, and a list of `events`. Each event has a tri
 ```
 
 Whole worlds can be sent into each other as well: see "Worlds that collide" in EVENT-AUTHORING.md. In flight,
-`worldsClosing` comes a minute and a half before.
+`worldsClosing` comes a minute and a half before. A world that has melted looks like `planets/<id>-remade`, if there is one, and otherwise
+like `planets/new-ground`.
 
 Dates count from the launch after a mission runs `startEvents`. All triggers, effects, headlines and
 limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the core sets do, day by day,
