@@ -60,7 +60,7 @@ internal sealed partial class HangarScreen : IScreen
         Bench.Camera.Margins = (Margin + ShelfPanel.Width, Margin + CraftPanel.Width, BarHeight, StripHeight + Margin * 2);
         if (!_framed) { Bench.FrameAll(); Bench.Camera.Settle(Bench.Screen); _framed = true; }
 
-        var pointer = ReadPointer(); bool pressed = pointer.Left && !_pressed, lifted = Bench.HoldingLifted; _pressed = pointer.Left;
+        var pointer = ReadPointer(seconds); bool pressed = pointer.Left && !_pressed, lifted = Bench.HoldingLifted; _pressed = pointer.Left;
         TurnWithKeys(seconds); Bench.Update(pointer, seconds);
         // The press that throws a part away must not pick up a new one from the card underneath.
         if (pressed) _shelfBlocked = lifted && Bench.Held is null;
@@ -68,8 +68,9 @@ internal sealed partial class HangarScreen : IScreen
         _services.Audio.SetMood("hangar"); KeepDraft(seconds);
     }
 
-    private HangarPointer ReadPointer()
+    private HangarPointer ReadPointer(double seconds)
     {
+        if (WithPad) { _leftDown = _rightDown = false; _wheel = 0; return ReadPadPointer(seconds); }
         var ui = _services.Ui; var at = ui.Pointer; bool scripted = ui.ScriptedPointer is not null, covered = Covered(at);
         bool left = scripted ? ui.ScriptedPress : _leftDown || _mouse?.IsButtonPressed(MouseButton.Left) == true;
         bool right = !scripted && (_rightDown || _mouse?.IsButtonPressed(MouseButton.Right) == true), middle = !scripted
@@ -100,12 +101,12 @@ internal sealed partial class HangarScreen : IScreen
 
     public void DrawUi(double seconds)
     {
-        var screen = _services.Ui.Size; DrawOverlay();
+        var screen = _services.Ui.Size; Focus.Allowed = true; Focus.Scope("hangar"); DrawOverlay();
         if (Shelf.Draw(new(Margin, BarHeight + Margin), screen.Y - BarHeight - Margin * 2, Bench.Held) is { } taken && !_shelfBlocked
             && !Overlays.Any)
             Bench.Take(taken.Id);
         Panel.Draw(new(screen.X - Margin - CraftPanel.Width, BarHeight + Margin), screen.Y - BarHeight - Margin * 2, Bench.Hovered);
-        DrawBar(screen); DrawStrip(screen); DrawWelcome(screen); DrawMenu(screen);
+        DrawBar(screen); DrawStrip(screen); DrawWelcome(screen); Panel.DrawPlaces(); DrawMenu(screen); OfferHall(); DrawPadMarks(screen);
         _toasts.Draw(Canvas.Foreground, new(Middle(screen), BarHeight + 16), seconds); Overlays.Draw(seconds);
     }
 
@@ -127,8 +128,13 @@ internal sealed partial class HangarScreen : IScreen
     {
         if (Overlays.KeyDown(key)) return;
         if (key == Key.Escape) { Escape(); return; }
-        bool shift = KeyDown(Key.ShiftLeft, Key.ShiftRight);
-        switch (_services.Keys.HangarActionFor(key, Control))
+        if (_services.Keys.HangarActionFor(key, Control) is { } action) Do(action, KeyDown(Key.ShiftLeft, Key.ShiftRight));
+        else if (_services.Keys.ActionFor(key) == GameAction.Help) Overlays.Push(new HangarHelpOverlay());
+    }
+
+    private void Do(GameAction action, bool shift = false)
+    {
+        switch (action)
         {
             case GameAction.HangarUndo: if (shift) Bench.Redo(); else Bench.Undo(); break;
             case GameAction.HangarRedo: Bench.Redo(); break;
@@ -140,12 +146,18 @@ internal sealed partial class HangarScreen : IScreen
             case GameAction.HangarSymmetry: Bench.CycleSymmetry(shift ? -1 : 1); break;
             case GameAction.HangarAngleSnap: ToggleSteps(); break;
             case GameAction.HangarFrame: Bench.FrameAll(); break;
-            case GameAction.HangarTurnLeft: Bench.Nudge(-1, 0); break;
-            case GameAction.HangarTurnRight: Bench.Nudge(1, 0); break;
-            case GameAction.HangarRaise: Bench.Nudge(0, 1); break;
-            case GameAction.HangarLower: Bench.Nudge(0, -1); break;
-            case null when _services.Keys.ActionFor(key) == GameAction.Help: Overlays.Push(new HangarHelpOverlay()); break;
+            case GameAction.HangarTurnLeft: Nudge(-1, 0); break;
+            case GameAction.HangarTurnRight: Nudge(1, 0); break;
+            case GameAction.HangarRaise: Nudge(0, 1); break;
+            case GameAction.HangarLower: Nudge(0, -1); break;
         }
+    }
+    private void Nudge(int around, int along)
+    {
+        // What was nudged stays there until the stick or the cross moves on.
+        if (Bench.Nudge(around, along)) { if (WithPad) Focus.Loose = _hand; return; }
+        if (!WithPad || Bench.Held is not null) return;
+        if (around != 0) Bench.Camera.Turn(new(-around * 40, 0)); else Bench.Slide(along * Bench.Camera.Distance * .08);
     }
 
     /// <summary>Lets go of one thing at a time and only then offers the way out.</summary>

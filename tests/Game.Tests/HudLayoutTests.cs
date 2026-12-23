@@ -43,7 +43,7 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
         ImGui.SetCurrentContext(_context); var window = new Vector2(width, height); float scale = UiHost.FittedScale(window, preference); var io = ImGui.GetIO();
         if (_fonts != scale)
         {
-            Fonts.Load(TestWorld.Content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, scale, _pinned); io.Fonts.Build(); io.Fonts.GetTexDataAsRGBA32(out nint _, out _, out _); io.Fonts.SetTexID(1);
+            Fonts.Load(TestWorld.Content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, scale, _pinned, UiHost.IsSmall(window)); io.Fonts.Build(); io.Fonts.GetTexDataAsRGBA32(out nint _, out _, out _); io.Fonts.SetTexID(1);
             Fonts.Measure(_fonts = scale);
         }
         io.DisplaySize = window / scale; io.DeltaTime = 1 / 60f; Theme.Apply(); return io.DisplaySize;

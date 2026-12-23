@@ -13,8 +13,11 @@ internal enum HangarCue { Pick, Snap, Place, Reject, Discard, PutBack, Undo, Adj
 /// <summary>The mouse for one frame, in design units. Tests and capture scenes make these up.</summary>
 /// <param name="OverPanel">On the interface rather than in the hall.</param>
 /// <param name="OverBin">On the part of the interface that takes parts back.</param>
+/// <param name="On">The very part that is meant, whatever stands in front of it. A pad walks from part to part.</param>
+/// <param name="Joint">The same for a place to put one.</param>
 internal readonly record struct HangarPointer(Vector2 At, bool Left = false, bool Right = false, bool Middle = false, float Wheel = 0,
-    bool Shift = false, bool Alt = false, bool OverPanel = false, bool OverBin = false);
+    bool Shift = false, bool Alt = false, bool OverPanel = false, bool OverBin = false,
+    string? On = null, SnapPort? Joint = null);
 
 /// <summary>
 /// The assembly bench: a craft, a hand and a camera. It turns pointer movement into edits and knows nothing about
@@ -56,6 +59,8 @@ internal sealed partial class HangarBench
 
     /// <summary>Length of the longest part put down last, metres.</summary>
     internal double LastPlacedSize { get; private set; }
+    /// <summary>Its node.</summary>
+    internal string? LastPlaced { get; private set; }
 
     internal event Action<HangarCue>? Cue;
     /// <summary>Something to tell the player in words. True for a complaint.</summary>
@@ -82,7 +87,7 @@ internal sealed partial class HangarBench
     {
         _left = Grip.None; if (pointer.OverPanel && !(Held is not null && pointer.OverBin)) return;
         if (Held is not null) { Find(pointer, lens); PutDown(pointer); return; }
-        _pressedAt = pointer.At; _pressedOn = Pick(pointer.At, lens); _left = _pressedOn is null ? Grip.Turning : Grip.Pressed;
+        _pressedAt = pointer.At; _pressedOn = pointer.On ?? Pick(pointer.At, lens); _left = _pressedOn is null ? Grip.Turning : Grip.Pressed;
     }
     private void StartDrag(in HangarPointer pointer)
     {
@@ -157,7 +162,7 @@ internal sealed partial class HangarBench
             var result = Editor.SetDown(held, Snap.Where!); if (!result.Ok) { Complain(result.Message); return; }
             var again = pointer.Shift && Snap.Where!.Parent is not null ? Editor.Copy(result.Id!) : null;
             Vec3d from = Snap.Where!.At switch { DesignSocket.Bottom => -Vec3d.UnitY, DesignSocket.Top => Vec3d.UnitY, _ => Vec3d.UnitX };
-            Release(); Rebuild(); Settle(result.Id!, from); LastPlacedSize = held.Parts.Max(p => PartDimensions.Height(_parts.Find(p.Part)!));
+            Release(); Rebuild(); Settle(result.Id!, from); LastPlaced = result.Id; LastPlacedSize = held.Parts.Max(p => PartDimensions.Height(_parts.Find(p.Part)!));
             Cue?.Invoke(HangarCue.Place);
             if (again is not null) Hold(again);
         }
@@ -260,15 +265,15 @@ internal sealed partial class HangarBench
     {
         if (Held is null)
         {
-            Hovered = pointer.OverPanel || _left == Grip.Turning || _right is Grip.Turning or Grip.Sliding ? null : Pick(pointer.At, lens); return;
+            Hovered = pointer.OverPanel || _left == Grip.Turning || _right is Grip.Turning or Grip.Sliding ? null : pointer.On ?? Pick(pointer.At, lens); return;
         }
-        var before = Snap; Snap = pointer.OverPanel ? SnapResult.Nothing : Search(pointer.At, lens);
+        var before = Snap; Snap = pointer.OverPanel ? SnapResult.Nothing : Search(pointer.At, lens, pointer.Joint);
         if (Snap.Fits && (before.Where?.Parent, before.Where?.At, before.Instance, before.Fits) != (Snap.Where!.Parent, Snap.Where.At, Snap.Instance,
             true))
             Cue?.Invoke(HangarCue.Snap);
     }
 
-    private SnapResult Search(Vector2 at, in HangarLens lens)
+    private SnapResult Search(Vector2 at, in HangarLens lens, SnapPort? joint = null)
     {
         var held = Held!; SnapResult Result(Placement where, string? instance) => new(where, Editor.Check(held, where), instance);
         if (Editor.Design.Parts.Count == 0) return Result(new(null), null);
@@ -277,6 +282,8 @@ internal sealed partial class HangarBench
         var first = _parts.Find(held.First.Part)!; bool stacks = PartRules.CanStack(first), hangs = PartRules.CanMountOnSide(first);
         var ray = lens.Through(at); var view = lens; double Reach(SnapPort p) => Model(p.Socket).Reach(p.Socket);
         var (port, distance) = PartSnapping.NearestPort(Ports, true, Reach, lens, at);
+        if (joint is not null && Ports.FirstOrDefault(p => p.Instance == joint.Instance && p.Socket == joint.Socket) is { } meant)
+            return meant.Socket != DesignSocket.Side ? Result(new(meant.Node, meant.Socket), meant.Instance) : OnSeparator(meant, ray, view, Result);
         float near = port is null ? 0 : (float)Math.Clamp(Model(port.Socket).Radius * lens.UnitsPerMetre(port.Position), 26, 90);
         // A tank fits both a joint and a wall; close to a joint the joint is what was meant.
         if (port is not null && distance < (hangs && stacks && port.Socket != DesignSocket.Side ? Math.Min(near, 34) : near + 14))

@@ -33,7 +33,7 @@ internal sealed partial class MapView : IDisposable
     {
         var home = session.World.Site().Body; bool air = session.System.Bodies.Any(b => b.Name == name && b.Atmosphere is not null);
         _tripOf = session; ShowTrip(true); _choosing = false; _chosen = double.NaN; _desk.Go(name, name == home && air ? TripArrival.Air : TripArrival.Orbit);
-        if (name != session.Vessel.Parent.Name) session.Target = name; ShowWay(session, name);
+        if (name != session.Vessel.Parent.Name) session.Target = name; ShowWay(session, name); Lead("trip", true);
     }
     /// <summary>Backs off until both ends of the trip are in the picture.</summary>
     private void ShowWay(FlightSession session, string name)
@@ -80,9 +80,9 @@ internal sealed partial class MapView : IDisposable
             if (Kit.Button(list ? "Back##trip" : "Change", new(62, 24), ButtonKind.Quiet)) { _choosing = !_choosing; _askedFrom = null; }
         }
         ImGui.SetCursorScreenPos(new(min.X + 2, min.Y + 40)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-        ImGui.BeginChild("trip-body", new(TripWidth - 4, height - 48)); var inner = Canvas.Window; var top = ImGui.GetCursorScreenPos(); top.X = x;
+        ImGui.BeginChild("trip-body", new(TripWidth - 4, height - 48)); var inner = Canvas.Window; Ui.Focus.Region(); int first = Ui.Focus.Mark(); var top = ImGui.GetCursorScreenPos(); top.X = x;
         float end = list ? DrawPlaces(inner, session, top, w) : DrawPlan(inner, session, hud, top, w, now);
-        ImGui.SetCursorScreenPos(new(x, end)); ImGui.Dummy(new(1, 1)); _tripHeight = end - top.Y + 50; ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel();
+        ImGui.SetCursorScreenPos(new(x, end)); ImGui.Dummy(new(1, 1)); _tripHeight = end - top.Y + 50; Lead("trip", first); ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel();
     }
 
     private double? DueAt(string? name) { foreach (var w in Wanted) if (w.Body == name) return w.Due; return null; }
@@ -271,10 +271,12 @@ internal sealed partial class MapView : IDisposable
         {
             var spot = Spot(o.DepartureSeconds, o.Window?.TotalDeltaV ?? least); bool on = o == option; canvas.Disc(spot, on ? 5 : 3.2f, Theme.Color(on ? Theme.Accent : ReachColor(plan, o, session)));
         }
-        if (Kit.Hit("dates", at, new(w, height), out bool over, out _) && plan.Options.MinBy(o => Math.Abs(Spot(o.DepartureSeconds, 0).X - ImGui.GetIO().MousePos.X)) is { } picked) _chosen = picked.DepartureSeconds;
+        if (Kit.Hit("dates", at, new(w, height), out bool over, out _, slides: true) && !Ui.Focus.Shown && plan.Options.MinBy(o => Math.Abs(Spot(o.DepartureSeconds, 0).X - ImGui.GetIO().MousePos.X)) is { } picked) _chosen = picked.DepartureSeconds;
+        if (Ui.Focus.Slide(ImGui.GetItemID()) is var step and not 0)
+        { var days = plan.Options.OrderBy(o => o.DepartureSeconds).ToList(); _chosen = days[Math.Clamp(days.FindIndex(o => o == option) + step, 0, days.Count - 1)].DepartureSeconds; }
         if (over)
         {
-            double when = from + span * Math.Clamp((ImGui.GetIO().MousePos.X - at.X) / w, 0, 1); var c = costs.MinBy(k => Math.Abs(k.DepartureSeconds - when));
+            double when = from + span * Math.Clamp(((Ui.Focus.Shown ? Spot(option.DepartureSeconds, 0).X : ImGui.GetIO().MousePos.X) - at.X) / w, 0, 1); var c = costs.MinBy(k => Math.Abs(k.DepartureSeconds - when));
             Kit.Tooltip(double.IsFinite(c.DeltaV) ? $"{Format.DeltaV(c.DeltaV)} to get there{(plan.Arrival == TripArrival.Pass ? "" : " and stop")}" : "No way there", Capital(_hud!.CalendarOf(session).Day(c.DepartureSeconds)));
         }
         return at.Y + height + 5;
@@ -334,7 +336,7 @@ internal sealed partial class MapView : IDisposable
             void Part(double a, double b, Vector4 color, string tip, string id)
             {
                 float l = Along(a), r = Along(b); if (r - l < 1.5f) return; canvas.Fill(new(l, y), new(r - 1.5f, y + thick), Theme.Color(color, b <= have ? .95f : .45f), 1.5f);
-                Kit.Hit(id, new(l, y - 3), new(r - l, thick + 6), out _, out _, tip);
+                Kit.Hit(id, new(l, y - 3), new(r - l, thick + 6), out _, out _, tip, true);
             }
             Part(0, go, Theme.Plan, $"Leaving: {Format.DeltaV(go)}" + (plan.Meeting is null && plan.Step is (TripStep.Leave or TripStep.Launch) ? $", {TripPlanner.Reserve:0} of it kept back for steering" : "") + (plan.AscentDeltaV > 0 ? $", of which {Format.DeltaV(plan.AscentDeltaV)} is the climb to orbit" : ""), "purse-go"); Part(go, one, Theme.Encounter, $"Stopping: {Format.DeltaV(one - go)}", "purse-stop");
             Part(one, all, Theme.Orbit, $"Coming home: {Format.DeltaV(all - one)}", "purse-home"); float mark = Along(have); canvas.Fill(new(mark - 1, y - 4), new(mark + 1, y + thick + 4), Theme.Color(Theme.Text)); y += thick + 11;

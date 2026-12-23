@@ -138,6 +138,8 @@ internal sealed class EventCamera
         double yaw = _camera.Yaw, pitch = _camera.Pitch; _camera.Update(mouse, allowed, settings); if (Active) {
         _yaw += _camera.Yaw - yaw; _pitch += _camera.Pitch - pitch; } }
 
+    internal void Turn(double right, double up) { _yaw -= right; _pitch -= up; }
+
     internal void Frame(FlightSession session, double frameSeconds)
     {
         if (!Active) return; if (Suggest(session) is not { } shot) { Stop(); return; }
@@ -169,12 +171,12 @@ internal sealed class EventCamera
         }
         // Offered once per event, and most of them last a minute: it says what the key does, and beats until it has been read.
         string offer = $"Press {key} to watch · {_where}"; if (s.Title != _offered) { _offered = s.Title; _offerAge = 0; } _offerAge += frameSeconds;
-        float width = Math.Max(Fonts.Strong.Width(_title), Fonts.Small.Width(offer)) + 70;
+        float width = Math.Max(Fonts.Strong.Width(_title), Fonts.Small.Width(offer)) + 70 + Math.Max(0, Fonts.Body.Width(key) - 26);
         Vector2 min = Canvas.Snap(new((screen.X - width) / 2, 14)), size = new(width, 44); var canvas = Kit.BeginPanel("watch-event", min, size);
         if (Kit.Hit("watch", min, size, out _, out float glow, "Look at it; the craft stays under control")) Toggle(session);
-        Kit.KeyCap(canvas, min + new Vector2(14, 22), key);
-        canvas.Text(Fonts.Strong, min + new Vector2(50, 14), _title, Theme.Color(Theme.Mix(Theme.Accent, Theme.Text, glow)), new(0, .5f));
-        canvas.Text(Fonts.Small, min + new Vector2(50, 31), offer, Theme.Color(Theme.Text), new(0, .5f));
+        float cap = Math.Max(50, 24 + Kit.KeyCap(canvas, min + new Vector2(14, 22), key));
+        canvas.Text(Fonts.Strong, min + new Vector2(cap, 14), _title, Theme.Color(Theme.Mix(Theme.Accent, Theme.Text, glow)), new(0, .5f));
+        canvas.Text(Fonts.Small, min + new Vector2(cap, 31), offer, Theme.Color(Theme.Text), new(0, .5f));
         canvas.Outline(min + Vector2.One, min + size - Vector2.One, Theme.Color(Theme.Accent, _offerAge < 12 ? .55f + .45f * MathF.Cos((float)_offerAge * 4) : .5f), 6, 1.6f);
         Kit.EndPanel(); return size.Y + 8;
     }

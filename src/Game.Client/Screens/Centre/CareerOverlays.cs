@@ -33,9 +33,8 @@ internal sealed class NewCareerOverlay(CareerStore store) : Overlay
         bool Field(string label, string id, ref string text, uint most, string? note)
         {
             canvas.Label(new(min.X, y), label, Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(min.X, y + 18));
-            ImGui.SetNextItemWidth(size.X);
             ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12, (38 - ImGui.GetFontSize()) / 2));
-            bool done = ImGui.InputText("##" + id, ref text, most, ImGuiInputTextFlags.EnterReturnsTrue);
+            bool done = Kit.Field("##" + id, ref text, most, size.X, label, flags: ImGuiInputTextFlags.EnterReturnsTrue);
             ImGui.PopStyleVar();
             if (note is not null) canvas.Text(Fonts.Small, new(min.X, y + 64), note, Theme.Color(Theme.Faint));
             y += 78; return done;
@@ -55,7 +54,7 @@ internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string
     internal override Vector2 Size => new(760, 640);
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
-        ImGui.SetCursorScreenPos(min); _tab = Kit.Segmented("kind", Names, _tab, 300, 32); min.Y += 48; size.Y -= 48;
+        ImGui.SetCursorScreenPos(min); _tab = Kit.Segmented("kind", Names, _tab, 380, 32, true); min.Y += 48; size.Y -= 48;
         if (_tab == 1) { _flights.Draw(stack, canvas, min, size); return; }
         if (_problem is not null)
         {
@@ -73,7 +72,7 @@ internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string
             return;
         }
         ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild("careers", size + new Vector2(8, 0)); ImGui.PopStyleVar(); var list = Canvas.Window;
+        ImGui.BeginChild("careers", size + new Vector2(8, 0)); ImGui.PopStyleVar(); Focus.Region(); var list = Canvas.Window;
         var origin = ImGui.GetCursorScreenPos(); const float row = 84;
         for (int i = 0; i < shown.Length; i++) if (Row(stack, list, shown[i], origin + new Vector2(0, i * (row + 8)), new(size.X - 4, row))) break;
         ImGui.EndChild();

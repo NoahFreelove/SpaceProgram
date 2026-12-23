@@ -136,9 +136,7 @@ internal sealed partial class FlightHud
 
     private static void DrawMode(Canvas canvas, FlightSession session, FlightTelemetry t, bool target, SasMode mode, Vector2 at)
     {
-        at = Canvas.Snap(at); bool on = session.Controls.Sas == mode, usable = t.HasControl && mode switch
-        { SasMode.Maneuver => session.Plan.Next is not null, SasMode.Target or SasMode.AntiTarget => target, SasMode.Dock => t.Docking is not null, SasMode.Hold => true,
-        _ => t.Mode != VesselMode.Landed };
+        at = Canvas.Snap(at); bool on = session.Controls.Sas == mode, usable = CanHold(session, t, target, mode);
         const float r = 13.5f;
         if (Kit.Hit("sas" + (int)mode, at - new Vector2(r), new(r * 2), out bool hovered, out float glow) && usable)
             session.Controls.Sas = on ? SasMode.Off : mode;
@@ -149,7 +147,16 @@ internal sealed partial class FlightHud
         Icons.Draw(canvas, Icons.Of(mode), at, 8, Theme.Color(color, usable ? on ? 1 : .62f + glow * .38f : .2f), 1.4f);
     }
 
-    private static string Title(SasMode mode) => mode switch
+    private static bool CanHold(FlightSession session, FlightTelemetry t, bool target, SasMode mode) => t.HasControl && mode switch
+    {
+        SasMode.Maneuver => session.Plan.Next is not null, SasMode.Target or SasMode.AntiTarget => target, SasMode.Dock => t.Docking is not null, SasMode.Hold => true,
+        _ => t.Mode != VesselMode.Landed,
+    };
+    internal static bool CanHold(FlightSession session, SasMode mode) => CanHold(session, session.Telemetry, session.TargetInfo is not null, mode);
+    internal static string WhyNot(FlightSession session, SasMode mode) => !session.Telemetry.HasControl ? "The craft does not answer."
+        : mode is SasMode.Maneuver or SasMode.Target or SasMode.AntiTarget ? Describe(mode, false) : "Not while it stands on the ground.";
+
+    internal static string Title(SasMode mode) => mode switch
     {
         SasMode.Hold => "Hold attitude", SasMode.AntiNormal => "Anti-normal", SasMode.RadialOut => "Radial out", SasMode.RadialIn => "Radial in",
         SasMode.Maneuver => "Follow burn", SasMode.AntiTarget => "Away from target", SasMode.Dock => "Face the port", _ => mode.ToString(),

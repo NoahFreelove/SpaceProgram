@@ -884,8 +884,12 @@ The moods the game asks for are `title`, `hangar`, `ascent`, `orbit`, `deep`, `l
 First-flight coaching. A hint shows while `when` holds and is learned for good when `until` happens.
 Both are one of `OnPad`, `ThrottleOpen`, `ThrottleClosed`, `ClimbingStraightUp`, `LeaningEast`,
 `StageEmpty`, `Staged`, `ApoapsisInSpace`, `NearApoapsis`, `InOrbit`, `Warping`, `MapOpen`,
-`OrbitOnMap`, `BurnPlanned`, `ComingInToLand`, `Landed`. A key binding in braces, such as `{Stage}`
-or `{ThrottleFull}`, becomes the player's own key.
+`OrbitOnMap`, `BurnPlanned`, `ComingInToLand`, `Landed`.
+
+Never write the name of a key into a text. An action in braces, such as `{Stage}` or `{ThrottleFull}`, becomes the player's
+own key, or the button while a gamepad is in use. What is done with the pointer has names as well: `{Click}`, `{pull}`,
+`{Look}`, `{zoom}`, `{Twice}`, `{Hold}` and `{notch}`, with a small or a capital letter as the sentence needs it. The same
+works in the briefings and hints of missions.
 
 ```json
 // hints/guide.json

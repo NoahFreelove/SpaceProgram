@@ -80,7 +80,7 @@ internal sealed partial class HangarScreen
     /// <summary>Why it does not go there, or exactly where it will sit.</summary>
     private void DrawVerdict(Canvas canvas)
     {
-        var at = _services.Ui.Pointer; if (Covered(at)) return;
+        var at = Pointing; if (Covered(at)) return;
         if (Bench.Snap.Refusal is { } why) { Tag(canvas, at, Fonts.Small.Wrap(why, 280), Theme.Danger, Icon.Warning); return; }
         if (Bench.Snap.Where is not { At: DesignSocket.Side, Parent: not null } where) return;
         if (Bench.Editor.Design.Find(where.Parent) is { } on && _services.Parts.Find(on.Part)?.Kind == PartKind.RadialDecoupler) return;
@@ -109,7 +109,7 @@ internal sealed partial class HangarScreen
             || _services.Parts.Find(placed.Part) is not { } part)
             return;
         int more = Bench.Editor.Design.Branch(node).Count - 1;
-        float opacity = (float)Math.Min(1, (_time - _resting.Since - .25) * 8); var at = _services.Ui.Pointer + new Vector2(20, 22);
+        float opacity = (float)Math.Min(1, (_time - _resting.Since - .25) * 8); var at = Pointing + new Vector2(20, 22);
         string detail = PartFacts.KeyFigure(part) + (more > 0 ? $", carries {more} more" : "");
         var size = new Vector2(Math.Max(Fonts.Strong.Width(part.Name), Fonts.Small.Width(detail)) + 22, 46);
         if (at.X + size.X > _services.Ui.Size.X - CraftPanel.Width - 20) at.X -= size.X + 34;
