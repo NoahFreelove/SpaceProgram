@@ -187,7 +187,7 @@ internal static class Numbers
     internal static bool Coerce(in ScriptValue value, out ScriptValue number, Meter meter)
     {
         if (value.IsWhole || value.IsReal) { number = value; return true; }
-        if (value.Tag is ScriptString s) { meter.Charge(8 + (s.Length >> 2)); return Parse(s.Bytes, out number); }
+        if (value.Tag is ScriptString s) { meter.Charge(8 + (s.Length >> 1)); return Parse(s.Bytes, out number); }
         number = default; return false;
     }
 

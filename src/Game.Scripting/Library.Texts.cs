@@ -88,7 +88,7 @@ internal static partial class Library
     {
         var s = Text(c, 0); var pattern = Text(c, 1); long start = Math.Max(1, FromEnd(Whole(c, 2, 1), s.Length)); if (start > s.Length + 1) { c.Return(default(ScriptValue)); return; }
         int at = (int)start - 1;
-        if (wantsPlace && !c[3].IsTrue) c.Meter.Charge(pattern.Length >> 3); // for looking whether there is anything special in it, which .NET does byte by byte
+        if (wantsPlace && !c[3].IsTrue) c.Meter.Charge(pattern.Length >> 2); // for looking whether there is anything special in it, which .NET does byte by byte
         if (wantsPlace && (c[3].IsTrue || pattern.Bytes.AsSpan().IndexOfAny("^$*+?.([%-"u8) < 0))
         {
             int found = IndexOf(c, s.Bytes.AsSpan(at), pattern.Bytes); if (found < 0) c.Return(default(ScriptValue)); else { c.Return(at + found + 1); c.Return(at + found + pattern.Length); }
