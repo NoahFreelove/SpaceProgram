@@ -63,7 +63,7 @@ Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
         skin += kelvin * seam * mix(0.22, 0.30, cool) * smoothstep(-0.15, 0.4, swirl); open += kelvin * 0.10 * (seam - 0.3 * close); float fading = smoothstep(640.0, 800.0, kelvin);
         m.light = mix(lava(mix(open, hot, crack * cool)), lava(skin), solid) * mix(1.0, fading, solid * cool) * mix(fading, 1.0, step(800.0, kelvin)) * mix(1.05, 1.5, smoothstep(2250.0, 1500.0, kelvin));   // the eye gets used to a sea of light
         m.light += vec3(1.0, 0.50, 0.17) * (2.6 * exp(-max(behind, 0.0) / 0.035) + 0.7 * exp(-max(behind, 0.0) / 0.16)) * young * step(uMeltSite.w, 4.0);
-        m.albedo = mix(vec3(0.050, 0.042, 0.038), vec3(0.082, 0.070, 0.062), tone) * (0.72 + 0.5 * rough.height) * (1.0 + 0.7 * s3.w); m.slope = rough.slope * solid * close;
+        m.albedo = mix(vec3(0.019, 0.015, 0.013), vec3(0.040, 0.031, 0.026), tone) * (0.72 + 0.5 * rough.height) * (1.0 + 0.7 * s3.w); m.slope = rough.slope * solid * close;
     }
     m.light = m.light * m.share + ahead; return m;
 }

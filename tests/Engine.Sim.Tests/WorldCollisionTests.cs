@@ -101,6 +101,20 @@ public sealed class WorldCollisionTests(ITestOutputHelper output)
         long day = w.Clock.TickCount; w.Vessels.Advance(1000000); Assert.Equal(day + 1000000, w.Clock.TickCount); Assert.Empty(w.Bodies.NBodyWindows); Assert.Equal(w.Save(), w.Reloaded().Save()); Assert.Single(w.Reloaded().Bodies.Collisions);
     }
 
+    [Theory, InlineData("\"Terra\",\"Luna\"", "Luna", "Terra", 14400, .65), InlineData("\"Rust\",\"Pebble\",\"Dray\"", "Pebble", "Dray", 10800, .2)]
+    public void NewGroundHasHeightsAndSeasOfLavaAndAHollowWhereItCameDown(string bodies, string body, string at, double after, double b)
+    {
+        var w = Doomed(bodies, body, at, after, b); var what = Meet(w, 1e-4); var world = w.System[what.Larger]; var ground = world.Terrain!.Value; Assert.NotNull(ground.Shape);
+        var random = new SplitMix64(5); double sum = 0, squares = 0; int flat = 0; const int places = 4000;
+        for (int i = 0; i < places; i++)
+        {
+            double z = random.NextInRange(-1, 1), a = random.NextInRange(0, 2 * Math.PI), r = Math.Sqrt(1 - z * z); var here = ground.TraitsAt(new Vec3d(r * Math.Cos(a), z, r * Math.Sin(a))); Assert.InRange(Math.Abs(here.Height), 0, ground.AmplitudeMeters);
+            sum += here.Height; squares += here.Height * here.Height; if (here.Flooded > .5) flat++;
+        }
+        double mean = sum / places, spread = Math.Sqrt(squares / places - mean * mean) / ground.AmplitudeMeters, middle = ground.HeightAt(new Vec3d(what.Site[0], what.Site[1], what.Site[2])); output.WriteLine($"spread {spread:P0} of {ground.AmplitudeMeters:N0} m, {(double)flat / places:P0} lava, {middle:N0} m where it came down, {mean:N0} m on the average");
+        Assert.InRange(spread, .08, .5); Assert.InRange((double)flat / places, .08, .6); Assert.InRange(middle, -ground.AmplitudeMeters, mean);
+    }
+
     [Fact]
     public void PebbleOnlyDigsABasinInRust()
     {

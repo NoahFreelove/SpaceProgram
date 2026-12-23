@@ -171,7 +171,7 @@ public sealed partial class BodyStateController
                 var next = new BodyRotation(2 * Math.PI / rate.Length, 2 * Math.Atan2(Vec3d.Dot(new(twist.X, twist.Y, twist.Z), pole), twist.W), pole, time); spin = next;
                 QuatD turn = next.OrientationAt(time).Conjugate() * was; turned.Add((body, turn)); if (ReferenceEquals(body, large)) site = turn.Rotate(site).Normalized(); else farSite = turn.Rotate(farSite).Normalized();
             }
-            var old = body.Terrain!.Value; double relief = .45 * old.AmplitudeMeters * Math.Min(1, radius / body.Radius); tx.Reshape(body, new(radius, spin, Cooled(old, radius, relief, unchecked((int)(ground ^ ground >> 32))), null, body.Atmosphere is null ? body.PhysicsAltitude * Math.Min(1, radius / body.Radius) : body.PhysicsAltitude, true));
+            var old = body.Terrain!.Value; double relief = .45 * old.AmplitudeMeters * Math.Min(1, radius / body.Radius); tx.Reshape(body, new(radius, spin, Cooled(old, radius, relief, unchecked((int)(ground ^ ground >> 32)), ReferenceEquals(body, large) ? site : farSite, ReferenceEquals(body, large) ? small.Radius : large.Radius), null, body.Atmosphere is null ? body.PhysicsAltitude * Math.Min(1, radius / body.Radius) : body.PhysicsAltitude, true));
         }
         bool Holding(CelestialBody body, double share)
         {
@@ -216,13 +216,23 @@ public sealed partial class BodyStateController
         return Math.Clamp(time, 600, 1e7);
     }
 
-    /// <summary>The ground a molten world cools to: the lie of the old one is gone, and with it every plain that somebody had levelled.</summary>
-    private static TerrainModel Cooled(in TerrainModel old, double radius, double relief, int seed)
+    /// <summary>The ground a molten world cools to. The lie of the old one is gone, and with it every plain that somebody had levelled: there are
+    /// swells as wide as continents, seas of lava that has set, rifts where the crust was torn, and one great hollow where the other world went under.</summary>
+    /// <param name="site">Where that was, fixed to the new ground.</param>
+    /// <param name="wide">Radius of what went under or by, m.</param>
+    private static TerrainModel Cooled(in TerrainModel old, double radius, double relief, int seed, in Vec3d site, double wide)
     {
-        var plain = new TerrainModel(seed, relief, Math.Min(.45, Math.PI), 7);
-        var shaped = plain with { Shape = new TerrainShape { ReferenceRadius = radius, Hills = old.Shape?.Hills, Cracks = old.Shape?.Cracks } };
-        // The smaller parts of a shape are written in metres and may not fit under a lower ceiling.
-        try { shaped.Validate(); return old.Shape?.Hills is null ? plain : shaped; } catch (InvalidOperationException) { return plain; }
+        double h = relief, hollow = Math.Clamp(1.1 * wide, .15 * radius, .9 * radius); var plain = new TerrainModel(seed, relief, .45, 7);
+        var shaped = plain with
+        {
+            Shape = new TerrainShape
+            {
+                ReferenceRadius = radius, Warp = new(.22 * radius, .035 * radius), Continents = new(.75 * radius, 8, [[-1.2, -.42 * h], [-.35, -.24 * h], [0, -.07 * h], [.3, .13 * h], [.7, .30 * h], [1.3, .48 * h]]),
+                Landforms = [new(LandformKind.Rise, Numbers(site), 1.5 * hollow, -.12 * h), new(LandformKind.Basin, Numbers(site), hollow, .22 * h)], Flood = new(-.22 * h, 200),
+                Cracks = new(.11 * radius, Math.Max(80, .004 * radius), .05 * h, .02 * h, .4), Hills = new(.022 * radius, .06 * h, Math.Max(1, radius * 2.5e-6), .22, .5, 8),
+            },
+        };
+        try { shaped.Validate(); return shaped; } catch (InvalidOperationException) { return plain; }   // too small a world for lengths in metres
     }
     private static double[] Numbers(in Vec3d v) => [v.X, v.Y, v.Z];
 

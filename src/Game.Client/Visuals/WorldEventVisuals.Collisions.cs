@@ -22,6 +22,19 @@ internal sealed partial class WorldEventVisuals
         var world = m.Of(body.Name)!; return world.Looks.Length > 0 ? m.LookOf(world, session.Clock.CurrentSeconds - m.Contact) : body.Remade ? Meetings.Remade(session.Content, world.Look, body.Name) : null;
     }
 
+    /// <summary>How far the eye opens. New ground is as black as soot, and has to look it: seen from above it, the eye stays with the light of day, or black rock would come out grey.</summary>
+    internal float Adapted(FlightSession session, in Vec3d eye, double time)
+    {
+        const float usual = 12; if (session.Bodies.Collisions.Count == 0) return usual; double open = usual;
+        foreach (var m in Meetings.Of(session)) foreach (var world in (ReadOnlySpan<MetWorld>)[m.Larger, m.Smaller])
+        {
+            if (world.Gone || !world.Melts || _chronicle.Find(world.Name) is not { } body || !body.Remade) continue; double age = time - m.Contact, high = (eye - body.AbsolutePosition(time)).Length / body.Radius - 1;
+            double near = Smooth((high - .05) / .3) * (1 - Smooth((high - 25) / 40)) * Smooth(age / m.Film.Renewed); open = Math.Min(open, usual * Math.Pow(Sooted / usual, near));
+        }
+        return (float)open;
+    }
+    private const double Sooted = 1.15;
+
     /// <summary>Draws a world while what the simulation has already done to it is still going on for the eye.</summary>
     /// <returns>False if it is to be drawn like any other.</returns>
     internal bool DrawMet(FlightSession session, CelestialBody body, in Vec3d eye, double time)
