@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using Game.Client.Audio;
 using ImGuiNET;
@@ -163,9 +164,13 @@ internal static class Kit
     internal static bool Toggle(string label, ref bool value, string? tip = null)
     {
         var min = ImGui.GetCursorScreenPos(); var size = new Vector2(40, 22); bool clicked = Hit(label, min, size, out _, out float glow, tip); if (clicked) value = !value;
-        float on = Ease(ImGui.GetItemID() ^ 0x5bd1e995, value); var canvas = Canvas.Window;
-        canvas.Fill(min, min + size, Theme.Color(Theme.Mix(new(.09f, .13f, .19f, 1), new(.62f, .41f, .16f, 1), on)), 11); canvas.Outline(min, min + size, Theme.Color(Theme.Mix(Theme.Line, Theme.Accent, Math.Max(glow, on) * .8f)), 11);
-        canvas.Disc(min + new Vector2(11 + 18 * on, 11), 7, Theme.Color(Theme.Mix(Theme.Dim, new(1, .93f, .82f, 1), on))); return clicked;
+        Switch(Canvas.Window, min, Ease(ImGui.GetItemID() ^ 0x5bd1e995, value), glow); return clicked;
+    }
+    /// <summary>What <see cref="Toggle"/> looks like, for a row that is switched as a whole.</summary>
+    internal static void Switch(Canvas canvas, Vector2 min, float on, float glow)
+    {
+        var max = min + new Vector2(40, 22); canvas.Fill(min, max, Theme.Color(Theme.Mix(new(.09f, .13f, .19f, 1), new(.62f, .41f, .16f, 1), on)), 11);
+        canvas.Outline(min, max, Theme.Color(Theme.Mix(Theme.Line, Theme.Accent, Math.Max(glow, on) * .8f)), 11); canvas.Disc(min + new Vector2(11 + 18 * on, 11), 7, Theme.Color(Theme.Mix(Theme.Dim, new(1, .93f, .82f, 1), on)));
     }
 
     /// <summary>Drag or click anywhere on the track; Ctrl-free precise steps with the wheel.</summary>
@@ -319,6 +324,7 @@ internal sealed class Toasts
         _items.Add(toast); if (_items.Count > 8) _items.RemoveAt(0);
     }
     internal void Clear() => _items.Clear();
+    internal IEnumerable<string> Texts => _items.Select(t => t.Text);
 
     /// <summary>A stack from the top centre down. One that would cover the obstacle steps to the right of it; those without room wait their turn, and their time does not run.</summary>
     /// <param name="floor">Lowest the stack may reach.</param>

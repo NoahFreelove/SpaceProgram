@@ -37,7 +37,7 @@ internal sealed class SavesOverlay(SaveStore store, FlightScreen? saving = null)
         string detail = broken ? e.Problem! : e.Craft.Length == 0 || e.Craft == e.Title ? e.Situation : $"{e.Craft} · {e.Situation}"; canvas.Text(Fonts.Small, new(x, min.Y + 45), Fonts.Small.Fit(detail, size.X - 240), Theme.Color(broken ? Theme.Warning : Theme.Dim), new(0, .5f)); canvas.Text(Fonts.Small, new(right, min.Y + 45), e.Clock, Theme.Color(Theme.Dim), new(1, .5f));
         if (Kit.Hit("delete", new(max.X - 42, min.Y + 17), new(32, 32), out _, out float hot, "Delete")) { stack.Push(new ConfirmOverlay("Delete this save?", $"\"{e.Title}\" will be gone for good.", "Delete", () => { _problem = store.Delete(e); _entries = store.List(); })); changed = true; }
         else if (clicked && saving is not null) { stack.Push(new ConfirmOverlay("Replace this save?", $"\"{e.Title}\" will be overwritten with the current flight.", "Replace", () => Store(stack, e))); changed = true; }
-        else if (clicked) _problem = GameFlow.Load(stack.Services, store, e);
+        else if (clicked) _problem = GameFlow.Load(stack.Services, store, e, stack);
         Icons.Draw(canvas, Icon.Close, new(max.X - 26, min.Y + 33), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Danger, hot)), 1.6f); ImGui.PopID(); return changed;
     }
     private void Store(OverlayStack stack, SaveEntry? over)

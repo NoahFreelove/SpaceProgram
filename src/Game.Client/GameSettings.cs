@@ -53,10 +53,8 @@ internal sealed class GameSettings
     /// <summary>1 is even; more makes small movements of a stick finer.</summary>
     public float PadCurve { get; set; } = 1.6f;
 
-    /// <summary>Ids of mods that are installed but not to be used. Read when the game starts.</summary>
+    /// <summary>Ids of mods that an earlier version was told not to use. Only read once, by <see cref="ModCare"/>, which has the say now.</summary>
     public List<string> DisabledMods { get; set; } = [];
-    internal bool Uses(string mod) => !DisabledMods.Contains(mod);
-    internal void Use(string mod, bool on) { DisabledMods.RemoveAll(m => m == mod); if (!on) DisabledMods.Add(mod); }
 
     /// <summary>World and way of the last flight of the sandbox; null before the first.</summary>
     public Game.Core.Flight.FlightStart? LastStart { get; set; }
@@ -94,7 +92,7 @@ internal sealed class GameSettings
         }
         return $"{{{string.Join(',', good)}}}";
     }
-    private static readonly JsonSerializerOptions Lenient = new(GameJson.Options) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip };
+    internal static readonly JsonSerializerOptions Lenient = new(GameJson.Options) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip };
 
     /// <summary>Settings that cannot be kept still hold until the game ends.</summary>
     internal void Save(string? path = null)

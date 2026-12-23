@@ -19,7 +19,7 @@ namespace Game.Client.Audio;
 internal sealed class SoundBank(ContentDatabase content)
 {
     /// <param name="Wav">A recording that takes the place of the recipe, and the pack it is from.</param>
-    private readonly record struct Job(ContentEntry? Entry, string Id, (string PackId, string Path)? Wav);
+    private readonly record struct Job(ContentEntry? Entry, string Id, PackAsset? Wav);
     /// <summary>Finished audio of one mod in bytes, and the work it may ask for (see <see cref="SoundDefinition.Work"/>).
     /// The base game makes do with a tenth of either.</summary>
     internal const long MostBytes = 256L << 20; private const double MostWork = 2e10, LongestSeconds = 600;
@@ -72,7 +72,7 @@ internal sealed class SoundBank(ContentDatabase content)
                 catch (Exception ex) { recipe = null; Complain(entry, ex); }
             if (recipe?.Speaker is { } speaker) { _speakers[job.Id] = speaker; return; }
             if (job.Wav is { } wav)
-                try { _clips[job.Id] = [Decode(wav.PackId, wav.Path, recipe?.Loop ?? job.Id.EndsWith(".loop", StringComparison.Ordinal))]; return; }
+                try { _clips[job.Id] = [Decode(wav, recipe?.Loop ?? job.Id.EndsWith(".loop", StringComparison.Ordinal))]; return; }
                 catch (Exception ex) { Complain(new("sounds", job.Id, wav.PackId, wav.Path, []), ex); }
             if (recipe is null) return;
             try
@@ -95,16 +95,16 @@ internal sealed class SoundBank(ContentDatabase content)
         if (much is not null) throw new InvalidDataException($"This mod's sounds take too much {much}. This one was left out.");
     }
 
-    private SoundClip Decode(string pack, string path, bool loop)
+    private SoundClip Decode(PackAsset file, bool loop)
     {
-        var wav = WavLoader.Decode(ContentDatabase.ReadAsset(path));
+        var wav = WavLoader.Decode(file.Read());
         if (wav.FrameCount == 0) throw new InvalidDataException("The file holds no audio.");
         // The rate is only a number in the file, and says how much memory a second of it takes.
         if (wav.SampleRate is < 8000 or > 192000)
             throw new InvalidDataException($"The file claims {wav.SampleRate} samples a second; between 8,000 and 192,000 are supported.");
         double seconds = (double)wav.FrameCount / wav.SampleRate;
         if (seconds > LongestSeconds) throw new InvalidDataException($"The recording is {seconds:N0} seconds long; {LongestSeconds:N0} is the most.");
-        Spend(pack, (long)(seconds * Dsp.SampleRate) * wav.ChannelCount * sizeof(short), 0);
+        Spend(file.PackId, (long)(seconds * Dsp.SampleRate) * wav.ChannelCount * sizeof(short), 0);
         if (wav.SampleRate == Dsp.SampleRate) return new(wav.Samples, wav.ChannelCount, loop);
         return SoundClip.From(Dsp.Resample(Array.ConvertAll(wav.Samples, s => s / 32767f), wav.ChannelCount, wav.SampleRate), wav.ChannelCount, loop);
     }

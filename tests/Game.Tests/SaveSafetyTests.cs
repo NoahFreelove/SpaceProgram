@@ -124,7 +124,7 @@ public sealed class SaveSafetyTests : IDisposable
     public void ANewerCareerIsExplainedAndNeverWrittenOver()
     {
         var career = Begin(); Later(career); Later(career); string file = _store.FileOf(career.Folder), text = File.ReadAllText(file);
-        string newer = text.Replace("{\"format\":2,", "{\"format\":9,\"shinyThing\":1,"); Assert.NotEqual(text, newer); File.WriteAllText(file, newer);
+        string newer = text.Replace("{\"format\":3,", "{\"format\":9,\"shinyThing\":1,"); Assert.NotEqual(text, newer); File.WriteAllText(file, newer);
         var entry = Assert.Single(_store.List()); Assert.Equal(("Meridian", "Made by a newer version of the game"), (entry.Title, entry.Problem));
         Assert.Equal("Made by a newer version of the game.", Assert.Throws<InvalidDataException>(() => Reopen(career)).Message);
         var back = Reopen(career, entry.Earlier!.File); Assert.True(back.Save()); Assert.True(back.Save());

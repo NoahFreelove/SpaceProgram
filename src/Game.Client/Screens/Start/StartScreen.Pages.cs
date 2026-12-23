@@ -16,7 +16,7 @@ internal sealed partial class StartScreen
 
     private void DrawWays(Canvas canvas, Vector2 at, Vector2 size)
     {
-        float y = at.Y, right = at.X + size.X, bottom = at.Y + size.Y; canvas.Text(Fonts.Big, new(at.X, y), Choice.Body.Name, Theme.Color(Theme.Text)); canvas.Text(Fonts.Small, new(right, y + 17), Choice.Kind, Theme.Color(Theme.Dim), new(1, 0)); y += 46;
+        float y = at.Y, right = at.X + size.X, bottom = at.Y + size.Y; canvas.Text(Fonts.Big, new(at.X, y), Choice.Body.Name, Theme.Color(Theme.Text)); canvas.Text(Fonts.Small, new(right, y + 13), Choice.Kind, Theme.Color(Theme.Dim), new(1, 0)); y += 46;
         foreach (string line in Fonts.Body.Wrap(Choice.Sentence, size.X)) { canvas.Text(Fonts.Body, new(at.X, y), line, Theme.Color(Theme.Text, .86f)); y += 20; }
         y += 12; var figures = Choice.Figures; float cell = size.X / figures.Count;
         for (int i = 0; i < figures.Count; i++) { canvas.Label(new(at.X + i * cell, y), figures[i].Label, Theme.Color(Theme.Dim)); canvas.Text(Fonts.Strong, new(at.X + i * cell, y + 15), figures[i].Value, Theme.Color(Theme.Text)); }
@@ -91,7 +91,7 @@ internal sealed partial class StartScreen
         foreach (var place in Choice.Places) if (PlaceRow(inner, origin, size.X + 12, ref row, place.Name, place.Kind, place.Description, Choice.Asked == (place.Latitude, place.Longitude))) { Choice.PointAt(place.Latitude, place.Longitude); _globe.GoTo(place.Latitude, place.Longitude); }
         ImGui.SetCursorScreenPos(origin + new Vector2(0, row)); ImGui.Dummy(new(1, 1)); ImGui.EndChild(); y = bottom - 222;
 
-        canvas.Rule(new(at.X, y), size.X, Theme.Color(Theme.Line)); y += 12; canvas.Text(Fonts.Strong, new(at.X, y), Fonts.Strong.Fit(Choice.NameOf(spot), size.X - 110), Theme.Color(Theme.Text)); canvas.Text(Fonts.Small, new(at.X + size.X, y + 2), StartChoice.Coordinates(spot.Latitude, spot.Longitude), Theme.Color(Theme.Dim), new(1, 0)); y += 22;
+        canvas.Rule(new(at.X, y), size.X, Theme.Color(Theme.Line)); y += 12; canvas.Text(Fonts.Strong, new(at.X, y), Fonts.Strong.Fit(Choice.NamedPlace(spot) ?? "No name yet", size.X - 110), Theme.Color(Theme.Text)); canvas.Text(Fonts.Small, new(at.X + size.X, y + 2), StartChoice.Coordinates(spot.Latitude, spot.Longitude), Theme.Color(Theme.Dim), new(1, 0)); y += 22;
         if (Choice.AboutSpot(_opened) is { } wrong) y = Note(canvas, new(at.X, y), size.X, wrong, Theme.Warning, true);
         else canvas.Text(Fonts.Small, new(at.X, y), spot.SlopeDegrees < 1.5 ? "Level ground." : $"Firm ground, {spot.SlopeDegrees:0}° of slope.", Theme.Color(Theme.Dim));
         y = bottom - 136; canvas.Text(Fonts.Small, new(at.X, y), "Time of day", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(at.X, y + 20)); int hour = Array.FindIndex(Hours, h => h.Hour == Choice.Hour), chosen = Kit.Segmented("hour", Hours.Select(h => h.Name).ToArray(), hour, size.X, 30); if (chosen != hour) Choice.Hour = Hours[chosen].Hour;
@@ -102,7 +102,7 @@ internal sealed partial class StartScreen
     {
         var at = origin + new Vector2(0, row); const float tall = 28; row += tall; bool clicked = Kit.Hit(name, at, new(width, tall), out _, out float glow, about.Length > 0 ? about : null);
         if (on || glow > 0) canvas.Fill(at, at + new Vector2(width, tall), Theme.Color(on ? new Vector4(.15f, .205f, .28f, 1) : new Vector4(.5f, .7f, .9f, .09f * glow)), 4);
-        canvas.Text(Fonts.Body, at + new Vector2(10, tall / 2), Fonts.Body.Fit(name, width - 90), Theme.Color(on ? Theme.Accent : Theme.Text), new(0, .5f)); if (kind.Length > 0) canvas.Text(Fonts.Small, at + new Vector2(width - 10, tall / 2), kind, Theme.Color(Theme.Faint), new(1, .5f)); return clicked;
+        canvas.Text(Fonts.Body, at + new Vector2(10, tall / 2), Fonts.Body.Fit(name, width - 90), Theme.Color(on ? Theme.Accent : Theme.Text), new(0, .5f)); if (kind.Length > 0) canvas.Text(Fonts.Small, at + new Vector2(width - 10, tall / 2), kind, Theme.Color(Theme.Dim), new(1, .5f)); return clicked;
     }
 
     /// <summary>Known places on the side that can be seen, and the spot itself. Names give way to each other.</summary>
@@ -112,6 +112,7 @@ internal sealed partial class StartScreen
         if (_globe.TryPlace(spot.Latitude, spot.Longitude, out var here))
         {
             canvas.Ring(here, 9, Theme.Color(Theme.Accent), 2); canvas.Disc(here, 2.5f, Theme.Color(Theme.Accent)); taken.Add((here - new Vector2(12), here + new Vector2(12)));
+            if (Choice.NamedPlace(spot) is { } name) { canvas.TextOver(Fonts.Strong, here + new Vector2(16, 0), name, Theme.Color(Theme.Accent), new(0, .5f)); taken.Add((here - new Vector2(0, 9), here + new Vector2(16 + Fonts.Strong.Width(name), 9))); }
         }
         // Where somebody pointed, if that was no good.
         if (Choice.Asked is { } asked && spot.MovedMeters > 0 && _globe.TryPlace(asked.Latitude, asked.Longitude, out var wrong) && Vector2.Distance(wrong, here) > 14)

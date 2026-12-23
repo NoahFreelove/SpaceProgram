@@ -14,12 +14,14 @@ namespace Game.Core.Content;
 /// without a window. When that fails, whatever caused it is found by trying again without it.</remarks>
 public static class PlayableContent
 {
-    public static ContentDatabase Load(IReadOnlyCollection<string> modRoots, ContentRules? rules = null, IReadOnlyCollection<string>? off = null)
+    public static ContentDatabase Load(IReadOnlyCollection<string> modRoots, ContentRules? rules = null, IReadOnlyCollection<string>? off = null) =>
+        Load(FoundMods.In(modRoots), rules, off);
+    public static ContentDatabase Load(FoundMods mods, ContentRules? rules = null, IReadOnlyCollection<string>? off = null)
     {
         rules ??= CoreRules.Create(); string shipped = ContentDatabase.FindShippedContent();
         var leftOut = new Dictionary<string, string>(StringComparer.Ordinal);
         ContentDatabase Open(IEnumerable<string>? without = null, IReadOnlyDictionary<(string, string), string>? restore = null) =>
-            ContentDatabase.Load(shipped, modRoots, rules, (off ?? []).Concat(without ?? []).ToArray(), leftOut, restore);
+            ContentDatabase.Load(shipped, mods, rules, (off ?? []).Concat(without ?? []).ToArray(), leftOut, restore);
         while (true)
         {
             var content = Open(); if (content.Packs.Count == 1 || WhyNot(content) is not { } why) return content;

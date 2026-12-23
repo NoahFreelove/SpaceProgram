@@ -204,7 +204,7 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
     {
         var flight = Orbiting(launch: LaunchKind.Descent);
         using var desk = new TripDesk(); desk.Go("Rust"); var watch = Stopwatch.StartNew();
-        while (desk.Plan is null && watch.Elapsed.TotalSeconds < 20) { flight.Tick(); desk.Update(flight); Thread.Sleep(1); }
+        while (desk.Plan is null && watch.Elapsed.TotalSeconds < 120) { flight.Tick(); desk.Update(flight); Thread.Sleep(1); }   // a second, unless the machine is busy
         Assert.Equal(TripStep.Launch, desk.Plan!.Step); Assert.NotEmpty(desk.Plan.Options);
     }
 

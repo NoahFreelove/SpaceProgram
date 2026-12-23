@@ -22,7 +22,7 @@ internal sealed class SandboxOverlay : Overlay
 internal sealed class StartEventsOverlay(StartChoice choice) : Overlay
 {
     internal override string Title => "What else is going to happen?";
-    internal override Vector2 Size => new(640, 520);
+    internal override Vector2 Size => new(640, 580);
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         canvas.Text(Fonts.Body, min + new Vector2(0, 2), "Dates count from the start of the flight. Warp ahead to be there.", Theme.Color(Theme.Dim));
@@ -38,7 +38,7 @@ internal sealed class StartEventsOverlay(StartChoice choice) : Overlay
         }
         ImGui.SetCursorScreenPos(at); ImGui.Dummy(new(1, 1)); ImGui.EndChild();
         ImGui.SetCursorScreenPos(new(min.X + size.X - 130, min.Y + size.Y - 36)); if (Kit.Button("Done", new(130, 36), ButtonKind.Primary)) stack.Pop();
-        ImGui.SetCursorScreenPos(new(min.X, min.Y + size.Y - 36)); if (choice.Events.Count > 0 && Kit.Button("None of it", new(130, 36))) choice.Events.Clear();
+        ImGui.SetCursorScreenPos(new(min.X, min.Y + size.Y - 36)); if (choice.Events.Count > 0 && Kit.Button("None of them", new(130, 36))) choice.Events.Clear();
     }
 }
 

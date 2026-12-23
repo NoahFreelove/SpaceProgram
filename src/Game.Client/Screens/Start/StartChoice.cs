@@ -85,6 +85,7 @@ internal sealed class StartChoice
     /// <summary>Name of the place a spot is in, or its coordinates.</summary>
     internal string NameOf(StartSpot spot) => StartPlan.Site(System.Definition, Body.Name) is { } site && Geography.Direction(site.Latitude, site.Longitude) is var there && (there - spot.Direction).Length * Body.Radius < 3000 ? site.Name
         : Place.At(_content, Body, spot.Direction)?.Name ?? Coordinates(spot.Latitude, spot.Longitude);
+    internal string? NamedPlace(StartSpot spot) => NameOf(spot) is var name && name != Coordinates(spot.Latitude, spot.Longitude) ? name : null;
     internal static string Coordinates(double latitude, double longitude) => $"{Math.Abs(latitude):0.0}° {(latitude < 0 ? 'S' : 'N')}, {Math.Abs(longitude):0.0}° {(longitude < 0 ? 'W' : 'E')}";
     /// <summary>The longitude to show a world from at first: over its launch site or a place that somebody has named.</summary>
     internal static double BestSide(ContentDatabase content, CelestialBody body) => FlightStart.HasGround(body) ? StartSpots.Default(content, body).Longitude : 0;

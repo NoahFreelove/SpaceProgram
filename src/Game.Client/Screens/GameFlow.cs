@@ -17,8 +17,12 @@ internal static class GameFlow
     {
         var library = Screens.Hangar.CraftLibrary.For(services); craft ??= library.Stock().FirstOrDefault(c => c.Design!.Id == Ready) ?? library.Stock()[0]; var design = craft.Design!;
         void Again() => Sandbox(services, craft);
-        services.App.Show(new Start.StartScreen(services, new(services.Parts.Build(design), design.Name, () => QuitToMenu(services), "Back to the title", (session, note) => Fly(services, session, note, null, Again, "Start elsewhere"),
-            screen => screen.Overlays.Push(new Hangar.CraftBrowser(library, screen.Pictures, services.Parts, new(), chosen => screen.Take(services.Parts.Build((craft = chosen).Design!), chosen.Name))))));
+        void Shelf(Start.StartScreen screen) => screen.Overlays.Push(new Hangar.CraftBrowser(library, screen.Pictures, services.Parts, new(), d => SavedMods.Since(d.Mods?.Where(m => m is not null), services.Content, services.Mods), chosen =>
+        {
+            try { screen.Take(services.Parts.Build(chosen.Design!), chosen.Name); craft = chosen; }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { screen.Complain(ex.Message); }
+        }));
+        services.App.Show(new Start.StartScreen(services, new(services.Parts.Build(design), design.Name, () => QuitToMenu(services), "Back to the title", (session, note) => Fly(services, session, note, null, Again, "Start elsewhere"), Shelf)));
     }
     /// <summary>What flies when nobody has said anything: it gets down to most worlds and up again.</summary>
     private const string Ready = "lunar-ferry";
@@ -33,16 +37,22 @@ internal static class GameFlow
         var screen = new Hangar.HangarScreen(services, request); services.App.Show(screen); return screen;
     }
     /// <summary>Opens a save. Returns a readable reason when it cannot be opened.</summary>
-    internal static string? Load(GameServices services, SaveStore store, SaveEntry entry)
+    /// <param name="ask">Where to ask what to do about mods that are missing. Without it the game goes on without them.</param>
+    internal static string? Load(GameServices services, SaveStore store, SaveEntry entry, OverlayStack? ask = null) =>
+        Load(services, store, entry, ask, session => services.App.Show(new FlightScreen(services, session)));
+    internal static string? Load(GameServices services, SaveStore store, SaveEntry entry, OverlayStack? ask, Action<FlightSession> open)
     {
-        if (TryRead(services, store, entry, out var session) is { } problem) return problem;
-        services.App.Show(new FlightScreen(services, session!)); return null;
+        string? problem = TryRead(services, store, entry, out var session, out string? why); var since = ask is null || entry.Problem is not null ? [] : SavedMods.Since(entry.Mods, services.Content, services.Mods);
+        if (since.Count == 0) { if (problem is null) open(session!); return problem; }
+        ask!.Push(new ModQuestionOverlay(services, "This flight", since, why ?? "Craft that are flying keep the parts they were built with.", session is null ? null : () => { open(session); return null; })); return null;
     }
-    internal static string? TryRead(GameServices services, SaveStore store, SaveEntry entry, out FlightSession? session)
+    internal static string? TryRead(GameServices services, SaveStore store, SaveEntry entry, out FlightSession? session) => TryRead(services, store, entry, out session, out _);
+    /// <param name="why">The reason again, for whoever knows already which mods are missing.</param>
+    private static string? TryRead(GameServices services, SaveStore store, SaveEntry entry, out FlightSession? session, out string? why)
     {
-        session = null; if (entry.Problem is not null) return entry.Problem;
+        session = null; why = null; if (entry.Problem is not null) return entry.Problem;
         try { session = store.Read(services.Content, entry); return null; }
-        catch (InvalidDataException ex) { return ex.Message; }
+        catch (InvalidDataException ex) { why = SavedMods.WhyNot(ex); return ex.Message; }
     }
     /// <summary>The last flights that can be opened, to go on from when one has failed.</summary>
     internal static IEnumerable<WayOn> WaysOn(this SaveStore store, GameServices services) => store.List().Where(e => e.Problem is null).Take(2)

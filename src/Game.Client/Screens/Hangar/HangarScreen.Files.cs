@@ -37,9 +37,14 @@ internal sealed partial class HangarScreen
         Shelf.Query = new(work.Design.Parts.Count == 0 ? PartCategory.Command : null);
     }
     internal void StartNew() => Replace(new(CraftDesign.Empty()));
-    internal void Open() => Overlays.Push(new CraftBrowser(Library, _pictures, _services.Parts, Request, entry =>
+    internal void Open() => Overlays.Push(new CraftBrowser(Library, _pictures, _services.Parts, Request, Since, entry =>
+    {
         // A ready-made craft is a template: changing it makes a craft of the player's own.
-        Replace(new(entry.Design!, entry.File))));
+        var design = entry.Design!; void Go() => Replace(new(design, entry.File)); var gone = Since(design).Where(d => !d.IsInUse).ToArray();
+        if (gone.Length == 0 || design.Parts.All(p => _services.Parts.Find(p.Part) is not null)) Go();
+        else Overlays.Push(new ModQuestionOverlay(_services, $"\"{design.Name}\"", gone, "The parts that are missing stay in the drawing, and are there again when the mod is. You can also take them out.", () => { Go(); return null; }));
+    }));
+    private IReadOnlyList<ModDifference> Since(CraftDesign design) => SavedMods.Since(design.Mods?.Where(m => m is not null), _services.Content, _services.Mods);
 
     /// <summary>Saves under the craft's own name, asking for one first if it has none.</summary>
     internal void Save(Action? then = null)

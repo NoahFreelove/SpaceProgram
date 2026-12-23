@@ -15,7 +15,7 @@ internal static class Program
         SpaceProgram [options]
           --mods <dir>                 Also load content packs from this directory.
           --no-mods                    Leave every mod out, this time only.
-          --check-content [dir]        List what is wrong with the mods in this directory (default: your mods folder).
+          --check-content [path]       List what is wrong with one mod, or with a folder of them (default: your mods folder).
           --windowed <W>x<H>           Window size (default 1600x900).
           --list-scenes                Print the names usable with --capture.
           --capture <scene> <out.png>  Render a scripted scene off-screen and exit.
@@ -49,15 +49,15 @@ internal static class Program
     /// <summary>True while the options are being read, and when nobody is there to answer a question.</summary>
     private static bool _reading, _unattended;
     private sealed class ContentUnavailableException(Exception inner) : Exception(inner.Message, inner);
-    private static ContentDatabase Load(IReadOnlyList<string> mods, IEnumerable<string>? disabled = null)
+    private static ContentDatabase Load(FoundMods mods, string[]? idle = null)
     {
-        try { return disabled is null ? PlayableContent.Load(mods, GameRules.Create()) : PlayableContent.Load(mods, GameRules.Create(), disabled.ToArray()); }
+        try { return PlayableContent.Load(mods, GameRules.Create(), idle); }
         catch (Exception ex) { throw new ContentUnavailableException(ex); }
     }
 
     private static int Start(string[] args)
     {
-        if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(Load(args[3..]), what, wav);
+        if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(Load(FoundMods.In(args[3..])), what, wav);
         if (args is ["--check-content", .. var folder] && folder.Length < 2) return ContentCheck.Run(folder.FirstOrDefault() ?? UserPaths.Mods, Console.Out);
         var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; bool sized = false; _reading = true; string? scene = null, output = null; bool native = false, pad = false, systemGpu = false, noMods = false; float uiScale = 0; string? route = null; var quality = GraphicsQuality.High;
         var rendering = new RenderOptions();
@@ -85,22 +85,25 @@ internal static class Program
             }
         _reading = false; bool scripted = _unattended = scene is not null || route is not null; var benchmark = route is null ? null : Benchmark.Named(route);
         if (route is not null && benchmark is null) { Console.Error.WriteLine($"Unknown route '{route}'. Routes: all, {string.Join(", ", Benchmark.All.Select(r => r.Name))}."); return 2; }
+        bool before = !scripted && ModCare.PlayedBefore(UserPaths.Data, UserPaths.Settings);
         WindowSystem.PreferShippedLibraries(); using var watch = scripted ? null : new Watchman(UserPaths.Data);
         if (!scripted)
             foreach (string place in new[] { UserPaths.Data, UserPaths.Config, UserPaths.Saves, UserPaths.Crafts }) SafeFile.Sweep(place, TimeSpan.FromHours(1));
         // A capture must look the same on every machine, so it ignores installed mods and settings.
         var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScaleForNow = uiScale;
         if (scripted) mods.RemoveAt(0);
-        using var guard = scripted || noMods || !mods.Any(HasFolders) ? null : new StartGuard(UserPaths.StartMarker);
+        using var guard = scripted || noMods || !mods.Any(HasMods) ? null : new StartGuard(UserPaths.StartMarker);
         var use = noMods ? ModUse.Listed : guard?.Begin() ?? ModUse.All;
-        var content = Load(use == ModUse.None ? [] : mods, use == ModUse.All ? settings.DisabledMods : [ContentDatabase.EveryMod]);
+        var found = use == ModUse.None ? null : FoundMods.In(mods);
+        var care = scripted ? new ModCare(found!) : new ModCare(found, mods, UserPaths.ModChoices, before ? settings.DisabledMods : null);
+        var content = Load(care.Found, use == ModUse.All ? care.Idle : [ContentDatabase.EveryMod]);
         if (content.Packs.Count == 1) guard?.Reached();   // from here on it is not a start with mods
         if (guard is { LeftOut: true }) Console.Error.WriteLine("The last start with mods did not reach the menu, so this one goes without them.");
         foreach (var issue in content.Issues) Console.Error.WriteLine($"[{issue.PackId}] {issue.Path}: {issue.Message}");
         if (scene is not null && !CaptureScenes.All.ContainsKey(scene)) { Console.Error.WriteLine($"Unknown scene '{scene}'. Try --list-scenes."); return 2; }
         if (settings.PreferFastGpu && !systemGpu) GpuSelection.PreferFast();
         var loop = new WindowLoop(new(Title: "Space Program", Width: width, Height: height, VSync: !scripted, Visible: !scripted, AppId: "spaceprogram", FitScreen: !scripted && !sized));
-        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native) { Pad = pad }, benchmark, rendering, guard, watch);
+        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native) { Pad = pad }, benchmark, rendering, guard, watch, care);
         if (watch is null) { loop.Run(app); return app.ExitCode; }
         watch.Keep = app.KeepFromOutside;
         try { loop.Run(app); return app.Farewell?.Show() ?? app.ExitCode; }
@@ -114,9 +117,9 @@ internal static class Program
         }
     }
 
-    private static bool HasFolders(string root)
+    private static bool HasMods(string root)
     {
-        try { return Directory.EnumerateDirectories(root).Any(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        try { return Directory.EnumerateDirectories(root).Any() || Directory.EnumerateFiles(root).Any(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }

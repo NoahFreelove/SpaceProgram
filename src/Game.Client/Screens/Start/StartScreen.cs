@@ -57,7 +57,9 @@ internal sealed partial class StartScreen : IScreen
         // Pictures are painted into the window itself, before what shall be seen in it.
         if (_painting) { var pictures = WorldPictures.For(_services); _painting = pictures.PaintNext(Choice.Systems); while (_painting && _services.IsCapture) _painting = pictures.PaintNext(Choice.Systems); }
         Vector2 screen = _services.Ui.Size; float left = Margin + LeftWidth, right = screen.X - Margin - RightWidth; bool ringed = Flight.FlightView.AppearanceOf(_services.Content, Choice.Body).Rings is not null;
-        _globe.Middle = new((left + right) / 2 / screen.X, .5f); _globe.Share = Math.Min(.4, (right - left) / screen.Y * (ringed ? .26 : .45)); _globe.Turning = Current == Page.Ways; _globe.Render();
+        _globe.Middle = new((left + right) / 2 / screen.X, .5f); double share = Math.Min(.4, (right - left) / screen.Y * (ringed ? .26 : .45));
+        // The whole orbit has to be seen while its height is chosen.
+        if (Current == Page.Orbit) share = Math.Min(share, Math.Min(.42, (right - left) / screen.Y * .46) / (1 + Choice.OrbitAltitude / Choice.Body.Radius)); _globe.Come(share); if (_services.IsCapture) _globe.Arrive(); _globe.Turning = Current == Page.Ways; _globe.Render();
     }
 
     public void DrawUi(double frameSeconds)
@@ -151,7 +153,8 @@ internal sealed partial class StartScreen : IScreen
 
     // ---- going ----------------------------------------------------------------------
 
-    internal void Go(StartWay way) { if (Choice.Allows(way) && Begin(_services, Request, Choice, way) is { } problem) _toasts.Add(problem, Theme.Danger, 8); }
+    internal void Go(StartWay way) { if (Choice.Allows(way) && Begin(_services, Request, Choice, way) is { } problem) Complain(problem); }
+    internal void Complain(string problem) => _toasts.Add(problem, Theme.Danger, 8);
     /// <summary>What was chosen last time, for this craft.</summary>
     internal static StartChoice Remembered(GameServices services, StartRequest request) => new(services.Content, request.Loadout, services.Settings.LastStart);
     /// <summary>Off it goes. Returns a readable reason when it cannot.</summary>
