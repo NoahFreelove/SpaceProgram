@@ -49,7 +49,7 @@ internal sealed class ObjectiveParser(CampaignRules rules, Func<string, string?>
         };
         if (!Types.Contains(type)) { if (f.Has("type")) f.Error($"unknown objective type \"{type}\"{Fields.Guess(type, Types)}."); return null; }
         f.Finish();
-        if (result is not null) result.Label = label;
+        if (result is not null) result.Label = string.IsNullOrWhiteSpace(label) ? null : label;
         return result;
     }
 

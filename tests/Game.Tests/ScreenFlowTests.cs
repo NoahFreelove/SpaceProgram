@@ -128,4 +128,24 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         try { var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); Assert.Equal(("−472 cr", "0 cr", "1,200 cr"), (career.Money(-472), career.Money(0), career.Money(1200))); }
         finally { Directory.Delete(folder, true); }
     }
+
+    /// <summary>A mod that leaves a goal's text empty gets the game's own words for it, not a crash in the first seconds of the flight.</summary>
+    [Fact]
+    public void AGoalWithAnEmptyTextIsDescribedInFlight()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-empty-").FullName;
+        try
+        {
+            var content = CampaignWorld.With(("missions/test.json", """
+                { "id": "quiet", "title": "Quiet", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Luna", "text": " " } ],
+                  "bonus": [ { "objective": { "type": "reach", "body": "Rust", "text": "" }, "reward": { "funds": 1 } } ] }
+                """));
+            var career = Career.Begin(content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; c.State.Funds = 1e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+            c.Accept("quiet"); career.Waiting.Clear(); using var probe = new ScreenProbe(content); Assert.Null(career.Launch(new(CampaignWorld.Stock("perch"), "Test", [])));
+            foreach (string id in c.State.Active.Keys.Where(id => id != "quiet").ToArray()) c.State.Active.Remove(id);
+            using var screen = CareerFlow.FlightScreenFor(probe.Services, career); probe.Frame(screen, 10); output.WriteLine(string.Join("\n", screen.Hud.Objectives.Select(o => o.Text)));
+            Assert.Equal(2, screen.Hud.Objectives.Count); Assert.All(screen.Hud.Objectives, o => Assert.Matches("(Luna|Rust)", o.Text));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }
