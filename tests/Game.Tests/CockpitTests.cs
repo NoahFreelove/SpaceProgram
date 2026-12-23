@@ -151,6 +151,20 @@ public class CockpitTests
         f.Tick(); return f;
     }
 
+    [Theory]
+    [InlineData("Luna", 300, 0, 5)] [InlineData("Luna", -200, 200, -60)] [InlineData("Anvil", 150, 0, 40)] [InlineData("Hush", 0, -300, -20)]
+    public void TheGroundTurningUnderAFallIsCountedIn(string world, double east, double north, double latitude)
+    {
+        var sites = TestWorld.World with { LaunchSites = [new LaunchSite("sea", "Sea", world, latitude, 20)] };
+        var f = new FlightSession(TestWorld.Content, sites, TestWorld.Launcher(), LaunchKind.Orbit, siteId: "sea"); var body = f.Vessel.Parent; var spin = body.Rotation!.Value;
+        Vec3d up = f.Telemetry.Up, position = up * (body.SurfaceRadiusAt(spin.ToBodyFixed(up, f.Clock.CurrentSeconds).Normalized()) + 15000);
+        Vec3d velocity = spin.SurfaceVelocityAt(position) + f.Telemetry.East * east + f.Telemetry.North * north - up * 20;
+        f.Controller.SetRailsOrbit(f.Vessel, OrbitalMechanics.FromStateVectors(position, velocity, body.GravitationalParameter, f.Clock.CurrentSeconds)); f.Tick();
+        var guess = f.Landing!; double due = f.Clock.CurrentSeconds + guess.SecondsToGround; Assert.True(guess.SecondsToGround > 100); Vec3d site = default;
+        while (f.Vessel.Mode != VesselMode.Landed && f.Active.Condition != HullCondition.Destroyed) { site = spin.ToBodyFixed(f.Telemetry.Position, f.Clock.CurrentSeconds).Normalized(); f.Tick(); }
+        Assert.InRange((site - guess.SiteDirection).Length * body.Radius, 0, 60); Assert.InRange(f.Clock.CurrentSeconds, due - .5, due + .5);
+    }
+
     [Fact]
     public void ThePredictedImpactIsWhereTheCraftHits()
     {
