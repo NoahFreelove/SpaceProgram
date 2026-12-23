@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Game.Client.Ui;
 using Game.Core.Content;
 using ImGuiNET;
@@ -25,30 +26,88 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
     private readonly HashSet<string> _touched = new(StringComparer.Ordinal); private IReadOnlyList<Entry>? _entries; private Entry? _chosen; private string _search = "";
     /// <summary>The mod to begin with, by its id.</summary>
     internal string? Wanted { get; init; }
+    /// <summary>A save that somebody is on the way to: where the game goes when it starts again from here.</summary>
+    internal Resume? Then { get; init; }
+    private FoundMods _now = FoundMods.None; private string? _problem;
     internal override string Title => "Mods";
     internal override Vector2 Size => new(900, 680);
-    internal override void Closed() { _care.LeftAlone(Entries.Select(e => e.Mod).OfType<LoadedPack>()); _care.Heard(all: true); _care.Save(); }
+    internal override void Closed() => Settle();
 
     // ---- what there is --------------------------------------------------
 
     private IReadOnlyList<Entry> Entries => _entries ??= Look();
     private Entry[] Look()
     {
-        var now = _care.Look(); var ids = now.Packs.Select(p => p.Manifest.Id).ToHashSet(StringComparer.Ordinal); var issues = _content.Issues.Concat(now.Issues).Distinct().ToArray();
+        var now = _now = _care.Look(); var ids = now.Packs.Select(p => p.Manifest.Id).ToHashSet(StringComparer.Ordinal); var issues = _content.Issues.Concat(now.Issues).Distinct().ToArray();
         var mods = now.Packs.Select(p => new Entry(p, p.Manifest.Id, p.Manifest.Name, _care.State(p) switch { ModState.On => 1, ModState.Off => 2, _ => 0 },
             _content.Packs.Any(r => r.Manifest.Id == p.Manifest.Id), issues.Where(i => i.PackId.Split(", ").Contains(p.Manifest.Id)).ToArray()));
         var others = now.Issues.Where(i => !ids.Contains(i.PackId)).GroupBy(i => i.PackId).Select(g => new Entry(null, g.Key, g.Key, 3, false, g.ToArray()));
         return mods.Concat(others).OrderBy(e => e.Shelf).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Id, StringComparer.Ordinal).ToArray();
     }
     private bool IsOn(Entry entry) => entry.Mod is { } mod && _care.State(mod) == ModState.On;
-    private void Use(Entry entry, bool on) { _care.Use(entry.Mod!, on); _touched.Add(entry.Id); }
-    private string NameOf(string id) => Entries.FirstOrDefault(e => e.Id == id)?.Name ?? id;
+    private void Use(Entry entry, bool on) { _care.Use(entry.Mod!, on); _touched.Add(entry.Id); _problem = null; }
+
+    // ---- what mods need -------------------------------------------------
+
+    private Entry? Mod(string id) => Entries.FirstOrDefault(e => e.Mod is not null && e.Id == id);
+    /// <summary>What is the matter with something a mod needs, to follow its name; null when nothing is.</summary>
+    private string? Trouble(ModNeed need)
+    {
+        var here = need.Id == ContentDatabase.CorePackId ? _content.Packs[0] : Mod(need.Id)?.Mod; if (here is null) return ", which is not here";
+        if (!need.IsMetBy(here)) return here.Manifest.Version.Length > 0 ? $", and the one here is {here.Manifest.Version}" : ", and the one here does not say which it is";
+        return here.Manifest.Id == ContentDatabase.CorePackId || IsOn(Mod(need.Id)!) ? null : _care.State(here) == ModState.Changed ? ", which has changed, and is off" : ", which is off";
+    }
+    private string Called(ModNeed need) => need.Said(need.Id == ContentDatabase.CorePackId ? _content.Packs[0] : Mod(need.Id)?.Mod);
+    private IEnumerable<ModNeed> Lacks(Entry entry) => (entry.Mod?.Manifest.Dependencies ?? []).Where(n => Trouble(n) is not null);
+    /// <summary>What has to be switched on for a mod and is here, together with what that needs in its turn.</summary>
+    private List<Entry> Wants(Entry entry)
+    {
+        var found = new List<Entry>(); var seen = new HashSet<string>(StringComparer.Ordinal) { entry.Id }; Walk(entry); return found;
+        void Walk(Entry e)
+        {
+            foreach (var need in e.Mod?.Manifest.Dependencies ?? [])
+                if (seen.Add(need.Id) && Mod(need.Id) is { } other && need.IsMetBy(other.Mod!)) { if (!IsOn(other)) found.Add(other); Walk(other); }
+        }
+    }
+
+    // ---- what comes of it -----------------------------------------------
+
+    /// <summary>Whether the next start would be different from this one.</summary>
+    private bool IsNews => Entries.Any(e =>
+    {
+        if (e.Mod is not { } mod) return false; if (!IsOn(e)) return e.Running;
+        // One that is on and does not work would not work any better, unless it is another one by now.
+        return _content.Packs.Concat(_content.Idle).FirstOrDefault(p => p.Manifest.Id == e.Id) is not { } then || !e.Running && _content.IsSwitchedOff(e.Id) || then.Fingerprint != mod.Fingerprint;
+    });
+
+    private readonly Dictionary<string, IReadOnlyList<ModConflict>> _foreseen = new(StringComparer.Ordinal); private Task<IReadOnlyList<ModConflict>>? _work; private string _working = "";
+    /// <summary>Who would change the same things if this mod were in use next to all that are switched on. Null while that is still being worked out.</summary>
+    /// <remarks>The mods are read in the background and just as they are at a start, so whatever one of them tries has met its match before. None of it is used.</remarks>
+    private IReadOnlyList<ModConflict>? Foreseen(Entry entry)
+    {
+        var use = Entries.Where(e => e.Mod is not null && (e == entry || IsOn(e))).ToArray(); if (use.All(e => e.Running) && use.Length == _content.Packs.Count - 1 && !IsNews) return _content.Conflicts;
+        if (_work is { IsCompleted: true }) { _foreseen[_working] = _work.Result; _work = null; }
+        string key = string.Join(' ', use.Select(e => e.Id)); if (_foreseen.TryGetValue(key, out var known)) return known; if (_work is not null) return null;
+        var mods = _now; string[] off = Entries.Except(use).Select(e => e.Id).ToArray(); _working = key;
+        _work = Task.Run<IReadOnlyList<ModConflict>>(() =>
+        {
+            try { return ContentDatabase.Load(ContentDatabase.FindShippedContent(), mods, GameRules.Create(), off).Conflicts; }
+            catch (Exception ex) { Console.Error.WriteLine($"Mods not compared: {ex.Message}"); return []; }
+        });
+        return null;
+    }
+
+    private void StartAgain()
+    {
+        Settle(); _problem = _care.IsKept ? services.App.StartAgain(Then) : "What you chose could not be written down, so the game was not started again. Is the disk full?";
+    }
+    private void Settle() { _care.LeftAlone(Entries.Select(e => e.Mod).OfType<LoadedPack>()); _care.Heard(all: true); _care.Save(); }
 
     /// <summary>The one thing about a mod that matters most at this moment.</summary>
     private (string Text, Vector4 Color) State(Entry entry)
     {
         if (entry.Mod is not { } mod) return ("The game cannot read this", Theme.Dim);
-        var state = _care.State(mod);
+        var state = _care.State(mod); if (state == ModState.On && Lacks(entry).FirstOrDefault() is { } lack) return ($"Needs {Called(lack)}{Trouble(lack)}", Theme.Warning);
         if (_touched.Contains(entry.Id) && state == ModState.On != entry.Running) return state == ModState.On ? ("On from the next start", Theme.Accent) : ("Off from the next start", Theme.Accent);
         if (state == ModState.Changed) return ("Changed since you switched it on", Theme.Accent);
         if (state == ModState.New) return ("New, and off until you switch it on", Theme.Accent);
@@ -67,10 +126,16 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         float foot = min.Y + size.Y, tall = size.Y - 58; canvas.Rule(new(min.X, foot - 44), size.X, Theme.Color(Theme.Line));
-        if (Entries.Count > 0) canvas.Text(Fonts.Small, new(min.X, foot - 24), _touched.Count > 0 ? "The game does what you chose here from its next start on." : "What you switch here takes effect the next time the game starts.",
-            Theme.Color(_touched.Count > 0 ? Theme.Accent : Theme.Dim), new(0, .5f));
-        float end = canvas.Text(Fonts.Small, new(min.X, foot - 4), "Mods go in this folder:", Theme.Color(Theme.Dim), new(0, .5f)); canvas.Text(Fonts.Small, new(end + 8, foot - 4), Fonts.Small.Fit(UserPaths.Mods, min.X + size.X - end - 8), Theme.Color(Theme.Text), new(0, .5f));
-        if (Entries.Count == 0) { Nothing(canvas, min, new(size.X, tall)); return; }
+        bool news = Entries.Count > 0 && IsNews; float wide = size.X - (news ? 160 : 0);
+        if (news) { ImGui.SetCursorScreenPos(new(min.X + size.X - 140, foot - 33)); if (Kit.Button("Restart now", new(140, 36))) StartAgain(); }
+        if (_problem is not null) { var lines = Fonts.Small.Wrap(_problem, wide); for (int i = 0; i < Math.Min(2, lines.Count); i++) canvas.Text(Fonts.Small, new(min.X, foot - 24 + 20 * i), lines[i], Theme.Color(Theme.Warning), new(0, .5f)); }
+        else Foot(); if (Entries.Count == 0) { Nothing(canvas, min, new(size.X, tall)); return; }
+        void Foot()
+        {
+            if (Entries.Count > 0) canvas.Text(Fonts.Small, new(min.X, foot - 24), !news ? "What you switch here takes effect the next time the game starts." : Then is null ? "The game does what you chose here from its next start on."
+                : "The game does what you chose here from its next start on, and goes back to your save.", Theme.Color(news ? Theme.Accent : Theme.Dim), new(0, .5f));
+            float end = canvas.Text(Fonts.Small, new(min.X, foot - 4), "Mods go in this folder:", Theme.Color(Theme.Dim), new(0, .5f)); canvas.Text(Fonts.Small, new(end + 8, foot - 4), Fonts.Small.Fit(UserPaths.Mods, min.X + wide - end - 8), Theme.Color(Theme.Text), new(0, .5f));
+        }
 
         float top = min.Y;
         if (Entries.Count >= SearchFrom) { ImGui.SetCursorScreenPos(new(min.X, top)); Kit.Field("##find", ref _search, 40, ListWidth - 4, "Find a mod", "Find a mod by its name"); top += 42; }
@@ -117,7 +182,7 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
 
     private void About(Entry entry, Vector2 min, Vector2 size)
     {
-        var state = entry.Mod is { } m ? _care.State(m) : ModState.Off; bool ask = state is ModState.New or ModState.Changed, write = entry.Mod is not null && state is ModState.On or ModState.Changed && _care.CanBeWorkedOn(entry.Mod!);
+        var state = entry.Mod is { } m ? _care.State(m) : ModState.Off; bool waits = state is ModState.New or ModState.Changed; var wants = entry.Mod is null ? [] : Wants(entry); bool ask = waits || wants.Count > 0, write = entry.Mod is not null && state is ModState.On or ModState.Changed && _care.CanBeWorkedOn(entry.Mod!);
         float below = (ask ? 48 : 0) + (write ? 56 : 0); ImGui.PushID(entry.Id);
         ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("about", size - new Vector2(-8, below)); ImGui.PopStyleVar(); Focus.Region(main: true);
         var canvas = Canvas.Window; var at = ImGui.GetCursorScreenPos(); float width = size.X - 4;
@@ -151,7 +216,8 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
         canvas = Canvas.Window; float y = min.Y + size.Y;
         if (ask)
         {
-            ImGui.SetCursorScreenPos(new(min.X + size.X - 210, y - 36)); if (Kit.Button(state == ModState.New ? "Switch it on" : "Use it as it is now", new(210, 36), ButtonKind.Primary)) Use(entry, true);
+            ImGui.SetCursorScreenPos(new(min.X + size.X - 210, y - 36)); string label = state == ModState.On ? "Switch on what it needs" : wants.Count == 0 ? state == ModState.New ? "Switch it on" : "Use it as it is now" : wants.Count == 1 ? "Switch both on" : $"Switch all {wants.Count + 1} on";
+            if (Kit.Button(label, new(210, 36), ButtonKind.Primary)) foreach (var e in wants.Append(entry)) if (!IsOn(e)) Use(e, true);
             y -= 48;
         }
         if (write)
@@ -164,21 +230,18 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
 
         void Needs(LoadedPack mod)
         {
-            if (mod.Manifest.Dependencies is not { Length: > 0 } needs) return; Heading("Needs");
-            foreach (string id in needs)
-            {
-                var other = Entries.FirstOrDefault(e => e.Id == id && e.Mod is not null); string? trouble = other is null ? "which is not there" : IsOn(other) ? null : "which is off";
-                Say(trouble is null ? NameOf(id) : $"{NameOf(id)}, {trouble}", trouble is null ? Theme.Text : Theme.Warning);
-            }
+            // That the game is there goes without saying.
+            var needs = (mod.Manifest.Dependencies ?? []).Where(n => n.Id != ContentDatabase.CorePackId || Trouble(n) is not null).ToArray(); if (needs.Length == 0) return; Heading("Needs");
+            foreach (var need in needs) { string? trouble = Trouble(need); Say(Called(need) + trouble, trouble is null ? Theme.Text : Theme.Warning); }
         }
         void Clashes(LoadedPack mod)
         {
-            var conflicts = Shared(mod); if (conflicts.Length == 0) return; Heading("Shared with other mods");
+            var conflicts = Foreseen(entry)?.Where(c => c.Earlier.Manifest.Id == entry.Id || c.Later.Manifest.Id == entry.Id).ToArray() ?? []; if (conflicts.Length == 0) return; bool on = IsOn(entry); Heading("Shared with other mods");
             foreach (var c in conflicts.Take(MostProblems))
             {
-                int count = c.Things.Count; Say($"{mod.Manifest.Name} changes {Things(count)} that {Other(c, mod).Manifest.Name} also changes:", Theme.Text);
+                int count = c.Things.Count; Say($"{(on ? mod.Manifest.Name : "Switching this on")} changes {Things(count)} that {Other(c, mod).Manifest.Name} also changes:", Theme.Text);
                 Say(string.Join(", ", c.Things.Take(MostThings).Select(t => $"{t.Name} ({t.Kind})")) + (count > MostThings ? $" and {count - MostThings:N0} more" : ""), Theme.Dim);
-                Say($"{c.Later.Manifest.Name} wins, because it is loaded after {c.Earlier.Manifest.Name}.", Theme.Text); at.Y += 8;
+                Say($"{c.Later.Manifest.Name} {(on ? "wins" : "would win")}, because it is loaded after {c.Earlier.Manifest.Name}.", Theme.Text); at.Y += 8;
             }
         }
     }

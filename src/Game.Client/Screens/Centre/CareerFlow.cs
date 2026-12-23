@@ -50,7 +50,7 @@ internal static class CareerFlow
         if (since.Count == 0 || ask is null) { if (career is not null) return GoOn(); LeaveIt(); return problem!.Message; }
         ask.Push(new ModQuestionOverlay(services, "This career", since, career is null ? SavedMods.WhyNot(problem!) : gone.Length > 0
             ? $"Missions and contracts that belong to {(gone.Length == 1 ? "it wait until it is" : "them wait until they are")} back. The career as it is now is kept among its earlier saves." : "The career as it is now is kept among its earlier saves.",
-            career is null ? null : GoOn, LeaveIt));
+            career is null ? null : GoOn, new(true, folder, entry!.Written), LeaveIt));
         return null;
 
         string? GoOn()

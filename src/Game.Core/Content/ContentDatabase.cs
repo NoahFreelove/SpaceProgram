@@ -152,15 +152,12 @@ public sealed class ContentDatabase
             if (idle.ContainsKey(id)) return false;
             state[id] = 1;
             var pack = found[id];
-            foreach (string dependency in pack.Manifest.Dependencies ?? [])
-                if (!found.ContainsKey(dependency) || !Visit(dependency))
-                {
-                    state[id] = 3;
-                    string why = idle.GetValueOrDefault(dependency) ?? (found.ContainsKey(dependency)
-                        ? "needs something else that is missing or, in turn, this mod" : "is not installed or is broken");
-                    Report(id, pack.Directory, $"Not loaded: it needs \"{FoundMods.Printable(dependency, ModLimits.IdLength)}\", which {why}.");
-                    return false;
-                }
+            foreach (var need in pack.Manifest.Dependencies ?? [])
+            {
+                var here = found.GetValueOrDefault(need.Id); string? why = here is null ? ", which is not installed or cannot be read" : !need.IsMetBy(here) ? $", and the one here is {(here.Manifest.Version.Length > 0 ? here.Manifest.Version : "without a version")}"
+                    : Visit(need.Id) ? null : $", which {idle.GetValueOrDefault(need.Id) ?? "needs something else that is missing or, in turn, this mod"}";
+                if (why is null) continue; state[id] = 3; Report(id, pack.Directory, $"Not loaded: it needs {need.Said(here)}{why}."); return false;
+            }
             foreach (string after in (pack.Manifest.LoadAfter ?? []).Where(found.ContainsKey)) if (!state.ContainsKey(after)) Visit(after);
             state[id] = 2; ordered.Add(pack); return true;
         }
@@ -211,7 +208,7 @@ public sealed class ContentDatabase
 
     /// <summary>Tells a modder what the game uses in place of something it refused.</summary>
     private string Instead(ContentEntry? kept) => kept is null ? ""
-        : kept.IsCore ? " The base game's version is used instead." : $" The version from \"{kept.PackId}\" is used instead.";
+        : kept.IsCore ? " The base game's version is used instead." : $" The version from {Packs.FirstOrDefault(p => p.Manifest.Id == kept.PackId)?.Manifest.Name ?? kept.PackId} is used instead.";
 
     private void Merge(string category, string id, string pack, string path, JsonObject json)
     {
