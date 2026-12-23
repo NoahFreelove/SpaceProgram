@@ -11,7 +11,7 @@ namespace Game.Client.Screens.Hangar;
 
 /// <summary>Craft to open: the player's own, and the ready-made ones as templates.</summary>
 /// <param name="since">What has become of the mods a design was drawn with.</param>
-internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, IPartSource parts, HangarRequest request, Func<CraftDesign, IReadOnlyList<ModDifference>> since, Action<CraftEntry> open) : Overlay
+internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, IPartSource parts, HangarRequest request, Func<CraftDesign, IReadOnlyList<ModDifference>> since, Action<CraftEntry> open, bool toFly = false) : Overlay
 {
     private const float RowHeight = 78; private static readonly string[] Shelves = ["Yours", "Ready-made"];
     private IReadOnlyList<CraftEntry> _own = library.Own();
@@ -21,7 +21,7 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
     private string? _problem;
     private readonly Dictionary<CraftEntry, (CraftStats? Stats, string? Problem)> _known = new(ReferenceEqualityComparer.Instance);
 
-    internal override string Title => "Open a craft";
+    internal override string Title => toFly ? "Choose a craft" : "Open a craft";
     internal override Vector2 Size => new(960, 620);
 
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
@@ -109,7 +109,7 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
         y += 8; if (problem is not null) { canvas.Text(Fonts.Small, new(x, y + 6), problem, Theme.Color(Theme.Warning), new(0, .5f)); y += 20; }
         if (stats is not null)
         {
-            y = Kit.Row(canvas, new(x, y), size.X, "Delta-v in vacuum", Format.DeltaV(stats.DeltaVVacuum));
+            y = Kit.Row(canvas, new(x, y), size.X, "Δv in vacuum", Format.DeltaV(stats.DeltaVVacuum));
             y = Kit.Row(canvas, new(x, y), size.X, "Height and mass", $"{PartFacts.Metres(stats.HeightMeters)}, {Format.Mass(stats.MassKg)}");
             y = Kit.Row(canvas, new(x, y), size.X, "Seats", stats.Crew == 0 ? "None" : stats.Crew.ToString(CultureInfo.InvariantCulture));
             Kit.Row(canvas, new(x, y), size.X, "Cost", PartFacts.Money(stats.Cost));
@@ -124,7 +124,7 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
                 stack.Push(new ConfirmOverlay("Delete this craft?", $"\"{entry.Name}\" will be gone for good.", "Delete", () => Delete(entry)));
         }
         ImGui.SetCursorScreenPos(new(min.X + size.X - 190, bottom));
-        return Kit.Button(entry.Stock ? "Use as a template" : "Open", new(190, 36), ButtonKind.Primary, entry.Design is not null);
+        return Kit.Button(toFly ? "Fly this one" : entry.Stock ? "Use as a template" : "Open", new(190, 36), ButtonKind.Primary, entry.Design is not null);
     }
 
     private void Delete(CraftEntry entry) { _problem = library.Delete(entry); _own = library.Own(); _chosen = null; }

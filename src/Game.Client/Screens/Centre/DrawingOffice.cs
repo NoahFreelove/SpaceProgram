@@ -51,7 +51,7 @@ internal sealed class DrawingOffice : Room
     private string Awaits(Sketch s)
     {
         var wanted = Missing(s).Select(p => Campaign.Content.Parts.ProvidersOf(p.Id) is { Count: > 0 } from ? Campaign.Content.Tech[from[0]].Name : p.Name).Distinct().ToArray();
-        return wanted.Length == 1 ? $"Needs \"{wanted[0]}\"" : $"Needs {wanted.Length} new drawings";
+        return wanted.Length == 1 ? $"Needs \"{wanted[0]}\"" : $"Needs {wanted.Length} from Research";
     }
     private StageLine[] StagesOf(Sketch s)
     {

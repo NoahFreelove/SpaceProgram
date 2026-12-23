@@ -58,7 +58,7 @@ public sealed class FlightAdvisor
         var t = flight.Telemetry; void Say(AdvisoryKind kind, AdvisoryLevel level, string title, string detail) => into.Add(new(kind, level, title, detail));
         if (t.Condition == HullCondition.Destroyed)
         {
-            Say(AdvisoryKind.CraftLost, AdvisoryLevel.Alert, "Craft lost", "{FlightLog} shows what happened."); return;
+            Say(AdvisoryKind.CraftLost, AdvisoryLevel.Alert, "Craft lost", ""); return;
         }
         if (!t.HasControl) Say(AdvisoryKind.NoControl, AdvisoryLevel.Alert, "No control", NoControl(flight, t));
         if (t.Condition == HullCondition.Damaged)
