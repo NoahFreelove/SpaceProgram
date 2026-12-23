@@ -51,6 +51,14 @@ public sealed class FlightComputerTests
         Assert.Equal(["200010000\ttrue"], script.Lines); Assert.InRange(steps, 10, 100);
     }
 
+    /// <summary>Weight over thrust is what everybody writes, and there is no thrust in the moment a stage runs dry. The lever just stops at its end.</summary>
+    [Fact]
+    public void TheThrottleStopsAtItsEndsEvenForInfinity()
+    {
+        var s = Orbit(); var script = s.Computer.Start(Own("ship.throttle(1 / 0) wait(1) ship.throttle(-1 / 0) wait(1) ship.throttle(0 / 0)")); Fly(s, 10); Assert.Equal(1, s.Controls.Throttle);
+        Fly(s, 50); Assert.Equal(0, s.Controls.Throttle); Fly(s, 60); Assert.Equal(ScriptState.Failed, script.State); Assert.Contains("ship.throttle", script.Problem);
+    }
+
     // ---- the same again
 
     private const string Restless = """

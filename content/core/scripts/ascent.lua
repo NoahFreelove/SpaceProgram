@@ -16,11 +16,19 @@ local function climb_angle()
   return pitch
 end
 
+-- An empty stage goes, and the next one is lit. Until it pushes there is nothing to steer with.
+local function engine_ready()
+  if craft.stage_spent then ship.stage() return false end
+  if craft.max_thrust == 0 then error("there is no engine left that pushes", 0) end
+  return true
+end
+
 -- 1. Up, and not too fast: a push of 1.9 times our weight is plenty.
 while (orbit.apoapsis or 0) < orbit_height do
-  if craft.stage_spent then ship.stage() end
-  local nearly_there = 0.05 + (orbit_height * 1.01 - (orbit.apoapsis or 0)) / 4000
-  ship.throttle(math.min(1.9 * craft.weight / craft.max_thrust, nearly_there))
+  if engine_ready() then
+    local nearly_there = 0.05 + (orbit_height * 1.01 - (orbit.apoapsis or 0)) / 4000
+    ship.throttle(math.min(1.9 * craft.weight / craft.max_thrust, nearly_there))
+  end
   ship.point(climb_angle(), heading)
   wait(0.1)
 end
@@ -32,6 +40,7 @@ local function speed_missing()
   return math.sqrt(body.mu / (body.radius + flight.altitude)) - flight.orbital_speed
 end
 ship.point(0, heading)
+wait_until(engine_ready)
 wait_until(function()
   local burn_time = speed_missing() / craft.max_acceleration
   return orbit.time_to_apoapsis < burn_time * 0.55 + 2 or flight.vertical_speed < 0
@@ -39,8 +48,7 @@ end)
 while orbit.periapsis < orbit_height - 5000 and orbit.apoapsis < orbit_height * 3 do
   -- Falling a little? Nose up a little.
   ship.point(math.max(-20, math.min(30, -flight.vertical_speed / 3)), heading)
-  ship.throttle(math.max(0.1, speed_missing() / craft.max_acceleration))
-  if craft.stage_spent then ship.stage() end
+  if engine_ready() then ship.throttle(math.max(0.1, speed_missing() / craft.max_acceleration)) end
   wait(0.1)
 end
 ship.throttle(0)

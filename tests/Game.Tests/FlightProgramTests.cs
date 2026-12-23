@@ -45,6 +45,23 @@ public sealed class FlightProgramTests(ITestOutputHelper output)
         Assert.Equal(ScriptState.Finished, script.State); Assert.Equal(VesselMode.Landed, s.Vessel.Mode); Assert.Equal(HullCondition.Intact, s.Active.Condition); for (int i = 0; i < 500; i++) s.Tick(); Assert.True(s.Telemetry.PitchDegrees > 70);
     }
 
+    /// <summary>Longer than the tanks of one stage last: the next one is lit on the way, and not a push too much is given.</summary>
+    [Fact]
+    public void ABurnGoesOnWithTheNextStage()
+    {
+        var s = new FlightSession(Content, TestWorld.World, Stock("lunar-ferry"), LaunchKind.Orbit); s.Tick(); int stages = s.Active.Loadout.RemainingStages.Count; double first = s.Telemetry.StageDeltaV;
+        s.Plan.Add(new(s.Clock.TickCount + 50 * 600, new(2200, 0, 0))); var script = Run(s, "burn", 3000);
+        Assert.Equal(ScriptState.Finished, script.State); Assert.Empty(s.Plan.Nodes); Assert.True(s.Active.Loadout.RemainingStages.Count < stages - 1, $"{stages} stages before, {first} m/s in the first");
+    }
+
+    /// <summary>A craft that cannot get there is told so in words, not in arithmetic.</summary>
+    [Fact]
+    public void AProgramSaysWhenNoEngineIsLeft()
+    {
+        var s = FlightSession.Begin(Content, TestWorld.World, FlightStartTests.Lander(), new("sol", "Terra", StartWay.Orbit)).Session; s.Plan.Add(new(s.Clock.TickCount + 50 * 300, new(9000, 0, 0))); var script = Run(s, "burn", 3000);
+        Assert.Equal(ScriptState.Failed, script.State); Assert.Contains("no engine", script.Problem); Assert.DoesNotContain("inf", script.Problem);
+    }
+
     [Fact]
     public void ABurnIsCarriedOutByItself()
     {

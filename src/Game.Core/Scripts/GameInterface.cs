@@ -215,7 +215,12 @@ public static class GameInterface
             if (Script(c) is { } s && !s.Program.May.Contains(right)) throw c.Fail(s.Program.IsOwn ? $"a program of your own cannot use {what}; that takes a mod" : $"{what} is not something this script may do: its entry in scripts/ has to say \"may\": [\"{right}\"]");
         }
         static ScriptParameter Yes(string name) => ScriptParameter.Boolean(name);
-        Ship("throttle", "throttle(share)", "0 is off, 1 is full, and the lever stops there.", (c, s) => { s.Controls.Throttle = Math.Clamp(c.Number(0), 0, 1); return null; }, ScriptParameter.Number("share"));
+        Ship("throttle", "throttle(share)", "0 is off, 1 is full, and the lever stops there.", (c, s) =>
+        {
+            // Weight over thrust is infinite in the moment a stage runs dry. That is as far as the lever goes, and no reason to stop flying.
+            if (c[0].AsNumber is not { } share || double.IsNaN(share)) throw c.Fail("ship.throttle: 'share' should be a number from 0 to 1");
+            s.Controls.Throttle = Math.Clamp(share, 0, 1); return null;
+        }, ScriptParameter.Any("share"));
         Ship("point", "point(pitch, heading)", "Turns the nose there and keeps it there, as the world turns below: degrees above the horizon, and on the compass.", (c, s) => s.Point(c.Number(0), c.Number(1)), ScriptParameter.Number("pitch"), ScriptParameter.Number("heading"));
         Ship("hold", "hold(direction)", "Turns the nose there and keeps it there: one of the directions below.", (c, s) =>
         {

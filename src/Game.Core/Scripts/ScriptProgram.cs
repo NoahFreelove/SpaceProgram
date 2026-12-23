@@ -54,8 +54,10 @@ public sealed record ScriptProgram(string Id, string Name, string Description, s
     /// <param name="file">Its name in the folder, with .lua.</param>
     public static ScriptProgram Own(string file, Func<string, string?> read)
     {
-        string name = Path.GetFileNameWithoutExtension(file); string about = "";
-        foreach (string line in (read(file) ?? "").Split('\n').Take(12)) if (line.TrimStart() is ['-', '-', .. var said] && said.Trim(' ', '-', '[', ']', '\r', '=') is { Length: > 0 } text) { about = text; break; }
+        string name = Path.GetFileNameWithoutExtension(file); string about = "", all;
+        // A file that cannot be used is on the list all the same, with the reason. Pressing Start says it too.
+        try { all = read(file) ?? ""; } catch (InvalidDataException ex) { all = "--" + ex.Message; }
+        foreach (string line in all.Split('\n').Take(12)) if (line.TrimStart() is ['-', '-', .. var said] && said.Trim(' ', '-', '[', ']', '\r', '=') is { Length: > 0 } text) { about = text; break; }
         return new(file, name, about.Length > 200 ? about[..200] : about, null, file, OwnRights, read);
     }
 }

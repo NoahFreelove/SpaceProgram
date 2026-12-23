@@ -103,7 +103,7 @@ internal sealed partial class FlightHud
         var loadout = session.Active.Loadout; _lamps.Clear(); bool crew = loadout.CrewCapacity > 0;
         _lamps.Add(!t.HasControl ? new("No control", LampState.Alert, "Nobody and nothing aboard can fly this.", true) : crew && Aboard(session) == 0
             ? new("No crew", LampState.On, "Nobody is aboard. The capsule flies by itself.") : crew
-            ? new("Pilot", LampState.On, "A pilot is at the controls.")
+            ? new("Pilot", LampState.On, session.Computer.Pilot is null ? "A pilot is at the controls." : "A pilot is aboard. A program is at the controls.")
             : new("Probe", LampState.On, "A probe core flies it, as long as there is power."));
         bool antenna = false; foreach (var p in loadout.Parts) antenna |= p.Definition.Antenna is not null;
         if (antenna || !crew)
