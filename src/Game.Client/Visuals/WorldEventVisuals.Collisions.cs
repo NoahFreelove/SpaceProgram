@@ -115,7 +115,7 @@ internal sealed partial class WorldEventVisuals
         if (session.ComingCollision is { } next && next.TimeSeconds - now is > 0 and var left) { DrawTorn(next, now); if (left < 60) DrawSqueezed(next, now); }
         foreach (var m in Meetings.Of(session))
         {
-            double age = now - m.Contact; if (age >= 0 && m.Collision.LargerIsGone && !map) DrawShattered(session, m, now, age); if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);
+            double age = now - m.Contact; if (age >= 0 && m.Collision.LargerIsGone && !map) DrawShattered(session, m, now, age); if (age >= 0 && !map) Ember(m, age, now); if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);
             if (m.Film.Sinks) services.Renderer.DrawCurtain(m.Film.Curtain(age, m.Larger.Look), m.Film.Sheets); double size = Math.Min(m.Film.FarRadius, m.Film.Radius) * (m.Film.Basin ? .55 : 1);
             if (!map) Engulf(m, centre, age);
             // It comes on in half a second and is gone in a minute; by then the ground itself shines.
@@ -176,6 +176,18 @@ internal sealed partial class WorldEventVisuals
         renderer.DrawSprite(new(front, (float)Math.Max(size * 14, (front - _eye).Length * 5e-4), new System.Numerics.Vector4(1, .86f, .66f, 1) * (float)(2.2 * strength), (float)(pixels * Math.Sqrt(strength)), 0, SpriteShape.Flare), SpriteBlend.Additive);
         renderer.DrawGlare(front, new System.Numerics.Vector3(1, .88f, .72f) * (float)(14 * strength), (float)(size * 22)); renderer.DrawFlash(front, new System.Numerics.Vector3(1, .93f, .82f) * (float)(strength * 40 * Math.Pow(size / 1000, 2)), size * .5);
         void Halo(double wide, double bright, System.Numerics.Vector3 tint) => renderer.DrawSprite(new(front, (float)(size * wide), new System.Numerics.Vector4(tint, 1) * (float)(bright * strength)), SpriteBlend.Additive);
+    }
+
+    /// <summary>A molten world gives thousands of times the light that clouds and seas throw back. From another one it stays the brightest star of the evening for days, and turns from white to amber.</summary>
+    private void Ember(Meeting m, double age, double now)
+    {
+        double kelvin = MoltenGround.Temperature(age); if (kelvin < 700) return;
+        foreach (var world in (ReadOnlySpan<MetWorld>)[m.Larger, m.Smaller])
+        {
+            if (!world.Melts || _chronicle.Find(world.Name) is not { } body) continue; Vec3d at = body.AbsolutePosition(now), to = _eye - at; double away = to.Length, far = Smooth((away / body.Radius - 400) / 1600); if (far <= 0) continue;
+            float hot = (float)Smooth((kelvin - 700) / 1600), strength = (float)(far * Smooth(age / m.Film.Renewed) * (.10 + .50 * hot)), pixels = (float)(17 - 5 * Smooth(Math.Log10(away / Far) / 2)); Vec3d front = _eye - to * Math.Min(1, Far / away);
+            var tint = System.Numerics.Vector3.Lerp(new(1, .46f, .18f), new(1, .74f, .46f), hot); services.Renderer.DrawSprite(new(front, (float)((front - _eye).Length * 4e-4), new System.Numerics.Vector4(tint, 1) * (3 * strength), pixels * MathF.Sqrt(strength + .1f), 0, SpriteShape.Flare), SpriteBlend.Additive);
+        }
     }
 
     // ---- what is felt and heard ---------------------------------------------
