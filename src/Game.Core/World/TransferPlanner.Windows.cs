@@ -23,8 +23,9 @@ public static partial class TransferPlanner
     /// cancellation at every date and reports how far it has got, from 0 to 1.</summary>
     /// <param name="cycles">How many times round to look.</param>
     /// <param name="parkingRadius">As for <see cref="NextWindow"/>, and so are the other two.</param>
+    /// <param name="swing">What the pass at the far end is for: only days on which it can be had count.</param>
     public static DepartureCalendar? Calendar(CelestialBody from, CelestialBody to, double now, int cycles = 4, double? parkingRadius = null,
-        Vec3d? parkingNormal = null, double? arriveBy = null, IProgress<double>? progress = null, CancellationToken cancel = default)
+        Vec3d? parkingNormal = null, double? arriveBy = null, IProgress<double>? progress = null, CancellationToken cancel = default, Swing? swing = null)
     {
         ArgumentNullException.ThrowIfNull(from); ArgumentNullException.ThrowIfNull(to);
         if (from == to || from.Parent is not { } centre || to.Parent != centre || from.Orbit is not { } home || to.Orbit is not { } away) return null;
@@ -35,7 +36,7 @@ public static partial class TransferPlanner
         if (comet) { double ahead = arriveBy is { } end ? Math.Max(1, end - now) : cycle; cycles = (int)Math.Clamp(Math.Ceiling(ahead / cycle), 1, 4); cycle = Math.Min(cycle, ahead / cycles); }
         double r1 = home.SemiMajorAxis, r2 = comet ? r1 : away.SemiMajorAxis;
         double hohmann = Math.PI * Math.Sqrt(Math.Pow((r1 + r2) / 2, 3) / centre.GravitationalParameter);
-        double shortest = comet ? .01 * hohmann : .35 * hohmann, longest = (comet ? 2.4 : 1.6) * hohmann, latest = arriveBy ?? double.PositiveInfinity;
+        double shortest = swing is not null ? .5 * hohmann : comet ? .01 * hohmann : .35 * hohmann, longest = (swing is not null ? 7 : comet ? 2.4 : 1.6) * hohmann, latest = arriveBy ?? double.PositiveInfinity;
         // Air at the far end can do most of the stopping, so it counts for less there.
         double weight = comet ? 0 : to.Atmosphere is null ? 1 : .4;
         // Standing still just outside our own reach until it comes would be cheapest, but nobody can aim a craft that barely gets away.
@@ -46,7 +47,7 @@ public static partial class TransferPlanner
         {
             if (leave < now || flight < shortest || leave + flight > latest || Excess(from, to, leave, flight) is not { } x)
                 return (double.PositiveInfinity, double.PositiveInfinity);
-            if (x.Out.Length < (comet ? Math.Max(slowest, least) : least)) return (double.PositiveInfinity, double.PositiveInfinity);
+            if (x.Out.Length < (comet ? Math.Max(slowest, least) : least) || swing is not null && swing.Pass(to, leave + flight, x.In) is null) return (double.PositiveInfinity, double.PositiveInfinity);
             double go = Leaving(from, parking, x.Out, up), stop = comet ? 0 : Stopping(to, x.In.Length); return (go + weight * stop, go + stop);
         }
 
@@ -132,7 +133,7 @@ public static partial class TransferPlanner
 
     /// <summary>The burn that leaves orbit round a moon for another world altogether, without stopping at the moon's planet.</summary>
     /// <param name="window">A window from the moon's planet to the target.</param>
-    public static PlannedBurn? EjectFromMoon(CelestialBody moon, in OrbitalElements orbit, SimClock clock, CelestialBody target, TransferWindow window, double? passAltitude = null)
+    public static PlannedBurn? EjectFromMoon(CelestialBody moon, in OrbitalElements orbit, SimClock clock, CelestialBody target, TransferWindow window, double? passAltitude = null, Swing? swing = null)
     {
         ArgumentNullException.ThrowIfNull(moon); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target); ArgumentNullException.ThrowIfNull(window);
         if (moon.Parent is not { Parent: { } centre } planet || planet.Name != window.From || orbit.IsHyperbolic) return null;
@@ -175,7 +176,7 @@ public static partial class TransferPlanner
                 }
                 if (burn is null || Handover(planet, first.Orbit, clock, first.Tick) is not { } away || away.Body != centre) return null;
                 if (arrived) return (Burn(burn, $"Leave {moon.Name} for {target.Name}", clock, day), aim.Excess);
-                if (Missing(target, away.Orbit, clock.ToSeconds(new(away.Tick)), day, centre, passAltitude) is not { } missing) return null;
+                if (Missing(target, away.Orbit, clock.ToSeconds(new(away.Tick)), day, centre, passAltitude, swing) is not { } missing) return null;
                 off = missing.Length; arrived = off < 1; aim.Learn(missing);
             }
             return null;
@@ -199,11 +200,11 @@ public static partial class TransferPlanner
     }
 
     /// <summary>What a path that has left its planet still lacks to be at the target on a day.</summary>
-    private static Vec3d? Missing(CelestialBody target, in OrbitalElements away, double left, double arrival, CelestialBody centre, double? passAltitude)
+    private static Vec3d? Missing(CelestialBody target, in OrbitalElements away, double left, double arrival, CelestialBody centre, double? passAltitude, Swing? swing = null)
     {
         var now = OrbitalMechanics.ToStateVectors(away, left); double day = Math.Max(arrival, left + 1);
         if (OfPair(target)) return Into(target, now.Position, left, day, target.Radius + (passAltitude ?? PassingAltitude(target))) is { } fall ? fall.Departure - now.Velocity : null;
-        return Lambert.Solve(now.Position, Aim(target, now, left, day, centre, passAltitude), day - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is { } path ? path.Departure - now.Velocity : null;
+        return Aim(target, now, left, day, centre, passAltitude, swing: swing) is { } spot && Lambert.Solve(now.Position, spot, day - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is { } path ? path.Departure - now.Velocity : null;
     }
 
     /// <summary>Tries one start after another. A big planet bends the way out so much that adding what is missing at the end can make it worse, so
@@ -229,7 +230,7 @@ public static partial class TransferPlanner
 
     /// <summary>Puts a departure right while the craft is still close: after an engine that burned for a sixth of an orbit, or one that
     /// was shut down early. Near the planet it costs a fraction of what the same mistake costs once out of its reach.</summary>
-    public static PlannedBurn? SteerOut(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arriveBy = null)
+    public static PlannedBurn? SteerOut(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arriveBy = null, Swing? swing = null)
     {
         ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target);
         if (parent.Parent is not { } centre || target.Parent != centre || parent.Orbit is not { } home || target.Orbit is not { } away) return null;
@@ -247,8 +248,8 @@ public static partial class TransferPlanner
             return needed - here.Velocity;
         }
         bool comet = Passage.IsPassing(target); double weight = comet ? 0 : target.Atmosphere is null ? 1 : .4, latest = arriveBy ?? double.PositiveInfinity;
-        double shortest = (comet ? .01 : .35) * hohmann, longest = Math.Max(shortest, Math.Min((comet ? 2.4 : 1.8) * hohmann, latest - at));
-        double Price(double time) => time > 0 && at + time <= latest && Excess(parent, target, at, time) is { } x && Kick(x.Out) is { } k ? k.Length + weight * Stopping(target, x.In.Length) : double.PositiveInfinity;
+        double shortest = (swing is not null ? .5 : comet ? .01 : .35) * hohmann, longest = Math.Max(shortest, Math.Min((swing is not null ? 7 : comet ? 2.4 : 1.8) * hohmann, latest - at));
+        double Price(double time) => time > 0 && at + time <= latest && Excess(parent, target, at, time) is { } x && (swing is null || swing.Pass(target, at + time, x.In) is not null) && Kick(x.Out) is { } k ? k.Length + weight * Stopping(target, x.In.Length) : double.PositiveInfinity;
         for (int i = 0; i <= 160; i++) { double time = shortest * Math.Pow(longest / shortest, i / 160.0), cost = Price(time); if (cost < least) { least = cost; flight = time; } }
         if (!double.IsFinite(least)) return null;
         for (double step = flight * .01; step > 60; step /= 2) foreach (double time in (double[])[flight - step, flight + step]) if (Price(time) is var c && c < least) { least = c; flight = time; }
@@ -259,7 +260,7 @@ public static partial class TransferPlanner
             node = Node(path, clock, tick, push); if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } out_ || out_.Body != centre) return null;
             if (arrived) return Burn(node, $"Steer for {target.Name}", clock, arrival);
             double left = clock.ToSeconds(new(out_.Tick)); var now = OrbitalMechanics.ToStateVectors(out_.Orbit, left); if (arrival <= left) return null;
-            if (Missing(target, out_.Orbit, left, arrival, centre, passAltitude) is not { } error) return null;
+            if (Missing(target, out_.Orbit, left, arrival, centre, passAltitude, swing) is not { } error) return null;
             want += error; arrived = error.Length < .5;
         }
         return null;

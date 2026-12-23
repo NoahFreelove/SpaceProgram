@@ -33,6 +33,8 @@ public sealed class TripDesk : IDisposable
     public TripArrival Arrival { get; private set; }
     /// <summary>When the job that asks for this trip has to be done, clock seconds. Matters for things that come by once.</summary>
     public double? Due { get; set; }
+    /// <summary>Another star that can be the end of a trip, or null.</summary>
+    public FarStar? Beyond { get; set; }
     /// <summary>The latest answer for the present destination; the one before it stays up while a new one is worked out.</summary>
     public TripPlan? Plan { get; private set; }
     public bool Searching => _search is not null;
@@ -77,7 +79,7 @@ public sealed class TripDesk : IDisposable
         Outdated = busy && changed; if (!_again && (busy || !changed) || _again && busy && Plan is not null) return;
         if (now != _asked) { Problem = null; if (now.Flight != _asked.Flight) Placed = null; }
         _again = false; _frames = 0; _asked = now; _orbit = flight.Telemetry.Orbit?.Elements; _others = other?.Orbit; Halt(ref _search); Halt(ref _burn);
-        if (TripStart.Of(flight, Destination, Due) is not { } start) return;
+        if (TripStart.Of(flight, Destination, Due, Beyond) is not { } start) return;
         string to = Destination; var arrival = Arrival; _search = Begin(job => job.Plan = Planner(start, to, arrival, job, job.Stop.Token));
     }
 
@@ -88,7 +90,7 @@ public sealed class TripDesk : IDisposable
         Problem = null;
         // A date can be a hundred turns away, and then an orbit that has changed ever so little is somewhere else by that time: such a burn is worked out again.
         if ((option?.Burn ?? plan.Burn) is { } ready && (option?.Window is null || flight.Telemetry.Orbit?.Elements == _orbit)) { Place(flight, ready); return; }
-        if (option is null || TripStart.Of(flight, due: Due) is not { } start) return;
+        if (option is null || TripStart.Of(flight, due: Due, beyond: Beyond) is not { } start) return;
         _burn = Begin(job => job.Burn = TripPlanner.Leave(start, plan, option));
     }
 
