@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
+using Engine.Platform;
+using Game.Client.Pads;
+using Game.Client.Ui;
 using Silk.NET.Input;
 
 namespace Game.Client;
@@ -29,7 +33,7 @@ internal sealed record ActionInfo(GameAction Action, string Group, string Name, 
 
 /// <summary>Key bindings. Screens ask for actions, never for keys, so everything can be rebound.
 /// Only differences from the defaults are saved.</summary>
-internal sealed class KeyMap
+internal sealed partial class KeyMap
 {
     internal static readonly IReadOnlyList<ActionInfo> Actions =
     [
@@ -73,7 +77,11 @@ internal sealed class KeyMap
     }
 
     internal Key this[GameAction action] => _keys[action];
-    internal string NameOf(GameAction action) => (Info(action).Ctrl ? "Ctrl+" : "") + NameOf(_keys[action]);
+    /// <summary>The pad, when the player has one. While it is in use every text names its buttons instead of keys.</summary>
+    internal PadInput? Pad { get; set; }
+    /// <summary>What to press, on whatever the player used last.</summary>
+    internal string NameOf(GameAction action) => Pad is { InUse: true } pad ? pad.Map.NameOf(action) : KeyName(action);
+    internal string KeyName(GameAction action) => (Info(action).Ctrl ? "Ctrl+" : "") + NameOf(_keys[action]);
     private static ActionInfo Info(GameAction action) => Actions.First(a => a.Action == action);
     /// <summary>What a key press means, or null. When two actions share a key the first in <see cref="Actions"/> wins.</summary>
     internal GameAction? ActionFor(Key key) { foreach (var a in Actions) if (!a.Hangar && _keys[a.Action] == key) return a.Action; return null; }
@@ -100,10 +108,36 @@ internal sealed class KeyMap
         >= Key.Number0 and <= Key.Number9 => ((int)(key - Key.Number0)).ToString(), >= Key.Keypad0 and <= Key.Keypad9 => "Num " + (int)(key - Key.Keypad0), _ => key.ToString(),
     };
 
-    /// <summary>Replaces <c>{ActionName}</c> in authored text with the bound key.</summary>
+    /// <summary>For the few keys that cannot be changed: the key, or the button that does the same.</summary>
+    internal string Say(string key, PadButton button) => Pad is { InUse: true } ? PadGlyphs.Of(button) : key;
+
+    /// <summary>Things that are done with a pointer, and how they are done with a pad. With a small letter it stands in the middle of a sentence.</summary>
+    internal static readonly IReadOnlyDictionary<string, (string Pointer, string Pad)> Gestures = new Dictionary<string, (string, string)>
+    {
+        ["Look"] = ("Drag with the right button", $"Push {PadGlyphs.View()}"), ["zoom"] = ("scroll", $"press {PadGlyphs.Pad(StickWay.Along)}"),
+        ["Click"] = ("Click", $"Point with {PadGlyphs.Main()} and press {PadGlyphs.Of(PadButton.South)} on"),
+        ["pull"] = ("pull", $"hold {PadGlyphs.Of(PadButton.South)} to pull"), ["Twice"] = ("Double-click", $"Press {PadGlyphs.Of(PadButton.South)} twice"),
+        ["Hold"] = ("Drag", $"Hold {PadGlyphs.Of(PadButton.South)} and push"), ["notch"] = ("scroll", PadGlyphs.Pad(StickWay.Along)),
+    };
+
+    /// <summary>Replaces <c>{ActionName}</c> in authored text with the bound key, and <c>{Gesture}</c> with what to do.</summary>
     internal string Expand(string text)
     {
-        foreach (var a in Actions) { string token = "{" + a.Action + "}"; if (text.Contains(token, StringComparison.Ordinal)) text = text.Replace(token, NameOf(a.Action), StringComparison.Ordinal); }
-        return text;
+        if (!text.Contains('{')) return text;
+        return Token().Replace(text, m =>
+        {
+            string name = m.Groups[1].Value;
+            foreach (var (gesture, (pointer, pad)) in Gestures) if (gesture.Equals(name, StringComparison.OrdinalIgnoreCase)) return Cased(Pad is { InUse: true } ? pad : pointer, char.IsUpper(name[0]));
+            if (!Enum.TryParse(name, out GameAction action)) return m.Value;
+            string before = text[..m.Index].TrimEnd(), said = Spoken(action); return before.Length == 0 || before[^1] is '.' or '?' or '!' ? Cased(said, true) : said;
+        });
+        static string Cased(string s, bool upper) => s.Length == 0 ? s : (upper ? char.ToUpperInvariant(s[0]) : char.ToLowerInvariant(s[0])) + s[1..];
     }
+    [GeneratedRegex(@"\{(\w+)\}")] private static partial Regex Token();
+    /// <summary>As it is said in a sentence, where a lone full stop would look like the end of it.</summary>
+    internal string Spoken(GameAction action) => Pad is { InUse: true } || Info(action).Ctrl ? NameOf(action) : _keys[action] switch
+    {
+        Key.Period => "the full stop key", Key.Comma => "the comma key", Key.Semicolon => "the semicolon key", Key.Apostrophe => "the apostrophe key",
+        var key => NameOf(key) is { Length: 1 } sign && !char.IsLetterOrDigit(sign[0]) ? $"the {sign} key" : NameOf(key),
+    };
 }

@@ -32,7 +32,7 @@ internal sealed class EarlierSavesOverlay(CareerStore store, CareerEntry career)
         Say(_entries.Count == 0 ? "There are none yet. The game keeps one every ten minutes or so while a career is played."
             : "Opening one puts the career back to that moment. How it stands now is kept in this list as well.", Theme.Dim);
         y += 10; ImGui.SetCursorScreenPos(new(min.X, y)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild("earlier", new(size.X + 8, min.Y + size.Y - y)); ImGui.PopStyleVar(); var list = Canvas.Window; var at = ImGui.GetCursorScreenPos();
+        ImGui.BeginChild("earlier", new(size.X + 8, min.Y + size.Y - y)); ImGui.PopStyleVar(); Focus.Region(); var list = Canvas.Window; var at = ImGui.GetCursorScreenPos();
         foreach (var e in _entries)
         {
             ImGui.PushID(e.File); var row = new Vector2(size.X - 4, 50); bool chosen = Kit.Hit("row", at, row, out _, out float glow);

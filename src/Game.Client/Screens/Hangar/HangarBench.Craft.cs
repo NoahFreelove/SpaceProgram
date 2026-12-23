@@ -144,6 +144,8 @@ internal sealed partial class HangarBench
     /// <summary>Steps back when the craft outgrows the view. It never moves in by itself.</summary>
     private void KeepInView() { if (!_viewChosen && !ShowsAll) FrameAll(); }
 
+    /// <param name="about">Height that stays where it is on the screen.</param>
+    internal void Zoom(float notches, double? about = null) { Camera.Zoom(notches, about, Ceiling); _viewChosen = !ShowsAll; }
     internal void Slide(double metres) { Camera.Slide(metres, Ceiling); _viewChosen = true; }
 
     /// <summary>Brings one part to the middle of the view, near enough to see it well.</summary>

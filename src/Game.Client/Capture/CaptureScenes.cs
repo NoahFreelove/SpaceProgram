@@ -8,7 +8,11 @@ namespace Game.Client.Capture;
 /// <summary>A scripted, repeatable picture. <paramref name="Create"/> builds the screen and may
 /// fast-forward its simulation; <paramref name="Step"/> runs before each frame.</summary>
 internal sealed record CaptureScene(string Name, Func<GameServices, IScreen> Create, Action<IScreen, int>? Step = null, int Frames = 40);
-internal sealed record CaptureRequest(CaptureScene Scene, string Output, bool Native = false);
+internal sealed record CaptureRequest(CaptureScene Scene, string Output, bool Native = false)
+{
+    /// <summary>Shown to somebody who holds a pad instead of a mouse.</summary>
+    internal bool Pad { get; init; }
+}
 
 /// <summary>Every scene, gathered from the partial files so features can add theirs independently.
 /// To add a group: create CaptureScenes.&lt;Area&gt;.cs with a method marked [CaptureGroup].</summary>

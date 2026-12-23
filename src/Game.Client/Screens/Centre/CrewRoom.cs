@@ -57,7 +57,7 @@ internal sealed class CrewRoom(SpaceCentreScreen centre) : Room(centre)
         {
             var a = origin + new Vector2(0, n++ * (row + 4)); var b = a + new Vector2(width, row);
             bool on = (_selected ?? (_tab == 0 ? Campaign.Roster.FirstOrDefault()?.Id : Campaign.Candidates.FirstOrDefault()?.Id)) == id;
-            if (Kit.Hit("who" + id, a, new(width, row), out _, out float glow)) { _selected = id; Career.MarkSeen("candidate." + id); }
+            if (Kit.Pick("who" + id, a, new(width, row), out float glow)) { _selected = id; Career.MarkSeen("candidate." + id); }
             list.Fill(a, b, Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Mix(new(.075f, .108f, .158f, .7f), new(.12f, .17f, .235f, 1), glow)), 4);
             if (on) list.Outline(a, b, Theme.Color(Theme.Accent, .5f), 4);
             Portrait.Draw(list, a + new Vector2(7, 7), row - 14, face, new(Expression.Calm, Centre.Clock), dim, role);
@@ -210,7 +210,7 @@ internal sealed class CrewRoom(SpaceCentreScreen centre) : Room(centre)
                 area.Fill(a, b, Theme.Color(new Vector4(.2f, .13f, .085f, o)));
                 area.Fill(a + new Vector2(5), b - new Vector2(5), Theme.Color(new Vector4(.93f, .91f, .85f, o)));
                 Portrait.Draw(area, a + new Vector2(9), frame, c.Character ?? c.Id, default, o, c.Role, faded: true);
-                if (Kit.Inside(ImGui.GetIO().MousePos, a, b)) near = c;
+                if (Kit.Look("lost" + c.Id, a, b - a)) near = c;
                 float y = b.Y + 14;
                 area.Gradient(new(x - card / 2, y), new(x + card / 2, y + 42), new(.78f, .64f, .34f, o), new(.62f, .48f, .24f, o), 2);
                 var ink = Theme.Color(new Vector4(.2f, .13f, .05f, o));
@@ -237,7 +237,7 @@ internal sealed class CrewRoom(SpaceCentreScreen centre) : Room(centre)
         }
         var bar = min + new Vector2(14, 12);
         float w = Fonts.Strong.Width("Roster") + Fonts.Strong.Width("Applicants") + Fonts.Strong.Width("The Wall") + 130;
-        Kit.Glass(area, bar, bar + new Vector2(w, 40), .95f, 4); int tab = TabBar(area, bar + new Vector2(4, 2));
+        Kit.Glass(area, bar, bar + new Vector2(w + (Focus.On ? 38 : 0), 40), .95f, 4); int tab = TabBar(area, bar + new Vector2(4, 2));
         Kit.EndPanel();
         if (tab != _tab) Show(tab);
     }

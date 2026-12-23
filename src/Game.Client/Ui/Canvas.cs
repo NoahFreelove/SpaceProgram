@@ -103,7 +103,7 @@ internal readonly unsafe struct Canvas
         if (text.Length == 0) return anchor.X;
         float width = font.Width(text, tracking);
         var origin = Snap(new Vector2(anchor.X - width * align.X, anchor.Y - (font.Baseline - font.CapHeight) - font.CapHeight * align.Y));
-        int visible = 0; foreach (char c in text) if (font[c].Visible) visible++;
+        int visible = 0, signs = 0; foreach (char c in text) if (PadGlyphs.Is(c)) signs++; else if (font[c].Visible) visible++;
         if (visible > 0 && color >> 24 != 0)
         {
             _list.PrimReserve(visible * 6, visible * 4);
@@ -121,6 +121,11 @@ internal readonly unsafe struct Canvas
                 x += g.Advance + tracking;
             }
             n->_VtxWritePtr = v; n->_IdxWritePtr = index; n->_VtxCurrentIdx = next;
+        }
+        if (signs > 0 && color >> 24 != 0)
+        {
+            float x = origin.X, middle = origin.Y + font.Baseline - font.CapHeight / 2;
+            foreach (char c in text) { float advance = font[c].Advance; if (PadGlyphs.Is(c)) PadGlyphs.Draw(this, c, new(x + advance / 2, middle), font.Size, color); x += advance + tracking; }
         }
         return origin.X + width;
     }

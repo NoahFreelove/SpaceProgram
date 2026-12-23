@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Engine.Platform;
 using Engine.Sim;
 using Game.Client.Ui;
 using Game.Core.Flight;
@@ -22,7 +23,7 @@ internal sealed partial class FlightHud
             SpeedFrame.Surface => t.SurfaceSpeed, SpeedFrame.Target when target is not null => target.RelativeVelocity.Length, _ => t.OrbitalSpeed,
         };
         if (Headline(canvas, "frame", new(x, min.Y), min + new Vector2(6, 4), size.X - 30, name, Format.Speed(speed), "m/s",
-            "Click to change what speed is measured against")) CycleFrame(session);
+            "Change what speed is measured against")) CycleFrame(session);
         canvas.Rule(new(x, min.Y + 67), width, Theme.Color(Theme.Line)); float y = min.Y + 73;
         bool stuck = t.MaxThrustNewtons > 0 && t.ThrustToWeight < 1 && t.Mode == VesselMode.Landed;
         y = Kit.Row(canvas, new(x, y), width, "Thrust / weight", t.MaxThrustNewtons > 0 ? $"{t.ThrustToWeight:0.00}" : "—", stuck ? Theme.Warning : null);
@@ -53,8 +54,8 @@ internal sealed partial class FlightHud
         double altitude = radar ? t.AltitudeTerrain : t.AltitudeDatum;
         var (number, unit) = Format.Split(Math.Abs(altitude) < 99999.5 ? Math.Round(altitude) : altitude);
         if (Math.Abs(altitude) < 100) number = Format.Fixed(altitude, 1);
-        string tip = radar ? "From the lowest part to the ground below. Click to switch."
-            : $"Height above {(sea ? "sea level" : "the mean level")}. Click for radar height.";
+        string tip = radar ? $"From the lowest part to the ground below. {services.Keys.Say("Click", PadButton.South)} to switch."
+            : $"Height above {(sea ? "sea level" : "the mean level")}. {services.Keys.Say("Click", PadButton.South)} for radar height.";
         if (Headline(canvas, "datum", new(x, min.Y), min + new Vector2(18, 4), size.X - 30, radar ? "Altitude · radar" : sea ? "Altitude · sea level"
             : "Altitude · mean level", number, unit, tip)) _radar = !radar;
         canvas.Rule(new(x, min.Y + 67), width, Theme.Color(Theme.Line)); float y = min.Y + 73;

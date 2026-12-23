@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Engine.Platform;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
 using Game.Core.Content;
@@ -38,7 +39,7 @@ internal sealed class Epilogue : Page
 
     internal override bool HasScene => true;
     protected override double Parting => 1.4;
-    protected override string? Hint => _rolled >= 0 ? null : Age > 2.5 ? "Space for more, Esc to leave" : null;
+    protected override string? Hint => _rolled >= 0 ? null : Age > 2.5 ? Focus.Shown ? $"{PadGlyphs.Of(PadButton.South)} for more, {PadGlyphs.Of(PadButton.East)} to leave" : "Space for more, Esc to leave" : null;
     private bool Rolling => _rolled >= 0;
     /// <summary>0..1: how much of the picture shows.</summary>
     private float Light => (float)(1 - _dark) * Leave;

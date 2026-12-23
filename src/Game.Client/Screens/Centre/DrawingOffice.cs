@@ -80,7 +80,7 @@ internal sealed class DrawingOffice : Room
         var order = _sketches.OrderBy(s => s.Craft is null || Missing(s).Length > 0).ThenBy(s => s.Origin != "Flown last").ThenBy(s => s.Origin != "Ours")
             .ThenBy(s => s.Craft is null ? double.MaxValue : Campaign.CostOf(s.Craft)).ToArray();
         var chosen = order.FirstOrDefault(s => s.Design.Id + s.Origin == _selected) ?? order.FirstOrDefault();
-        DrawShelf(min, new(ListWidth, size.Y), order, chosen);
+        Chosen = chosen?.Design.Name; DrawShelf(min, new(ListWidth, size.Y), order, chosen);
         min.X += ListWidth + Gap; size.X -= ListWidth + Gap;
         if (chosen is null)
         {
@@ -89,6 +89,8 @@ internal sealed class DrawingOffice : Room
         DrawSheet(min, size, chosen);
     }
 
+    /// <summary>The drawing on the table.</summary>
+    internal string? Chosen { get; private set; }
     private void DrawShelf(Vector2 min, Vector2 size, Sketch[] order, Sketch? chosen)
     {
         var canvas = Kit.BeginPanel("shelf", min, size, "Drawings"); const float row = 78;
@@ -101,7 +103,7 @@ internal sealed class DrawingOffice : Room
         {
             var s = order[i]; bool ready = s.Craft is not null && Missing(s).Length == 0, on = s == chosen;
             var a = origin + new Vector2(0, i * (row + 4)); var b = a + new Vector2(width, row);
-            if (Kit.Hit("sketch" + i, a, new(width, row), out _, out float glow)) _selected = s.Design.Id + s.Origin;
+            if (Kit.Pick("sketch" + i, a, new(width, row), out float glow)) _selected = s.Design.Id + s.Origin;
             list.Fill(a, b, Theme.Color(on ? new(.09f, .2f, .34f, 1) : Theme.Mix(new(.07f, .125f, .2f, .75f), new(.09f, .17f, .28f, 1), glow)), 4);
             if (on) list.Outline(a, b, Theme.Color(Blueprint.Line, .55f), 4);
             if (s.Craft is not null)

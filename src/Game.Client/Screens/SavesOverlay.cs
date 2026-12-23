@@ -18,13 +18,13 @@ internal sealed class SavesOverlay(SaveStore store, FlightScreen? saving = null)
         float y = min.Y;
         if (saving is not null)
         {
-            canvas.Label(new(min.X, y + 2), "Name", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(min.X, y + 18)); ImGui.SetNextItemWidth(size.X - 130); ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12, (36 - ImGui.GetFontSize()) / 2));
-            bool enter = ImGui.InputText("##name", ref _name, 60, ImGuiInputTextFlags.EnterReturnsTrue); ImGui.PopStyleVar(); ImGui.SetCursorScreenPos(new(min.X + size.X - 118, y + 18));
+            canvas.Label(new(min.X, y + 2), "Name", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(min.X, y + 18)); ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12, (36 - ImGui.GetFontSize()) / 2));
+            bool enter = Kit.Field("##name", ref _name, 60, size.X - 130, "Name of the save", flags: ImGuiInputTextFlags.EnterReturnsTrue); ImGui.PopStyleVar(); ImGui.SetCursorScreenPos(new(min.X + size.X - 118, y + 18));
             if (Kit.Button("Save", new(118, 36), ButtonKind.Primary) || enter) Store(stack, null); y += 72;
         }
         if (_problem is not null) { canvas.Text(Fonts.Small, new(min.X, y + 6), _problem, Theme.Color(Theme.Danger)); y += 28; }
         if (_entries.Count == 0) { canvas.Text(Fonts.Body, new(min.X + size.X / 2, y + (min.Y + size.Y - y) / 2), "No saved games yet", Theme.Color(Theme.Dim), new(.5f, .5f)); return; }
-        ImGui.SetCursorScreenPos(new(min.X, y)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("rows", new(size.X + 8, min.Y + size.Y - y)); ImGui.PopStyleVar(); var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); DateTime now = DateTime.Now; const float row = 66;
+        ImGui.SetCursorScreenPos(new(min.X, y)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("rows", new(size.X + 8, min.Y + size.Y - y)); ImGui.PopStyleVar(); Focus.Region(); var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); DateTime now = DateTime.Now; const float row = 66;
         for (int i = 0; i < _entries.Count; i++) if (Row(stack, list, _entries[i], origin + new Vector2(0, i * (row + 6)), new(size.X - 4, row), now)) break;
         ImGui.EndChild();
     }

@@ -75,9 +75,9 @@ internal sealed class LaunchOverlay : Overlay
         Fact("Leaves us", _career.Money(left), left < 0 ? Theme.Danger : null);
 
         float y = min.Y; canvas.Label(new(x, y), "Painted on the side", Theme.Color(Theme.Dim));
-        ImGui.SetCursorScreenPos(new(x, y + 18)); ImGui.SetNextItemWidth(width);
+        ImGui.SetCursorScreenPos(new(x, y + 18));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12, (36 - ImGui.GetFontSize()) / 2));
-        if (ImGui.InputText("##name", ref _name, 40)) Check();
+        if (Kit.Field("##name", ref _name, 40, width, "Painted on the side")) Check();
         ImGui.PopStyleVar(); y += 74;
         y = DrawSeats(canvas, new(x, y), width);
         canvas.Label(new(x, y), "Going round the room", Theme.Color(Theme.Dim)); y += 20;
@@ -99,7 +99,7 @@ internal sealed class LaunchOverlay : Overlay
                     canvas.Text(Fonts.Small, new(tx, y + 30 + l * 15),
                         Fonts.Small.Fit(l == 1 && lines.Count > 2 ? lines[1] + " " + lines[2] : lines[l], tw + 10), Theme.Color(Theme.Text, o),
                         new(0, .5f));
-            if (lines.Count > 1 && Kit.Hit("vote" + i, new(tx, y), new(tw, row - 5), out _, out _, v.Text)) { }
+            if (lines.Count > 1 && Kit.Hit("vote" + i, new(tx, y), new(tw, row - 5), out _, out _, v.Text, true)) { }
             string verdict = v.Go switch { true => "Go", false => "No go", _ => "Go, but" };
             canvas.Text(Fonts.Strong, new(x + width - 34, middle - 2), verdict, Theme.Color(color, o), new(1, .5f));
             canvas.Disc(new(x + width - 18, middle - 2), 5, Theme.Color(color, o)); y += row;

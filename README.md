@@ -66,6 +66,31 @@ coaches you through the first flights. **Sandbox** gives you every part and star
 
 Everything can be changed under Settings, Keys. The hangar has its own keys, listed there too.
 
+### With a gamepad
+
+Plug one in and press something: the whole game can be played with it, naming a rocket included. Prompts and lessons follow
+whichever you used last. The four buttons on the right are named by where they are, since every maker prints something else on them.
+
+| Pad, in flight | | With L1 held |
+| --- | --- | --- |
+| Left stick | Pitch and yaw | Pitch and roll |
+| Right stick | Look around | Closer, farther |
+| R2, L2 | Throttle up, down; it stays where you leave it | Full, off |
+| Bottom button | **Hold** for the next stage | Parachutes |
+| Left button | SAS | Science and missions |
+| Top button | Map | Plan a trip |
+| Right button | Back, or stop hurrying time | Watch the sky |
+| Cross | Time slower and faster, thrusters (RCS), landing gear | Previous and next craft, parts, solar panels |
+| Stick clicks | Fine control; speed reference | Lights; hide the instruments |
+| View, Menu | Walk through the instruments; pause | Pause the clock; quicksave |
+
+With R1 held, the cross and the four buttons point the nose, and the left stick and the triggers slide the craft for docking.
+Hold L1 or R1 for a moment and the screen shows what everything does. In menus the cross moves, L1 and R1 turn pages, L2 and R2
+go from room to room, the right stick scrolls, and the right button always goes back. **Settings, Gamepad** has a drawing of the
+layout for every place, the hangar and the map too, and lets you change buttons, dead zone, response and directions.
+
+On a small screen such as a handheld's the text stays full size.
+
 ## Your saves, and when something goes wrong
 
 A career saves itself after every decision, and a flight every three minutes. The files are in
@@ -95,7 +120,9 @@ tutorial, there are [two examples](examples/mods), and `spaceprogram --check-con
 - **Graphics hardware.** It is tested on one NVIDIA card and on Mesa's software renderer. On Intel integrated graphics
   the graphics driver has hung during development, so better not try that with unsaved work open. AMD is untested.
 - **Linux only.** Nobody has tried Windows or macOS, and macOS has no OpenGL 4.6.
-- **English only**, without gamepad support.
+- **Gamepads and handhelds.** A program has flown the first three missions with nothing but pad buttons. Nobody has yet held a
+  real pad, or played on a handheld.
+- **English only.**
 
 ## Work on it
 

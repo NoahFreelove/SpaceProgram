@@ -77,7 +77,7 @@ internal sealed partial class CareerFlight
         var work = Work(); if (work.Count > 0)
         {
             y += 6; canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 12;
-            canvas.Label(new(x, y), work.Count > 1 ? "Missions · click to follow" : "Mission", Theme.Color(Theme.Dim));
+            canvas.Label(new(x, y), work.Count > 1 ? "Missions · pick one to follow" : "Mission", Theme.Color(Theme.Dim));
             y += 18;
             foreach (var m in work.OrderBy(m => m.Title, StringComparer.Ordinal))
             {
@@ -189,7 +189,7 @@ internal sealed partial class CareerFlight
         {
             Portrait.Draw(canvas, new(x, y), 52, c.Character ?? c.Id,
                 new(end.Outcome == FlightOutcome.Recovered ? Expression.Pleased : Expression.Calm, 0), 1, c.Role);
-            Kit.Hit("aboard" + id, new(x, y), new(52, 52), out _, out _, $"{c.Name}, {CrewRoom.TradeOf(c.Role).ToLowerInvariant()}");
+            Kit.Hit("aboard" + id, new(x, y), new(52, 52), out _, out _, $"{c.Name}, {CrewRoom.TradeOf(c.Role).ToLowerInvariant()}", true);
             x += 60;
         }
     }

@@ -39,7 +39,7 @@ internal interface IFlightCompanion : IDisposable
 }
 
 /// <summary>Flying: owns the session and wires it to view, HUD, map and audio.</summary>
-internal sealed class FlightScreen : IScreen
+internal sealed partial class FlightScreen : IScreen
 {
     private const double FineShare = 1.0 / 3, ThrottlePerSecond = .6;
     private readonly GameServices _services;
@@ -97,7 +97,7 @@ internal sealed class FlightScreen : IScreen
 
     public void FixedTick()
     {
-        if (!_services.IsCapture) { if (Overlays.Any) return; ReadStick(); }
+        if (!_services.IsCapture) { if (Overlays.Any) return; ReadStick(); } else if (_services.Pad.InUse) ReadStick();
         Session.Tick(); _view.Tick(Session); Companion?.Ticked(Session);
     }
 
@@ -108,6 +108,7 @@ internal sealed class FlightScreen : IScreen
         c.Pitch = Axis(GameAction.PitchUp, GameAction.PitchDown); c.Yaw = Axis(GameAction.YawLeft, GameAction.YawRight);
         c.Roll = Axis(GameAction.RollLeft, GameAction.RollRight);
         var push = new Vec3d(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack), Axis(GameAction.TranslateUp, GameAction.TranslateDown));
+        ReadPad(fine, ref push);
         // Next to a port the keys mean what the docking instrument shows, whichever side of the craft the port is on.
         c.Translate = FlightHud.Close(Session.Telemetry) is null ? push : Session.FromPort(push);
         double throttle = Axis(GameAction.ThrottleUp, GameAction.ThrottleDown);
@@ -116,7 +117,7 @@ internal sealed class FlightScreen : IScreen
 
     public void Update(double frameSeconds)
     {
-        _frameSeconds = frameSeconds;
+        _frameSeconds = frameSeconds; UpdatePad(frameSeconds);
         if (_mouse is not null)
         {
             if (MapOpen) Map.Turn(_mouse, _services.PointerFree);
@@ -204,7 +205,8 @@ internal sealed class FlightScreen : IScreen
         var size = ImGui.GetIO().DisplaySize; bool instruments = Hud.Visible;
         if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds);
         Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.World = MapOpen ? null : new MapProjection(Camera.State, size);
-        Hud.TopInset = MapOpen ? 0 : Watch.DrawUi(_services, Session, size, instruments, frameSeconds);
+        DrawPad(size);
+        Hud.TopInset = _inset + (MapOpen ? 0 : Watch.DrawUi(_services, Session, size, instruments, frameSeconds));
         Hud.Covered = Overlays.Any; Hud.Visible &= !Watch.Active; Hud.Draw(Session, MapOpen, frameSeconds); Hud.Visible = instruments; Overlays.Draw(frameSeconds);
     }
 
@@ -214,7 +216,11 @@ internal sealed class FlightScreen : IScreen
     {
         if (Overlays.KeyDown(key)) return;
         if (key == Key.Escape) { if (Hud.PartOpen) Hud.ClosePart(); else Overlays.Push(new PauseMenu(this)); return; }
-        if (_services.Keys.ActionFor(key) is not { } action || FlyKey(action) || DeviceKey(action)) return;
+        if (_services.Keys.ActionFor(key) is { } action) Do(action);
+    }
+    private void Do(GameAction action)
+    {
+        if (FlyKey(action) || DeviceKey(action)) return;
         switch (action)
         {
             case GameAction.Help: Overlays.Push(new HelpOverlay()); break;
