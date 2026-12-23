@@ -16,8 +16,8 @@ public sealed partial class SceneRenderer
     /// <summary>GPU data derived from one appearance: tables and maps that do not change between frames.</summary>
     private sealed class PlanetResources : IDisposable
     {
-        internal required PlanetAppearance Look; internal required double Radius; internal AtmosphereTables? Tables; internal GpuTexture? Transmittance, MultiScatter, Irradiance, Weather, RingProfile; internal Vector3 Seed;
-        public void Dispose() { Transmittance?.Dispose(); MultiScatter?.Dispose(); Irradiance?.Dispose(); Weather?.Dispose(); RingProfile?.Dispose(); }
+        internal required PlanetAppearance Look; internal required double Radius; internal AtmosphereTables? Tables; internal GpuTexture? Transmittance, MultiScatter, Irradiance, Weather, Land, RingProfile; internal Vector3 Seed;
+        public void Dispose() { Transmittance?.Dispose(); MultiScatter?.Dispose(); Irradiance?.Dispose(); Weather?.Dispose(); Land?.Dispose(); RingProfile?.Dispose(); }
     }
 
     private readonly Dictionary<string, PlanetResources> _resources = new(StringComparer.Ordinal);
@@ -64,7 +64,7 @@ public sealed partial class SceneRenderer
         }
         if (look.Clouds is not null)
         {
-            const int size = 1024; made.Weather = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, size, size, levels: 9); _weather.Set("uSeed", seed & 0xffff); made.Weather.BindImage(0);
+            const int size = 1024; made.Weather = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, size, size, levels: 9); _weather.Set("uSeed", seed & 0xffff); _weather.Set("uDeck", look.Clouds.Coverage > 1 ? 1f : 0); _cloudNoise.Bind(13); made.Weather.BindImage(0);
             Dispatch(_weather, 16, size, size, 6, WeatherWork); _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); made.Weather.GenerateMipmaps();
         }
         if (look.Rings is not null) made.RingProfile = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 2048, 1).Upload(BuildRingProfile((ulong)seed, 2048));

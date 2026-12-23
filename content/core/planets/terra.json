@@ -27,6 +27,7 @@
   "clouds": {
     "coverage": 0.46,
     "altitudeMeters": 4500,
+    "color": [0.98, 1.0, 0.95],
     "windSpeed": 20
   },
   "cityLights": 1,

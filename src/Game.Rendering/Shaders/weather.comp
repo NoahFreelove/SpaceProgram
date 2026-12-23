@@ -1,37 +1,73 @@
 #include "common.glsl"
-// Planet-wide cloud cover: fractal fronts, bent by a few cyclones and sorted into latitude belts.
+// Planet-wide weather, seen as from orbit. Lows of the middle latitudes wind a cold front, a warm front and a dry slot around
+// themselves; towers crowd along the equator; the belts between are clear but for low decks and fields of small cumulus.
+// r = cover, g = how tall, b = how even a sheet, a = ice clouds high above. An unbroken deck keeps only swirls in g.
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(rgba8, binding = 0) writeonly uniform imageCube uTarget;
+layout(binding = 13) uniform sampler3D uCloudNoise;   // a = four octaves around 0.5, g = cells of a tenth of the volume
 uniform int uSeed;
+uniform float uDeck;
 
 vec3 faceDirection(ivec3 p, float size) {
     vec2 c = (vec2(p.xy) + 0.5) / size * 2.0 - 1.0;
     switch (p.z) { case 0: return normalize(vec3(1, -c.y, -c.x)); case 1: return normalize(vec3(-1, -c.y, c.x)); case 2: return normalize(vec3(c.x, 1, c.y));
         case 3: return normalize(vec3(c.x, -1, -c.y)); case 4: return normalize(vec3(c.x, -c.y, 1)); default: return normalize(vec3(-c.x, -c.y, -1)); }
 }
-float value(vec3 p, int salt) {
-    ivec3 i = ivec3(floor(p)); vec3 f = fract(p), u = f * f * (3.0 - 2.0 * f); float r[8];
-    for (int k = 0; k < 8; k++) r[k] = hash3(i + ivec3(k & 1, (k >> 1) & 1, k >> 2) + ivec3(uSeed * 17 + salt * 101, uSeed * 31, salt * 7)).x;
-    return mix(mix(mix(r[0], r[1], u.x), mix(r[2], r[3], u.x), u.y), mix(mix(r[4], r[5], u.x), mix(r[6], r[7], u.x), u.y), u.z);
-}
-float fractal(vec3 p, int octaves, int salt) { float s = 0.0, a = 0.5; for (int i = 0; i < min(octaves, 8); i++) { s += a * value(p, salt + i); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-vec3 curl(vec3 p, int salt) { return vec3(fractal(p, 3, salt), fractal(p + 31.7, 3, salt + 3), fractal(p - 17.3, 3, salt + 6)) - 0.44; }
+// Turned so that the repeats of the volume never line up with an axis of the planet.
+const mat3 TILT = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+vec3 shift(int salt) { return hash3(ivec3(uSeed, salt, 41)); }
+// Nothing finer than the map can hold, or its texels would show as creases in the clouds.
+float finest(float scale) { return max(0.0, log2(scale * 201.0 / float(imageSize(uTarget).x)) + 0.8); }
+float field(vec3 d, float scale, int salt) { return textureLod(uCloudNoise, TILT * d * scale + shift(salt), finest(scale)).a - 0.5; }
+float cells(vec3 d, float scale, int salt) { return textureLod(uCloudNoise, TILT * d * scale + shift(salt), finest(scale)).g - 0.48; }
+float bump(float x, float middle, float width) { x = (x - middle) / width; return exp(-x * x); }
 
+const int LOWS = 14, STORMS = 18;   // seven lows round each hemisphere, then storms of the warm seas
 uniform ivec3 uFirstCell;   // large textures are filled in several parts
 void main() {
     ivec3 cell = ivec3(gl_GlobalInvocationID) + uFirstCell; vec3 d = faceDirection(cell, float(imageSize(uTarget).x));
-    float storm = 0.0;
-    for (int i = 0; i < 14; i++) {
-        vec3 h = hash3(ivec3(uSeed, i, 77)); float side = i % 2 == 0 ? 1.0 : -1.0, lat = side * mix(0.25, 1.05, h.y), lon = h.x * 2.0 * PI;
-        vec3 eye = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)); float size = mix(0.07, 0.24, h.z * h.z), r = acos(clamp(dot(d, eye), -1.0, 1.0)) / size;
-        if (r > 2.5) continue;
-        float turn = side * 4.2 * exp(-r * 1.5), c = cos(turn), s = sin(turn); d = d * c + cross(eye, d) * s + eye * dot(eye, d) * (1.0 - c);
-        storm = max(storm, exp(-r * r * 1.6) * smoothstep(0.02, 0.13, r));
+    float slow = field(d, 1.3, 1), torn = field(d, 5.0, 4), fray = field(d, 19.0, 5);
+    vec3 bent = d + 0.050 * vec3(slow, field(d, 1.3, 2), field(d, 1.3, 3)) + 0.020 * vec3(torn, field(d, 5.0, 6), field(d, 5.0, 7));
+    vec3 flow = d; float front = 0.0, tall = 0.0, sheet = 0.0, dry = 0.0, ice = 0.0, cold = 0.0;
+    for (int i = 0; i < STORMS; i++) {
+        vec3 h = hash3(ivec3(uSeed, i, 77)), g = hash3(ivec3(uSeed, i, 78)); bool low = i < LOWS; float side = (low ? i < LOWS / 2 : i % 2 == 0) ? 1.0 : -1.0;
+        float lat = side * (low ? mix(0.60, 1.05, h.y) : mix(0.20, 0.36, h.y)), lon = low ? (float(i % (LOWS / 2)) + 0.8 * h.x) / float(LOWS / 2) * 2.0 * PI + side : h.x * 2.0 * PI, size = low ? mix(0.09, 0.21, h.z) : mix(0.035, 0.065, h.z);
+        vec3 eye = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)); float r = acos(clamp(dot(bent, eye) / length(bent), -1.0, 1.0)) / size; if (r > 3.6) continue;
+        // East and poleward of the eye: seen so, both hemispheres turn the same way.
+        vec3 east = normalize(vec3(eye.z, 0.0, -eye.x)), north = cross(eye, east); float phi = atan(dot(bent, north) * side, dot(bent, east));
+        // One arm that starts west of the eye, passes over the pole side and the east, and trails off towards the equator. Storms of the warm seas have two.
+        float k = low ? mix(0.36, 0.66, g.x) : 0.24, wound = -log(max(r, 0.10)) / k, arm = wound + mix(-0.7, 0.1, g.y), whole = low ? 2.0 * PI : PI, turn = mod(phi - arm + 0.5 * whole, whole) - 0.5 * whole;
+        float alpha = -side * wound * smoothstep(3.4, 1.3, r), c = cos(alpha), s = sin(alpha); flow = flow * c + cross(eye, flow) * s + eye * dot(eye, flow) * (1.0 - c);
+        // Nothing may be left where the angle jumps, opposite the arm, or a cut would show.
+        float fade = smoothstep(3.5, 1.6, r + 3.0 * slow) * smoothstep(3.6, 3.0, r) * smoothstep(1.0, 0.65, abs(turn) / (0.5 * whole)), wide = (low ? 0.15 + 0.12 * r : 0.13 + 0.10 * r) * max(0.35, 1.0 + 3.0 * torn), away = r * turn * k / sqrt(1.0 + k * k) + wide * (1.6 * fray + 1.4 * torn), strength = (low ? mix(0.60, 1.0, g.z) : 1.0) * fade;
+        // A clean edge behind, where dry air cuts in, and a frayed one ahead.
+        float band = smoothstep(-0.7 * wide, 0.1 * wide, away) * smoothstep(2.4 * wide, 0.0, away) * strength;
+        if (!low) band = max(band, smoothstep(1.2, 0.4, r)) * smoothstep(0.07, 0.16, r);
+        front = max(front, band); tall = max(tall, band * (low ? mix(0.50, 0.95, smoothstep(0.5, 1.6, r)) : 1.0)); sheet = max(sheet, band * (low ? smoothstep(2.4, 0.8, r) : 0.30));
+        dry = max(dry, bump(away, -1.1 * wide, 0.7 * wide) * strength); cold = max(cold, smoothstep(-0.9 * wide, -2.4 * wide, away) * fade * smoothstep(0.3, 0.8, r));
+        ice = max(ice, smoothstep(-0.2, 0.5 * wide, away) * smoothstep(5.0 * wide, 1.0 * wide, away) * strength);
     }
-    float lat = abs(asin(clamp(d.y, -1.0, 1.0)));
-    vec3 stretched = d * vec3(1.0, 1.7, 1.0), warp = curl(stretched * 2.6, 10);
-    float fronts = fractal(stretched * 3.1 + warp * 2.4, 7, 30), fine = fractal(d * 19.0 + warp * 9.0, 8, 50);
-    float belts = 0.13 * exp(-lat * lat / 0.02) - 0.13 * exp(-(lat - 0.45) * (lat - 0.45) / 0.025) + 0.10 * exp(-(lat - 0.95) * (lat - 0.95) / 0.05);
-    float cover = fronts * 1.10 + (fine - 0.5) * 0.85 * smoothstep(0.15, 0.55, fronts) + belts + storm * 0.34 - 0.03;
-    imageStore(uTarget, cell, vec4(saturate(cover), saturate(fractal(stretched * 4.0 + warp * 3.5 + 3.0, 7, 80)), 0.0, 1.0));
+    if (uDeck > 0.0) {
+        // Broad ribbons folded into one another, nearly without grain.
+        vec3 fold = flow * vec3(1.0, 2.2, 1.0) + 0.55 * vec3(field(flow, 0.45, 24), field(flow, 0.45, 25), field(flow, 0.45, 26));
+        float streaks = 0.49 + 0.8 * field(fold, 0.40, 20) + 0.35 * field(fold * vec3(1.0, 2.0, 1.0), 1.1, 21) + 0.06 * front; imageStore(uTarget, cell, vec4(0.8, saturate(streaks), 1.0, 0.0)); return;
+    }
+    float lat = asin(clamp(bent.y / length(bent), -1.0, 1.0)) + 0.35 * field(d, 0.9, 8), away = abs(lat);
+    float big = field(flow, 1.1, 10), middle = field(flow * vec3(1.0, 1.4, 1.0), 4.3, 11), small = field(flow * vec3(1.0, 1.3, 1.0), 17.0, 12), grain = cells(flow, 9.0, 13), rough = middle * 1.25 + small * 0.85;
+    // The equator: clusters of towers in a broken line.
+    float belt = bump(lat, 0.06, 0.12), rain = belt * smoothstep(-0.16, 0.22, field(d * vec3(1.0, 1.6, 1.0), 2.6, 14) + 0.6 * middle + 0.4 * fray), clear = bump(away, 0.40, 0.17);
+    float cover = -0.02 + 1.0 * big + rough + 0.62 * rain + 0.08 * belt - 0.30 * clear + 0.12 * smoothstep(0.95, 1.3, away);
+    cover = mix(cover, 0.58 + 1.5 * rough, front) - dry * 0.40 * (1.0 - front);
+    // Broad thin sheets, mostly ahead of the fronts and towards the poles.
+    float thin = field(flow * vec3(1.0, 1.5, 1.0), 1.7, 18) + 0.10 * smoothstep(0.55, 1.1, away) - 0.10 * clear - 0.15 * belt - 0.2 * dry, veil = 0.08 + 1.5 * thin + 0.9 * middle + 0.6 * small; veil = veil > 0.45 ? 0.45 + (veil - 0.45) * 0.5 : veil;
+    // Low decks on the cool side of the clear belts, in closed cells; behind cold fronts open ones; streets with the trade winds.
+    float deck = bump(away, 0.36, 0.16) * smoothstep(0.02, 0.16, field(d, 1.7, 15)), street = field(d * vec3(1.0, 6.0, 1.0), 6.0, 16);
+    float trade = bump(away, 0.24, 0.13) * smoothstep(-0.08, 0.12, field(d, 2.2, 17)) * (0.30 + 0.9 * street + 0.5 * grain), humble = max(max(deck * (0.50 + 0.9 * grain), cold * (0.32 - 0.9 * grain)), trade);
+    float soft = saturate((humble - cover) / 0.24 + 0.5), even = saturate((veil - max(cover, humble)) / 0.50 + 0.5); cover = mix(mix(cover, humble, soft), veil, even);
+    tall = saturate(max(tall, max(rain * 1.05, 0.34 + 1.1 * big + 0.5 * middle)) * (1.0 - 0.75 * soft) * (1.0 - 0.45 * even) + 0.3 * small);
+    sheet = saturate(max(max(sheet, even), deck * 0.45 * soft) * 0.92);
+    // The high winds comb the ice clouds along the flow, so their long streaks wind with the lows.
+    vec3 along = flow + 0.10 * vec3(torn, slow, fray * 0.5); float comb = 1.3 * field(along * vec3(1.0, 2.6, 1.0), 4.7, 22) + 0.9 * field(along * vec3(1.0, 3.4, 1.0), 12.0, 23);
+    ice = saturate((max(ice, rain * 0.9) + 1.6 * field(d, 1.4, 19) - 0.12) * (1.0 + comb) + 0.55 * comb);
+    imageStore(uTarget, cell, vec4(saturate(0.38 + 0.62 * cover), tall, sheet, ice));
 }
