@@ -211,13 +211,11 @@ internal sealed partial class MapView : IDisposable
     private (string Heading, string Text) BurnWords(FlightSession session, TripPlan plan, TripOption? option, PlannedManeuver node, Calendar calendar, double now)
     {
         double at = session.Clock.ToSeconds(new(node.Tick)); string size = Format.DeltaV(node.Burn?.Remaining.Length ?? node.DeltaVPnr.Length), leads = "";
-        if (plan.Swing is { By: { } by } && plan.Step is TripStep.Leave) leads = option is { Past: null } ? " It is a long one. Start on time." : $" Where exactly you pass {by} is settled on the way, with a small push.";
-        else if (plan.Swing is { By: null }) leads = "";
+        if (plan.Swing is { } swing) leads = SwingLeads(session, plan, swing, option, at);
         else if (plan.Route.Any(h => h.Kind == TripHopKind.Across)) leads = $" How high it passes {plan.To} is settled on the way, with a small push.";
-        else if (_plan?.Legs.LastOrDefault(l => l.AfterNode >= 0 && (l.Body.Name == plan.To || plan.Route.Any(h => h.To == l.Body.Name)) && l.Body != session.Vessel.Parent) is { } leg)
-            leads = $" It passes {leg.Body.Name} {Format.Distance(Math.Max(0, leg.Leg.Elements.PeriapsisRadius - leg.Body.Radius))} up.";
+        else if (Arrival(plan.To) is { } leg) leads = leg.Leg.Elements.PeriapsisRadius - leg.Body.Radius is var up and > 0 ? $" It passes {leg.Body.Name} {Format.Distance(up)} up." : $" As it stands it hits {leg.Body.Name}.";
         if (plan.Meeting is not null && _approach is { } near && near.TimeSeconds > at + 5) leads = $" It brings you to {Format.Distance(near.Distance)} from {plan.To}.";
-        return at > now ? ("The burn is set", $"{size}, in {calendar.Duration(at - now)}.{leads} Point at the burn mark and open the throttle when the clock says so.") : ("Burn now", $"{size} to go.{leads}");
+        return at > now ? ("The burn is set", $"{size}, in {calendar.Duration(at - now)}.{leads} Open the throttle when the clock runs out.") : ("Burn now", $"{size} to go.{leads}");
     }
 
     private float DrawTripActions(FlightSession session, TripPlan plan, TripOption? option, Vector2 at, float w, double now, bool set)
@@ -226,10 +224,9 @@ internal sealed partial class MapView : IDisposable
         ImGui.SetCursorScreenPos(new(at.X, y)); var wide = new Vector2(w, 32);
         if (set)
         {
-            double until = session.Maneuver?.TimeToIgnition ?? 0;
             if (Kit.Button("Drop it", new(82, 32))) session.Plan.Clear();
             ImGui.SetCursorScreenPos(new(at.X + 90, y));
-            if (Kit.Button("Warp to the burn", new(w - 90, 32), ButtonKind.Primary, until > 40, "Stops half a minute before the engine has to light")) { session.Controls.Sas = SasMode.Maneuver; session.WarpTo(now + until - 30); }
+            if (Kit.Button("Warp to the burn", new(w - 90, 32), ButtonKind.Primary, session.CanWarpToBurn, FlightHud.BurnTip)) session.WarpToBurn();
             return y + 33;
         }
         if (_desk.Preparing) { Kit.Button("Working it out...", wide, enabled: false); return y + 33; }
@@ -387,7 +384,7 @@ internal sealed partial class MapView : IDisposable
         {
             rows.Add(("Nearest", Format.Distance(a.Distance), Theme.Target)); rows.Add(("That is in", calendar.Duration(a.TimeSeconds - now), null)); rows.Add(("Speed past it", $"{Format.Speed(a.RelativeSpeed)} m/s", null));
         }
-        var size = new Vector2(252, 38 + rows.Count * 20); var min = new Vector2(ImGui.GetIO().DisplaySize.X - 14 - size.X, floor - 10 - size.Y); hud.MapStackTop = min.Y; var canvas = Kit.BeginPanel("map-target", min, size); float x = min.X + 14, y = min.Y + 32;
+        var size = new Vector2(232, 38 + rows.Count * 20); var min = new Vector2(ImGui.GetIO().DisplaySize.X - 14 - size.X, floor - 10 - size.Y); hud.MapStackTop = min.Y; var canvas = Kit.BeginPanel("map-target", min, size); float x = min.X + 14, y = min.Y + 32;
         Icons.Draw(canvas, Icon.Target, new(x + 7, min.Y + 16), 7, Theme.Color(Theme.Target)); canvas.Text(Fonts.Strong, new(x + 22, min.Y + 16), Fonts.Strong.Fit(target.Name, 170), Theme.Color(Theme.Target), new(0, .5f));
         if (Kit.Hit("map-untarget", new(min.X + size.X - 30, min.Y + 5), new(22, 22), out _, out float glow, "Clear the target")) session.Target = null;
         Icons.Draw(canvas, Icon.Close, new(min.X + size.X - 19, min.Y + 16), 5.5f, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
@@ -395,5 +392,5 @@ internal sealed partial class MapView : IDisposable
     }
 
     /// <summary>The stretch of the present course, burns included, that goes round a world the craft is not at yet.</summary>
-    private PlannedLeg? Arrival(string name) => _plan is { } plan ? plan.Legs.FirstOrDefault(l => l.Body.Name == name && l != plan.Legs[0] && l.AfterNode == plan.Legs[^1].AfterNode) : null;
+    private PlannedLeg? Arrival(string name) => _plan?.Arrival(name);
 }

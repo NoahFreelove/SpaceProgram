@@ -21,7 +21,7 @@ internal static class GameFlow
         {
             try { screen.Take(services.Parts.Build(chosen.Design!), chosen.Name); craft = chosen; }
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { screen.Complain(ex.Message); }
-        }));
+        }, toFly: true));
         services.App.Show(new Start.StartScreen(services, new(services.Parts.Build(design), design.Name, () => QuitToMenu(services), "Back to the title", (session, note) => Fly(services, session, note, null, Again, "Start elsewhere"), Shelf)));
     }
     /// <summary>What flies when nobody has said anything: it gets down to most worlds and up again.</summary>

@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Engine.Core;
+using Engine.Sim;
 using Game.Client;
 using Game.Client.Audio;
 using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
 using Game.Client.Ui;
+using Game.Client.Visuals;
 using Game.Core.Flight;
 using Xunit;
 using Xunit.Abstractions;
@@ -33,6 +36,41 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         screen.Revert(); probe.Frame(screen, 30); output.WriteLine(string.Join(" | ", probe.Toasts)); Assert.Equal(["Back on the pad"], probe.Toasts);
     }
 
+    /// <summary>The first hint in orbit names these two keys, and they never got past 2x: every press began by stopping the clock's hurry altogether.</summary>
+    [Fact]
+    public void TheKeysForFasterAndSlowerTimeGoOneStepAtATime()
+    {
+        using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, TestWorld.Flight()); var session = screen.Session; var steps = FlightSession.WarpSteps;
+        foreach (long step in steps.Skip(1)) { screen.KeyDown(Silk.NET.Input.Key.Period); Assert.Equal(step, session.RequestedWarp); }
+        foreach (long step in steps.Reverse().Skip(1).Take(3)) { screen.KeyDown(Silk.NET.Input.Key.Comma); Assert.Equal(step, session.RequestedWarp); }
+        // A warp on its way to a moment is over with either of them.
+        Assert.True(session.WarpTo(session.Clock.CurrentSeconds + 9000)); screen.KeyDown(Silk.NET.Input.Key.Comma); Assert.Null(session.WarpTarget); Assert.Equal(1, session.RequestedWarp);
+        screen.KeyDown(Silk.NET.Input.Key.Period); screen.KeyDown(Silk.NET.Input.Key.Period); screen.KeyDown(Silk.NET.Input.Key.Slash); Assert.Equal(1, session.RequestedWarp);
+    }
+
+    [Fact]
+    public void LightingAnEngineWithTheThrottleShutSaysWhatIsMissing()
+    {
+        // The lesson says the same with more words, once nobody is talking.
+        using var probe = new ScreenProbe(settings: new() { ShowHints = false }); var craft = probe.Services.Parts.Build(TestWorld.Content.Get<Game.Craft.CraftDesign>("crafts", "shuttlecock"));
+        using var screen = new FlightScreen(probe.Services, new FlightSession(TestWorld.Content, TestWorld.World, craft, LaunchKind.Pad)); probe.Step(screen, 5);
+        Assert.True(probe.Click(screen, "Ignition")); probe.Step(screen, 20); Assert.Contains(probe.Toasts, t => t.Contains("throttle")); probe.Click(screen, "Open parachutes"); probe.Step(screen, 5); Assert.True(screen.Session.Parachutes is { Packed: > 0, Open: 0 });
+    }
+
+    /// <summary>A flight that begins in orbit has nothing lit. The burn came, the throttle was open, the craft pointed anywhere, and nothing on the screen said what was missing.</summary>
+    [Fact]
+    public void ABurnThatIsDueSaysWhatIsMissing()
+    {
+        using var probe = new ScreenProbe(settings: new() { ShowHints = false }); var craft = probe.Services.Parts.Build(TestWorld.Content.Get<Game.Craft.CraftDesign>("crafts", "lunar-ferry"));
+        using var screen = new FlightScreen(probe.Services, new FlightSession(TestWorld.Content, TestWorld.World, craft, LaunchKind.Orbit)); var session = screen.Session; probe.Step(screen, 3);
+        Assert.True(session.EnginesCold); Assert.DoesNotContain("Ignition", Kit.Seen!.Keys); session.Plan.Add(new(session.Clock.TickCount + 50 * 600, new(80, 0, 0))); session.Tick(); probe.Step(screen, 3);
+        // Wherever a burn is offered, going there turns the craft towards it.
+        Assert.True(probe.Click(screen, "Warp")); Assert.Equal(SasMode.Maneuver, session.Controls.Sas); Assert.NotNull(session.WarpTarget); for (int i = 0; i < 4000 && session.WarpTarget is not null; i++) session.Tick();
+        Assert.InRange(session.Maneuver!.TimeToIgnition, FlightSession.BeforeBurn - 1, FlightSession.BeforeBurn + 1); probe.Step(screen, 30); Assert.Contains("Ignition", Kit.Seen!.Keys); Assert.DoesNotContain("Point at the burn", Kit.Seen.Keys);
+        session.Controls.Sas = SasMode.Hold; probe.Step(screen, 30); Assert.True(probe.Click(screen, "Point at the burn")); Assert.Equal(SasMode.Maneuver, session.Controls.Sas);
+        screen.KeyDown(Silk.NET.Input.Key.Z); session.Tick(); probe.Step(screen, 60); Assert.Contains(probe.Toasts, t => t.Contains("to light the next one")); Assert.True(probe.Click(screen, "Ignition")); for (int i = 0; i < 100; i++) session.Tick(); Assert.False(session.EnginesCold); Assert.True(session.Telemetry.ThrustNewtons > 0);
+    }
+
     /// <summary>"Revert to hangar" promised the craft as it was before launch, and brought whatever had been built last.</summary>
     [Fact]
     public void TheHangarIsNotPromisedForAFlightThatDidNotStartThere()
@@ -43,6 +81,26 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         var other = DockingFlightTests.Meet("top", 40, 0); GameFlow.Saves.Write(other, "Quicksave", SaveStore.QuickSave); screen.Overlays.Clear(); screen.QuickLoad(); Assert.Equal(other.Active.VesselName, screen.Session.Active.VesselName);
         Assert.DoesNotContain("Revert to hangar", Paused()); Assert.Contains("Back to the hangar", probe.Said); Assert.True(probe.Click(screen, "Back to the hangar")); probe.Frame(screen, 3);
         output.WriteLine(string.Join(" | ", probe.Said)); Assert.DoesNotContain(probe.Said, t => t.Contains("before launch")); Assert.Contains(probe.Said, t => t.Contains("built last")); Assert.True(probe.Click(screen, "Go back")); Assert.Equal(1, back);
+    }
+
+    /// <summary>"Impact on Terra", said a sign with a light at the edge of the screen for minutes, and a click on it did nothing.</summary>
+    [Fact]
+    public void TheSignOfAnEventIsTheWayToIt()
+    {
+        using var probe = new ScreenProbe(settings: new() { ShowHints = false }); using var screen = new FlightScreen(probe.Services, TestWorld.Flight()); var session = screen.Session; session.AddEvents("first-light"); probe.Step(screen, 3);
+        session.RequestedWarp = 1000; for (int i = 0; i < 100000 && EventCamera.Suggest(session) is not { Live: true }; i++) session.Tick(); session.RequestedWarp = 1; Assert.True(EventCamera.Suggest(session)?.Live);
+        for (int i = 0; i < 40 && !Kit.Seen!.ContainsKey("offered"); i++) probe.Step(screen, 30);
+        Assert.False(screen.Watch.Active); Assert.True(probe.Click(screen, "offered")); Assert.True(screen.Watch.Active);
+    }
+
+    /// <summary>The rocket on the pad had "Landed on Terra", and whoever saved and left was warned that he would lose what he had just saved.</summary>
+    [Fact]
+    public void WhoHasJustSavedMayLeave()
+    {
+        using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, TestWorld.Flight()); for (int i = 0; i < 200; i++) screen.Session.Tick(); Assert.Equal("On the launch pad", SaveStore.SituationOf(screen.Session));
+        void Quit() { screen.Overlays.Clear(); screen.Overlays.Push(new PauseMenu(screen)); probe.Frame(screen, 3); Assert.True(probe.Click(screen, "Quit to title")); }
+        Quit(); Assert.Null(probe.Next()); Assert.IsType<ConfirmOverlay>(screen.Overlays.Top);
+        screen.QuickSave(); Quit(); using var title = probe.Next(); Assert.IsType<MainMenuScreen>(title);
     }
 
     /// <summary>Loudness of the next stretch of sound.</summary>
@@ -195,5 +253,52 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
             Assert.True(looked > 2);
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>With "Louder Than the Band" taken on, the hangar still had the Shuttlecock on the table: the one craft its engineer says is too fat for it.</summary>
+    [Fact]
+    public void TheHangarPutsTheRocketForTheJobOnTheTable()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-job-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; foreach (string seen in new[] { "opening", "act-1" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); var stock = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); career.Journal.LastCraft = stock.First(d => d.Name == "Shuttlecock");
+            c.State.Completed["first-hop"] = new(0, "First Hop", new(), 0, 1); c.State.Active.Clear(); c.Changed(); Assert.Equal("Shuttlecock", Chosen());
+            c.State.Active["sound-barrier"] = new("sound-barrier", 0, null); c.Changed(); Assert.Equal("Firefly", Chosen());
+            string? Chosen() { using var screen = new SpaceCentreScreen(probe.Services, career); screen.Open(Game.Client.Screens.Centre.Place.Hangar); probe.Frame(screen, 40); return screen.RoomOf<Game.Client.Screens.Centre.DrawingOffice>()!.Chosen; }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>"Until morning", pressed on the first morning, let a day go by and the calendar still said day 1.</summary>
+    [Fact]
+    public void AfterTheNightItIsAnotherDay()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-day-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); foreach (string seen in new[] { "opening", "act-1" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); using var screen = new SpaceCentreScreen(probe.Services, career); double now = career.State.TimeSeconds;
+            for (int i = 0; i < 30; i++)
+            {
+                double next = screen.Scene.NextMorning(now, career.Calendar.DaySeconds); Assert.InRange(next - now, 0, career.Calendar.DaySeconds * 1.3); Assert.True(i < 2 || next - now < career.Calendar.DaySeconds * 1.1);
+                Assert.NotEqual(career.Day(now), career.Day(next)); Assert.Contains(screen.Scene.HourAt(next + 60), new[] { "dawn", "morning" }); now = next;
+            }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>Whoever opened the map for the first time saw a planet, and on two days of three his own craft was behind it.</summary>
+    [Fact]
+    public void TheFirstLookAtTheMapShowsWhereTheCraftIs()
+    {
+        using var probe = new ScreenProbe(capture: true);
+        for (int i = 0; i < 8; i++)
+        {
+            using var screen = new FlightScreen(probe.Services, TestWorld.Flight(LaunchKind.Orbit)); var session = screen.Session; session.RequestedWarp = 100; double until = session.Clock.CurrentSeconds + i * 240; while (session.Clock.CurrentSeconds < until) session.Tick();
+            probe.Frame(screen); screen.ToggleMap(); screen.Map.Frame(session); double now = session.Clock.CurrentSeconds; Engine.Core.Vec3d center = session.Vessel.Parent.AbsolutePosition(now), craft = session.Vessel.AbsolutePosition(now) - center, eye = screen.Map.Camera.State.WorldPosition - center;
+            var way = (craft - eye).Normalized(); double along = -Engine.Core.Vec3d.Dot(eye, way), miss = (eye + way * along).Length; Assert.True(along > (craft - eye).Length || miss > session.Vessel.Parent.Radius, $"Behind the planet after {i * 4} minutes.");
+        }
     }
 }

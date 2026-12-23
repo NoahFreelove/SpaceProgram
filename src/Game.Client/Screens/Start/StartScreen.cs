@@ -65,7 +65,7 @@ internal sealed partial class StartScreen : IScreen
 
     public void DrawUi(double frameSeconds)
     {
-        var screen = ImGui.GetIO().DisplaySize; Focus.Scope("start"); Kit.KeyboardNavigation(!Overlays.Any);
+        var screen = ImGui.GetIO().DisplaySize; Focus.Scope("start");
         if (!_wanted) { _wanted = true; Focus.Want(StartChoice.Name(Offered)); }
         // One window for all of it, so that arrow keys walk across.
         var canvas = Kit.BeginArea("start", Vector2.Zero, screen); DrawGlobeArea(canvas, screen);

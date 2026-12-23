@@ -59,6 +59,14 @@ public sealed class LandscapeTests
         }
     }
 
+    /// <summary>"Open grassland", says the card of Firstlight Plain, and whoever started there without choosing a spot stood up to the nose in trees.</summary>
+    [Fact]
+    public void WhoStartsOnTheGroundOfTerraStandsInTheOpen()
+    {
+        var spot = Game.Core.Flight.StartSpots.Default(TestWorld.Content, System["Terra"]); var ground = BodyGround.Of(System["Terra"], Look("Terra"), null, null)!;
+        for (int i = 0; i < 25; i++) Assert.True(ground.Sample(Geography.Direction(spot.Latitude + (i % 5 - 2) * .01, spot.Longitude + (i / 5 - 2) * .01), 2).Wood < .05, $"Trees {i}");
+    }
+
     [Fact]
     public void LandformsWithNothingLeftOutAreTheLandformsThemselves()
     {

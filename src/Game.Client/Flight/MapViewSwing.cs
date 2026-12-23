@@ -48,6 +48,13 @@ internal sealed partial class MapView
         };
         static string Upper(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     }
+    /// <summary>What a burn that is set leads to.</summary>
+    private static string SwingLeads(FlightSession session, TripPlan plan, SwingView swing, TripOption? option, double now) => plan.Step switch
+    {
+        TripStep.Leave when option is { Past: null } => " It is a long one. Start on time.",
+        TripStep.Leave => $" Where exactly you pass {swing.By} is settled on the way, with a small push.",
+        _ => Passed(session, plan) is { } by && swing.Wanted is { } pass ? $" After it you pass {Side(by, pass, Math.Max(now, plan.NextSeconds ?? now))} {by.Name}, {Format.Distance(pass.Lowest.Length - by.Radius)} up." : "",
+    };
     private static string Kilometres(double speed) => (speed / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km/s";
     /// <summary>What a pass leads to, as part of a sentence.</summary>
     private static string Outcome(SwingView swing)

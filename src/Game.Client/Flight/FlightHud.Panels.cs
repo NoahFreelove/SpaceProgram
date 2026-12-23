@@ -58,8 +58,8 @@ internal sealed partial class FlightHud
         const float width = 232; float bottom = _screen.Y - Margin, shown = Panels.Shown(Instrument.Orbit); var corner = new Vector2(_screen.X - Margin, bottom); bool full = Panels.Of(Instrument.Orbit) == Extent.Full;
         // The burn editor stands here and says what the orbit is going to be. Nothing must push it about.
         if (shown < 1 && !Planning) Mark(Instrument.Orbit, corner - new Vector2(24), Icon.Orbit, 1 - shown); if (shown <= 0) return Planning ? bottom + 10 : bottom - 24;
-        // On the way up only the top of the arc matters. The bottom of it is a number far below the ground.
-        bool one = !full && Panels.Now is { Phase: FlightPhase.Ascent, Map: false } && t.Orbit is { PeriapsisAltitude: < 0 }; float height = Panels.Tall(Instrument.Orbit, t.Orbit is null ? full ? 62 : 34 : full ? 176 : one ? 38 : 65);
+        // On an arc that comes down again only the top of it matters. The bottom of it is a number far below the ground.
+        bool one = !full && !Panels.Now.Map && t.Orbit is { PeriapsisAltitude: < 0 }; float height = Panels.Tall(Instrument.Orbit, t.Orbit is null ? full ? 62 : 34 : full ? 176 : one ? 38 : 65);
         var min = corner - new Vector2(width, height); var canvas = Open(Instrument.Orbit, "orbit", min, new(width, height), $"Orbit · {t.BodyName}"); float x = min.X + 14, w = width - 28; var calendar = CalendarOf(session);
         if (t.Orbit is not { } o) { canvas.Text(Fonts.Small, new(x, bottom - 17), Whereabouts(session, t), Theme.Color(Theme.Dim), new(0, .5f)); Shut(Instrument.Orbit); return min.Y; }
         double air = session.Vessel.Parent.AtmosphereTopRadius - session.Vessel.Parent.Radius; bool escaping = !double.IsFinite(o.ApoapsisAltitude); float y = min.Y + Math.Max(0, height - 65) + 6; if (one) y = min.Y + 6;
@@ -69,7 +69,7 @@ internal sealed partial class FlightHud
             canvas.Text(Fonts.Number, new(x + 28, y + 13), altitude, Theme.Color(color), new(0, .5f));
             canvas.Text(Fonts.Small, new(x + w, y + 13), when, Theme.Color(Theme.Dim), new(1, .5f)); y += 27;
         }
-        Apsis("Ap", escaping ? "Escape" : Format.Distance(o.ApoapsisAltitude), escaping ? "" : "in " + calendar.Duration(o.TimeToApoapsis), Theme.Text);
+        Apsis("Ap", escaping ? "Escape" : Format.Distance(o.ApoapsisAltitude), escaping ? "" : o.PeriapsisAltitude < 0 && t.VerticalSpeed < 0 ? "passed" : "in " + calendar.Duration(o.TimeToApoapsis), Theme.Text);
         var low = o.PeriapsisAltitude < 0 ? Theme.Dim : o.PeriapsisAltitude < air ? Theme.Warning : Theme.Text;
         if (!one) Apsis("Pe", Format.Distance(o.PeriapsisAltitude), o.TimeToPeriapsis < 0 ? "passed" : "in " + calendar.Duration(o.TimeToPeriapsis), low);
         if (full)
@@ -89,11 +89,12 @@ internal sealed partial class FlightHud
     /// <summary>Returns the top edge.</summary>
     private float DrawTarget(FlightSession session, TargetReadout? target, float bottom)
     {
-        if (target is null) return bottom + 10;
+        // How far it is to the middle of the world one is going round helps nobody.
+        if (target is null || target.Body == session.Vessel.Parent) return bottom + 10;
         var approach = session.Telemetry.Target;
         bool meets = approach is { ClosestApproachSeconds: > 1 } && approach.ClosestApproachDistance < 1e6;
         bool far = target.Vessel is not null && target.Distance > DockingRange && MeetWith is not null && session.TargetCraft is { IsDebris: false };
-        const float width = 252; float height = (meets ? 102 : 82) + (far ? 36 : 0);
+        const float width = 232; float height = (meets ? 102 : 82) + (far ? 36 : 0);
         var min = new Vector2(_screen.X - Margin - width, bottom - height);
         var canvas = Kit.BeginPanel("target", min, new(width, height)); float x = min.X + 14, w = width - 28, y = min.Y + 32;
         Icons.Draw(canvas, Icon.Target, new(x + 7, min.Y + 16), 7, Theme.Color(Theme.Target));

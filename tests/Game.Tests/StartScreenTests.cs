@@ -45,6 +45,16 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         try { probe.Services.Settings.Save(file); var kept = GameSettings.Load(file); var again = new StartChoice(TestWorld.Content, null, kept.LastStart); Assert.Equal(("Rust", StartWay.Orbit), (again.Body.Name, again.Way)); } finally { File.Delete(file); }
     }
 
+    /// <summary>The panels of this screen lie over a page that has its own opinion about the arrow keys, and once took every click away from them.</summary>
+    [Fact]
+    public void ThePanelsOverItAnswerTheMouse()
+    {
+        using var probe = new ScreenProbe(capture: true); var (screen, _) = Open(probe); using var open = screen; Choose(screen.Choice, "Terra"); var set = screen.Choice.Sets()[0];
+        Assert.True(probe.Click(screen, "Unusual events: none")); probe.Frame(screen, 30);
+        Assert.True(probe.Click(screen, set.Name)); Assert.Equal([set.Id], screen.Choice.Events);
+        Assert.True(probe.Click(screen, "Done")); probe.Frame(screen, 30); Assert.True(Kit.Seen!.ContainsKey($"Unusual events: {set.Name}"));
+    }
+
     [Fact]
     public void APadGetsThereToo()
     {
@@ -218,5 +228,14 @@ public sealed class StartScreenTests(ITestOutputHelper output)
     {
         using var probe = new ScreenProbe(settings: new() { LastStart = new(StartPlan.Home(TestWorld.Content).Id, "Luna", StartWay.Pad) }, capture: true); var design = PartCatalog.StockCrafts(TestWorld.Content).First(c => c.Id == "lunar-ferry"); int launched = 0;
         using var hangar = new HangarScreen(probe.Services, new() { Launch = (_, _) => launched++ }, new(design)); probe.Frame(hangar); Assert.False(Kit.Seen!.ContainsKey("again")); Assert.Equal("Terra", hangar.Panel.Ground.Name); hangar.RollOut(); Assert.Equal(1, launched); Assert.Null(probe.Next());
+    }
+
+    [Fact]
+    public void AWorldWhosePictureIsNotFinishedLetsTheOthersGoFirstAndHasAnotherTurn()
+    {
+        var turns = new PaintingTurns<int>(); int[] open = [1, 2, 3];
+        for (int i = 0; i < PaintingTurns<int>.Patience; i++) { Assert.Equal(1, turns.Next(open, _ => true)); turns.NotYet(1); }
+        Assert.Equal(2, turns.Next(open, _ => true)); Assert.Equal(3, turns.Next(open, n => n != 2)); Assert.Equal(1, turns.Next([1], _ => true)); Assert.Null(turns.Next(open, _ => false)); Assert.False(turns.GivenUp(1));
+        for (int i = 0; i < PaintingTurns<int>.Patience * PaintingTurns<int>.Rounds; i++) turns.NotYet(1); Assert.True(turns.GivenUp(1));
     }
 }

@@ -107,6 +107,10 @@ public sealed partial class Campaign
         return new(cost, craft.DryMassKg + craft.FuelKg, deltaV, craft.Assembly.Blueprint.Stages.Count + 1, seats, problems, warnings);
     }
 
+    /// <summary>Whether a craft has the speed and the seats somebody sensible would want for a job.</summary>
+    public bool CouldDo(Mission job, CraftLoadout craft) =>
+        job.Choices.Count == 0 && FlightSession.ComputeDeltaV(craft, 1).Item2 >= job.Estimate.DeltaV && Content.Parts.SeatsOf(craft) >= job.Estimate.Crew;
+
     /// <summary>A name nobody of ours is using: "Pathfinder", then "Pathfinder 2".</summary>
     public string UnusedName(string name) => Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? name : $"{name} {n}").First(n => !IsOurs(n) && !Content.TakenNames.Contains(n) && State.Log.Concat(State.Places.Values.SelectMany(p => p.Log)).All(l => l.Vessel != n));
 
