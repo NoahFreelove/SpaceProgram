@@ -110,13 +110,13 @@ public sealed partial class FlightSession
         var part = craft.Loadout.Parts[index]; Raise(FlightEventKind.PartFailed, craft.VesselName, $"{part.Definition.Name} {how}", data: part.Id);
         if (craft.Loadout.Assembly.Sections.Count > 1)
         {
-            craft.Loadout.Break(index); if (craft.Loadout.Assembly.Sections.Any(craft.Loadout.Works)) FallApart(craft, part.Id, 0); else Destroy(craft, $"{craft.VesselName} was lost", 0);
+            craft.Loadout.Break(index); if (craft.Loadout.Assembly.Sections.Any(craft.Loadout.Works)) FallApart(craft, part.Id); else Destroy(craft, $"{craft.VesselName} was lost");
             return;
         }
         var others = craft.Loadout.CommandParts.Where(i => i != index);
         // Once parted, a lander hangs from its port, but it is flown from its cabin.
-        if (index == 0 && !part.Definition.IsCommand && others.Any(i => !craft.Loadout.Status[i].Broken)) { craft.Loadout.Break(index); FallApart(craft, part.Id, 0); return; }
-        if (index == 0 || !others.Append(-1).Any() || (craft.Loadout.Parts[index].Definition.IsCommand && !others.Any())) { craft.Loadout.Break(index); Destroy(craft, $"{craft.VesselName} was lost", 0); return; }
+        if (index == 0 && !part.Definition.IsCommand && others.Any(i => !craft.Loadout.Status[i].Broken)) { craft.Loadout.Break(index); FallApart(craft, part.Id); return; }
+        if (index == 0 || !others.Append(-1).Any() || (craft.Loadout.Parts[index].Definition.IsCommand && !others.Any())) { craft.Loadout.Break(index); Destroy(craft, $"{craft.VesselName} was lost"); return; }
         var a = craft.Loadout.Assembly; var cuts = new List<string> { part.Id };
         for (int i = 1; i < craft.Loadout.Parts.Count; i++) if (a.ParentOf(i) == index) cuts.Add(craft.Loadout.Parts[i].Id);
         Split(craft, a.PlanBreak(craft.Loadout.State, cuts), part.Id);
@@ -135,10 +135,11 @@ public sealed partial class FlightSession
 
     /// <summary>A docked group in which something is gone or dead, but not everything: what is whole flies on, from another seat if need be.</summary>
     /// <param name="lost">The part that is no more, already broken; null when the wreck is still there.</param>
-    private void FallApart(FlightCraft craft, string? lost, double speed)
+    /// <param name="blow">See <see cref="Destroy"/>.</param>
+    private void FallApart(FlightCraft craft, string? lost, double? blow = null)
     {
         var loadout = craft.Loadout; var a = loadout.Assembly; string was = craft.VesselName; bool landed = craft.Vessel.Mode == VesselMode.Landed;
-        foreach (var wreck in Wrecks(loadout)) { string name = wreck.Name ?? was; Raise(FlightEventKind.Destroyed, name, $"{name} was lost", speed); }
+        foreach (var wreck in Wrecks(loadout)) { string name = wreck.Name ?? was; Raise(FlightEventKind.Destroyed, name, $"{name} was lost", blow ?? FlowPast(craft.Vessel).Speed); }
         var plan = a.PlanLoss(loadout.State, lost, loadout.Parts.Where(p => loadout.Status[p.Index].Broken).Select(p => p.Index).ToHashSet());
         if (craft == Active) { SetIgnited(false); Controls.Throttle = 0; RequestedWarp = 1; }
         Split(craft, plan, lost, landed);
@@ -153,7 +154,7 @@ public sealed partial class FlightSession
     }
 
     /// <summary>Breaks the stack at the joint nearest its middle. A craft with no joints left to give comes apart entirely.</summary>
-    private bool Snap(FlightCraft craft, string how, double load)
+    internal bool Snap(FlightCraft craft, string how, double load)
     {
         var a = craft.Loadout.Assembly; int joint = -1; double nearest = double.PositiveInfinity, middle = craft.Vessel.CenterOfMass.Y; DockJoint? ports = null;
         for (int i = 1; i < craft.Loadout.Parts.Count; i++)
@@ -176,19 +177,20 @@ public sealed partial class FlightSession
             Raise(FlightEventKind.StructuralFailure, craft.VesselName, how, load, craft.Loadout.Has(ports.HostPortId) ? ports.HostPortId : ports.GuestPortId);
             Split(craft, a.PlanUndock(craft.Loadout.State, ports.HostPortId), null); return true;
         }
-        if (joint < 0) { if (load < 2) return false; Destroy(craft, how, load); return true; }
+        if (joint < 0) { if (load < 2) return false; Destroy(craft, how); return true; }
         Raise(FlightEventKind.StructuralFailure, craft.VesselName, how, load, craft.Loadout.Parts[joint].Id);
         Split(craft, a.PlanBreak(craft.Loadout.State, [craft.Loadout.Parts[joint].Id]), null);
         if (craft.Condition == HullCondition.Intact) { craft.Condition = HullCondition.Damaged; Raise(FlightEventKind.Damaged, craft.VesselName, how); }
         return true;
     }
 
-    private void Destroy(FlightCraft craft, string message, double magnitude)
+    /// <param name="blow">Speed in m/s of what it hit. A craft that burns or breaks up hits nothing, and goes on as fast as it was: that is what its crew has to live through.</param>
+    private void Destroy(FlightCraft craft, string message, double? blow = null)
     {
         if (craft.Condition == HullCondition.Destroyed) return;
         craft.Condition = HullCondition.Destroyed; craft.HasControl = false; Quiet(craft);
         if (craft == Active) { Controls.Throttle = 0; RequestedWarp = 1; craft.Ignited = false; }
-        Raise(FlightEventKind.Destroyed, craft.VesselName, message, magnitude);
+        Raise(FlightEventKind.Destroyed, craft.VesselName, message, blow ?? FlowPast(craft.Vessel).Speed);
     }
 
     // ---- other craft ---------------------------------------------------
@@ -205,7 +207,7 @@ public sealed partial class FlightSession
             Shape(craft, dt); var flow = FlowPast(craft.Vessel); Canopies(craft, flow, dt);
             if (Heat(craft.Loadout, flow, Math.Min(dt, 1)) < 0) continue;
             if (craft.IsDebris) { Forget(craft, $"{craft.VesselName} burned up"); continue; }
-            Destroy(craft, $"{craft.VesselName} burned up", 0); craft.IsDebris = true;
+            Destroy(craft, $"{craft.VesselName} burned up"); craft.IsDebris = true;
         }
     }
 

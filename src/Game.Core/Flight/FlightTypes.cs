@@ -67,7 +67,7 @@ public enum FlightEventKind
     Collision, PortsCaught, Docked, Undocked, StoresMoved
 }
 
-/// <param name="Magnitude">Kind-specific strength, e.g. touchdown m/s or stage mass in kg.</param>
+/// <param name="Magnitude">Kind-specific strength, e.g. touchdown m/s, stage mass in kg, or the m/s at which a craft was lost.</param>
 /// <param name="Position">Parent-relative position in metres when known.</param>
 /// <param name="Data">Machine-readable detail: a part id, a body name or an experiment id, depending on the kind.</param>
 public sealed record FlightEvent(FlightEventKind Kind, double TimeSeconds, string Subject, string Message,

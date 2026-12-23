@@ -106,11 +106,23 @@ public sealed class CampaignDockingTests
         var (c, s, other) = Docked(); string lost = flown ? "Caller" : "Home Two", left = flown ? "Home Two" : "Caller", gone = flown ? other : "rendell", alive = flown ? "rendell" : other;
         int wrecks = (int)(c.State.Statistics.TryGetValue("vesselsLost", out double before) ? before : 0); var l = s.Active.Loadout; DockedLossTests.Burn(s, l.Assembly.Sections[flown ? 0 : 1].Parts.First(i => l.Parts[i].Definition.IsCommand)); c.Observe(s); Run(c, s, .1);
         Assert.Equal(left, s.Active.VesselName); Assert.Equal(left, c.State.Flight!.Vessel); Assert.Equal([alive], c.State.Flight.Crew); Assert.Equal(CrewStatus.Flying, c.State.Crew[alive].Status); Assert.Empty(c.State.Vessels);
-        Assert.Contains(c.State.Crew[gone].Status, new[] { CrewStatus.Lost, CrewStatus.Injured }); Assert.Null(c.State.Crew[gone].Vessel); Assert.Equal(wrecks + 1, (int)c.State.Statistics["vesselsLost"]);
+        Assert.Equal(gone == "rendell" ? CrewStatus.Injured : CrewStatus.Lost, c.State.Crew[gone].Status); Assert.Null(c.State.Crew[gone].Vessel); Assert.Equal(wrecks + 1, (int)c.State.Statistics["vesselsLost"]);
         var entry = Assert.Single(c.State.Log, x => x.Outcome == FlightOutcome.Destroyed); Assert.Equal(lost, entry.Vessel); Assert.Equal([gone], entry.Crew);
         Assert.Equal([(left, alive)], c.Berths(s).Select(b => (b.Vessel, b.Crew.Single().Id)));
         string save = c.Save(s); c = Campaign.Load(Content, save, out var back); s = back!; Assert.Equal(save, c.Save(s)); Run(c, s, 1); c.EndFlight(s);
         Assert.Equal([left], c.State.Vessels.Keys); Assert.Equal([alive], c.State.Vessels[left].Crew); Assert.Equal(CrewStatus.Away, c.State.Crew[alive].Status); s = c.ResumeFlight(left); Assert.Equal(left, s.Active.VesselName);
+    }
+
+    /// <summary>A strapped-in crew lives through a hard landing. There is nothing to be strapped into when the cabin burns away or the hull comes apart at speed.</summary>
+    [Theory, InlineData("burns"), InlineData("breaks"), InlineData("drops")]
+    public void ACrewLivesThroughABlowAndNotThroughTheLossOfTheCabinInFlight(string how)
+    {
+        var c = Career(); string who = c.Candidates[0].Id; c.Hire(who); var s = c.BeginFlight(new(Capsule("alone"), "Alone", [who])); s.Stage(); s.Controls.Throttle = .2; Run(c, s, 1); var l = s.Active.Loadout;
+        if (how == "burns") DockedLossTests.Burn(s, 0);
+        else if (how == "breaks") while (s.Active.Condition != HullCondition.Destroyed) Assert.True(s.Snap(s.Active, "Broke up at 40 g", 2.1));
+        else s.Crush(s.Active, 25, new double[l.Parts.Count], 1);
+        s.Tick(); c.Observe(s); Assert.Equal(HullCondition.Destroyed, s.Active.Condition); c.EndFlight(s);
+        Assert.Equal(how == "drops" ? CrewStatus.Injured : CrewStatus.Lost, c.State.Crew[who].Status);
     }
 
     [Fact]
