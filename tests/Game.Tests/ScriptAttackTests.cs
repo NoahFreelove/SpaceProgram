@@ -60,4 +60,45 @@ public class ScriptAttackTests
     /// <summary>The bytes of a text that is not UTF-8 came out changed when an error got its place put before it.</summary>
     [Fact]
     public void AnErrorKeepsItsBytes() => Assert.Equal("test.lua:1: 255 1 254", ScriptBench.Result("local _, e = pcall(function() error('\\xff\\1\\xfe') end) return e:sub(1, 12) .. table.concat({e:byte(13, -1)}, ' ')"));
+
+    // ---- memory that was not counted
+
+    /// <summary>A program was only counted once it was finished, and by then the count had often begun anew without it.</summary>
+    [Fact]
+    public void AProgramCountsWhileItIsCompiled()
+    {
+        var machine = new ScriptMachine(); machine.Load("many.lua", string.Concat(Enumerable.Repeat("function a()end ", 15_000))); Assert.InRange(machine.MemoryCounted, 15_000 * 290, 8 << 20);
+        var e = Assert.Throws<ScriptException>(() => new ScriptMachine(limits: new() { Memory = 4 << 20 }).Load("more.lua", string.Concat(Enumerable.Repeat("function a()end ", 32_000)))); Assert.Contains("memory", e.Message);
+    }
+
+    /// <summary>A function is called by what it is put in. That can be half the program, and with functions inside functions it was kept once for each: fifty megabytes for one text.</summary>
+    [Fact]
+    public void AFunctionHasAShortName()
+    {
+        string text = string.Concat(Enumerable.Repeat("a[function() ", 40)) + "--[[" + new string('x', 400_000) + "]] error('here')" + string.Concat(Enumerable.Repeat(" end] = function() end", 40)); var machine = new ScriptMachine();
+        long before = GC.GetAllocatedBytesForCurrentThread(); machine.Load("names.lua", text); Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+        var problem = ScriptBench.Problem("local t = {} t[ [[" + new string('x', 5000) + "]] ] = function() error('here') end for _, f in pairs(t) do f() end"); Assert.All(problem.Trace, step => Assert.InRange(step.Length, 0, 200));
+    }
+
+    /// <summary>A script that ended with more than it may hold cost the game a look through all of its memory for every text that the game made for it.</summary>
+    [Fact]
+    public void TheGameDoesNotPayForAScriptThatHoldsTooMuch()
+    {
+        const string fill = "K = {} function idle() end for i = 1, count do K[i] = function() return i end end"; int low = 1000, high = 30_000; var limits = new ScriptLimits { Memory = 1 << 20 };
+        (ScriptMachine, ScriptTask) Fill(int count) { var m = new ScriptMachine(limits: limits); m.SetGlobal("count", count); var t = m.NewTask("fill"); t.Start(m.Load("fill.lua", fill)); t.Run(100_000_000); return (m, t); }
+        while (high - low > 1) { int middle = (low + high) / 2; if (Fill(middle).Item2.Status == ScriptStatus.Finished) low = middle; else high = middle; }
+        var (machine, task) = Fill(low); Assert.True(machine.MemoryCounted > limits.Memory); int counts = machine.Counts;
+        for (int i = 0; i < 1000; i++) machine.Text("something the game has to say"); Assert.InRange(machine.Counts - counts, 0, 1);
+        // The script finds out as soon as it runs again, and once it lets go, it goes on.
+        task.Start(machine.GetGlobal("idle")); task.Run(1000); Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind); machine.SetGlobal("K", ScriptValue.Nil); task.Start(machine.GetGlobal("idle")); Assert.Equal(ScriptStatus.Finished, task.Run(1000));
+    }
+
+    /// <summary>A script that makes nothing itself and only keeps what the game gives it could keep as much as it liked.</summary>
+    [Fact]
+    public void WhatTheGameGivesIsLimitedToo()
+    {
+        var machine = new ScriptMachine(limits: new() { Memory = 1 << 20 }); var task = machine.NewTask("keep"); task.Start(machine.Load("keep.lua", "local t, i = {}, 0 for n = 1, 1000 do t[n] = true end function keep(s) i = i + 1 t[i] = s end")); task.Run(100_000); var keep = machine.GetGlobal("keep"); int kept = 0;
+        for (; kept < 1000 && task.Status == ScriptStatus.Finished; kept++) { task.Start(keep, machine.Text(new string('x', 10_000))); task.Run(1000); }
+        Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind); Assert.InRange(kept, 100, 220);
+    }
 }

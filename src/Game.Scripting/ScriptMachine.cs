@@ -38,6 +38,8 @@ public sealed partial class ScriptMachine
     public IReadOnlyList<ScriptTask> Tasks => _tasks;
     /// <summary>Bytes counted since everything was last gone through, and what was found then. Never less than what the script holds.</summary>
     public long MemoryCounted => Meter.Allocated;
+    /// <summary>For tests: how often everything has been gone through.</summary>
+    internal int Counts => _countNumber;
 
     /// <param name="seed">For <c>math.random</c>. The same seed gives the same numbers.</param>
     /// <param name="findModule">Gives the source of a module that a script asks for with <c>require</c>, or null if there is none. It only ever
@@ -103,7 +105,8 @@ public sealed partial class ScriptMachine
         ScriptException TooMuch(string why) => new(new(ScriptErrorKind.Syntax, why, name, 0, null, []));
         if (text.Length > Limits.SourceLength - _sourceLength) throw TooMuch($"the program is too long: more than {Numbers.Grouped(Limits.SourceLength)} characters in all its files");
         try { var chunk = Compiler.Compile(name, text, false, Meter, Names); _sourceLength += text.Length; _chunks.Add(chunk); return chunk; }
-        catch (ScriptError e) { throw TooMuch(e.Message); }
+        catch (ScriptError e) { throw TooMuch(e.Kind == ScriptErrorKind.Memory ? $"the program does not fit into the {Numbers.Grouped(Limits.Memory / 1024)} KB of memory that a script has, together with what the script holds already" : e.Message); }
+        finally { Meter.Unfinished = 0; }
     }
     internal Closure? LoadModule(string name)
     {

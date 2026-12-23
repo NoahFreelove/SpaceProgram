@@ -19,6 +19,8 @@ internal sealed class Meter(long memoryLimit, Func<long>? count = null)
     /// cannot be expected to catch it. The script finds out at its next step.</summary>
     internal bool IsStrict = true;
     internal int LongestText = 1 << 20;
+    /// <summary>Bytes of a program that is being compiled, which nobody can find yet.</summary>
+    internal long Unfinished;
     private long _next = FirstCount(memoryLimit);
     internal long MemoryLimit => memoryLimit;
     internal long NextCount { get => _next; set => _next = value; }
@@ -34,12 +36,18 @@ internal sealed class Meter(long memoryLimit, Func<long>? count = null)
         if (Allocated > _next) Full(bytes);
     }
 
+    /// <summary>Before a script runs: what the game made for it in between may have been too much.</summary>
+    internal void Check() { if (Allocated > _next) Full(0); }
+
     private void Full(long asked)
     {
+        // Going through everything takes time that nobody pays for while the script does not run, and it would come to nothing: the game is not refused anything.
+        // So it is left for the next step of the script, and one byte too many is as good as a million to remember that.
+        if (!IsStrict) { Allocated = _next + 1; return; }
         // What is being made cannot be found yet. If it is refused, it is never made.
-        Allocated = count is not null ? count() : Allocated - asked; if (Allocated + asked > memoryLimit && IsStrict) throw ScriptError.OutOfMemory(memoryLimit);
+        Allocated = count is not null ? count() + Unfinished : Allocated - asked; if (Allocated + asked > memoryLimit) throw ScriptError.OutOfMemory(memoryLimit);
         Allocated += asked;
-        _next = count is null || Allocated > memoryLimit ? memoryLimit : Math.Max(FirstCount(memoryLimit), Allocated * 2);
+        _next = count is null ? memoryLimit : Math.Max(FirstCount(memoryLimit), Allocated * 2);
     }
 
     internal void AllocateText(long length)

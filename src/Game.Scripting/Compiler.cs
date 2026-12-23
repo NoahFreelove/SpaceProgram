@@ -57,7 +57,7 @@ internal sealed class Compiler
         if (_gotos.Count > 0) throw Fail(_gotos[0].Line, $"there is no label '::{_gotos[0].Label}::' that this 'goto' can reach");
         long bytes = 250 + 12L * _code.Count + 16L * _constants.Count + 8L * _inner.Count + 8L * _outerSources.Count + 12L * _operands.Count;
         foreach (var k in _constants) if (k.Tag is ScriptString s) bytes += ScriptString.Overhead + 100 + 3L * s.Length; // and what it takes to find it again
-        _whole.Meter.Allocate(bytes); _whole.Chunk.Bytes += bytes;
+        _whole.Meter.Allocate(bytes); _whole.Meter.Unfinished += bytes; _whole.Chunk.Bytes += bytes;
         var made = new Prototype
         {
             Chunk = _whole.Chunk, Name = _body.Name, Line = _body.Line, Parameters = _body.Parameters.Count, VarArg = _body.VarArg, Registers = _most, Index = index,

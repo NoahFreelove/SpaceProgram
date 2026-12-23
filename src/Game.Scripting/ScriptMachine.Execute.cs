@@ -18,6 +18,7 @@ public sealed partial class ScriptMachine
         CheckIsStill(); RuntimeHelpers.EnsureSufficientExecutionStack(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = budget - _debt; long before = Meter.Left; ScriptError? error = null;
         try
         {
+            try { Meter.Check(); } catch (ScriptError e) { error = e; }
             while (true)
             {
                 try
