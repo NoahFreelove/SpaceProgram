@@ -90,10 +90,10 @@ internal sealed partial class MapView(GameServices services)
         bool beyond = Camera.Distance > Beyond;
         foreach (var body in session.System.Bodies) { var c = view.ToCamera(body.AbsolutePosition(now)); if (c.Z > 0 && view.Extent(body.Radius, c.Z) > 1.5f) _solids.Add((c, body.Radius)); }
 
-        if (!beyond) foreach (var body in session.System.Bodies) if (body is { Orbit: { } orbit, Parent: { } parent }) DrawBodyOrbit(canvas, view, session, body, orbit, parent, now);
+        if (!beyond) foreach (var body in session.System.Bodies) if (body is { Orbit: { } orbit, Parent: { } parent } && body.Name != session.ComingCollision?.Smaller.Name) DrawBodyOrbit(canvas, view, session, body, orbit, parent, now);
         if (!beyond) foreach (var craft in session.Crafts) if (!craft.IsDebris && craft != session.Active && session.VesselOf(craft) is { Mode: VesselMode.Rails } other) DrawLine(canvas, view, new(other.Orbit), other.Parent.AbsolutePosition(now), other.Orbit, now, Theme.Dim with { W = .6f }, 1.2f, 2 * Math.PI, false);
         if (beyond) DrawHeavens(canvas, view, session);
-        else { DrawTrajectory(canvas, view, session, now); DrawApproach(canvas, view, session, now); DrawObjects(canvas, view, session, now); DrawStrayMarks(canvas, view, session, now); }
+        else { DrawTrajectory(canvas, view, session, now); DrawApproach(canvas, view, session, now); DrawFalling(canvas, view, session, now); DrawObjects(canvas, view, session, now); DrawStrayMarks(canvas, view, session, now); }
 
         bool free = !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) && !ImGui.IsAnyItemActive() && !ImGui.IsMouseDown(ImGuiMouseButton.Right); bool busy = SteerBurns(view, session, now, hud.Covered); PlaceTags(canvas);
         Interact(canvas, view, session, now, free && !busy); DrawCard(session, hud, now); hud.MapStackTop = null; if (_node >= 0) DrawNodeEditor(session, hud); else DrawTargetPanel(session, hud, now); DrawTrip(session, hud, now); DrawHeader(session, size);

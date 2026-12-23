@@ -36,9 +36,9 @@ internal static partial class CaptureScenes
         // Until shortly before they touch; a flight that is there already is remembered, see SPACE_EVENT_CACHE.
         static FlightSession Eve(GameServices services, LaunchKind launch, string set)
         {
-            string? memory = Environment.GetEnvironmentVariable("SPACE_EVENT_CACHE") is { Length: > 0 } folder ? Path.Combine(folder, $"meet-{set}-{launch}.json") : null; if (memory is not null && File.Exists(memory)) return FlightSession.Load(services.Content, File.ReadAllText(memory));
+            double eve = Number("MEET_EVE", 95); string? memory = Environment.GetEnvironmentVariable("SPACE_EVENT_CACHE") is { Length: > 0 } folder ? Path.Combine(folder, $"meet-{set}-{launch}{(eve == 95 ? "" : $"-{eve:0}")}.json") : null; if (memory is not null && File.Exists(memory)) return FlightSession.Load(services.Content, File.ReadAllText(memory));
             var flight = FlightScreen.StockFlight(services, launch); flight.AddEvents(set);
-            for (int guard = 0; guard < 4000000 && !(flight.ComingCollision is { } c && c.TimeSeconds - flight.Clock.CurrentSeconds < 95); guard++) { flight.RequestedWarp = flight.Bodies.NBodyWindows.Count > 0 ? 1000 : 100000; flight.Tick(); }
+            for (int guard = 0; guard < 4000000 && !(flight.ComingCollision is { } c && c.TimeSeconds - flight.Clock.CurrentSeconds < eve); guard++) { flight.RequestedWarp = flight.Bodies.NBodyWindows.Count > 0 ? 1000 : 100000; flight.Tick(); }
             flight.RequestedWarp = 1; if (memory is not null) File.WriteAllText(memory, flight.Save()); return flight;
         }
         static FlightSession At(GameServices services, LaunchKind launch, string set, double age)
@@ -74,7 +74,7 @@ internal static partial class CaptureScenes
             {
                 var screen = new FlightScreen(s, At(s, LaunchKind.Pad, set, age)); screen.Hud.Visible = Number("MEET_HUD", 0) > 0; screen.Camera.Yaw = -Number("MEET_HEADING", 90) * Math.PI / 180; screen.Camera.Pitch = Number("MEET_PITCH", -12) * Math.PI / 180; screen.Camera.Distance = Number("MEET_FAR", 60); return screen;
             }, null, WorldFrames);
-            yield return new($"meet-{name}-watch", s => { var screen = new FlightScreen(s, At(s, Number("MEET_PAD", 0) > 0 ? LaunchKind.Pad : LaunchKind.Orbit, set, age)); if (Number("MEET_HUD", 0) == 0) screen.WatchEvent(); return screen; }, (screen, _) => { if (age < 300 && Number("MEET_STILL", 0) == 0) ((FlightScreen)screen).FixedTick(); }, frames);
+            yield return new($"meet-{name}-watch", s => { var screen = new FlightScreen(s, At(s, Number("MEET_PAD", 0) > 0 ? LaunchKind.Pad : LaunchKind.Orbit, set, age)); if (Number("MEET_MAP", 0) is > 0 and var wide) { screen.ToggleMap(); screen.Map.Settle(wide); } else if (Number("MEET_HUD", 0) == 0) screen.WatchEvent(); return screen; }, (screen, _) => { if (age < 300 && Number("MEET_STILL", 0) == 0) ((FlightScreen)screen).FixedTick(); }, frames);
         }
     }
 }
