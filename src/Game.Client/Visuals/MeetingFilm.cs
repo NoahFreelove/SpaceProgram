@@ -69,7 +69,7 @@ internal sealed class MeetingFilm
     {
         float kelvin = (float)MoltenGround.Temperature(age); var (at, squash) = Smaller(age); bool there = Sinks && age < Sinking; double after = age - .8 * Sinking, swing = Basin ? 0 : .045 * Radius * Smooth(age / Sinking * 1.4) * (after < 0 ? 1 : Math.Exp(-after / (.9 * Sinking)) * Math.Cos(after / (.42 * Sinking)));
         double front = Basin ? Rim(age) * 1.5 + 1e-3 : age * MoltenGround.Front / Radius + 1e-3;
-        return new(Collision.Larger, Vector(Collision.Site), front, kelvin, Basin ? Collision.CraterRadius / Radius * 1.12 : 4, at, there ? FarRadius * (1 - .3 * squash) : 0, Touch(age), Basin ? 0 : .013 * Radius * Smooth(age / 8), swing, Math.Asin(Math.Min(1, FarRadius / Radius)) * 1.5, Basin ? 0 : Glow(kelvin), Flow(age), Seed, turn);
+        return new(Collision.Larger, Vector(Collision.Site), front, kelvin, Basin ? Collision.CraterRadius / Radius * 1.12 : 4, at, there ? FarRadius * (1 - .3 * squash) : 0, Touch(age), Basin ? 0 : .009 * Radius * Smooth(age / 8), swing, Math.Asin(Math.Min(1, FarRadius / Radius)) * 1.5, Basin ? 0 : Glow(kelvin), Flow(age), Seed, turn);
     }
     /// <summary>That of the smaller one while it goes under.</summary>
     /// <param name="site">Where it was struck, fixed to its old ground.</param>

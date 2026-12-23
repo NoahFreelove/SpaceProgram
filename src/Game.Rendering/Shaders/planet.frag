@@ -322,11 +322,14 @@ void main() {
             if (night * people > 0.0) color += cityLights(d, footprint, n3.w) * uFeatures.z * night * people;
         }
         color += albedo * moonOn(up, normal) * shelter.y;
+#ifdef MOLTEN
+        color += albedo * melt.shine * cavity;
+#endif
         if (uGloss > 0.0) color += uGloss * ambient * 0.05 * pow(1.0 - nv, 4.0);
         pointLights(vRelative, normal, v, albedo, vec3(0.03), 0.8, color);
     }
 #ifdef MOLTEN
-    color = mix(color, crust, melt.share) + melt.light;
+    color = mix(color + 0.02 * melt.shine, crust, melt.share) + melt.light;
     oColor = vec4(min(color * vThrough + sooty, vec3(400.0)), 1.0);
 #else
     oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), 1.0);

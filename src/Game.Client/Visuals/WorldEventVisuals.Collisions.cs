@@ -51,7 +51,9 @@ internal sealed partial class WorldEventVisuals
         Vec3d local = eye - at, below = Footing(session, body, now, world.Turn, eye - at, time), up = now.Rotate(below); double near = 1 - Smooth((local.Length - body.Radius - 4000) / 60000), grown = body.Radius - was.Radius;
         double lift = near > 0 ? body.SurfaceRadiusAt(below) - was.SurfaceRadiusAt(world.Turn.Conjugate().Rotate(below)) : 0; if (basin) lift = 0;
         // Nor do they feel the ground swell: it is the horizon that moves.
-        var melt = Melt(world.Turn, grown * (1 - near) * Smooth(age / film.Renewed)); melt = melt with { Level = near > 0 ? melt.Raised(Math.Acos(Math.Clamp(Vec3d.Dot(below, world.Site), -1, 1))) * near : 0 };
+        var melt = Melt(world.Turn, grown * (1 - near) * Smooth(age / film.Renewed)); // What stands there is gone when the fire comes by; from then on only the eye itself is left.
+        Vec3d level = world.Melts && Math.Acos(Math.Clamp(Vec3d.Dot(below, world.Site), -1, 1)) < melt.Front ? now.Conjugate().Rotate(local.Normalized()) : below;
+        melt = melt with { Level = near > 0 ? melt.Raised(Math.Acos(Math.Clamp(Vec3d.Dot(level, world.Site), -1, 1))) * near : 0 };
         Vec3d centre = at + up * (lift * near) - (larger ? m.Behind(age) * (1 - near) : Vec3d.Zero);
         world.Old ??= BodyGround.Before(was, world.Look, session.World, basin ? body.Craters : null);
         renderer.DrawPlanet(new(body.Name, centre, now * world.Turn, was.Radius, world.Look) { Ground = world.Old }); renderer.DrawMolten(melt);
@@ -91,6 +93,7 @@ internal sealed partial class WorldEventVisuals
             // It comes on in half a second and is gone in a minute; by then the ground itself shines.
             double strength = Smooth((age + .15) / .6) * (.7 * Math.Exp(-age / (m.Film.Sinking * .06)) + .3 * Math.Exp(-age / (m.Film.Sinking * .22)));
             Line(centre, m.Film.Over(age), m.Film.Radius, m.Film.Rim(age), size * (.13 + .27 * Smooth(age / (.3 * m.Film.Sinking))), strength);
+            if (m.Film.Sinks) Dawn(centre, m.Film.Over(age), m.Film.Radius, Smooth((age + .15) / .6) * Math.Exp(-age / (.05 * m.Film.Sinking)), Smooth(age / 4) * (1 - Smooth((age - .5 * m.Film.Renewed) / (.5 * m.Film.Renewed))));
         }
     }
 
@@ -111,6 +114,18 @@ internal sealed partial class WorldEventVisuals
             double a = (i - (points - 1) / 2) * (Math.PI / points); if (a == 0) continue; Vec3d out_ = here * Math.Cos(a) + side * Math.Sin(a);
             Flash(centre + (over * Math.Cos(rim) + out_ * Math.Sin(rim)) * (radius * 1.004), size * (.7 + .3 * Math.Cos(a)), strength * wide * .5 * Math.Cos(a), false);
         }
+    }
+
+    /// <summary>For somebody on the ground of the larger world: a glow over the horizon, there where it happens.</summary>
+    private void Dawn(in Vec3d centre, in Vec3d over, double radius, double flash, double fire)
+    {
+        Vec3d eye = _eye - centre; double high = eye.Length - radius, low = 1 - Smooth((high - 20000) / 120000); if (low * (flash + fire) < .002) return;
+        // The first point above it that can be seen past the curve of the ground.
+        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(eye.Normalized(), over), -1, 1)), hidden = Math.Max(0, angle - Math.Acos(Math.Min(1, radius / eye.Length))), up = hidden < 1.45 ? radius / Math.Cos(hidden) : 1e12; double seen = Math.Exp(-(up / radius - 1) / .5) * low; if (seen * (flash + fire) < .002) return; var tint = System.Numerics.Vector3.Lerp(new(1, .55f, .26f), new(1, .93f, .82f), (float)(flash / (flash + fire))); double power = seen * (4 * flash + fire);
+        Vec3d at = centre + over * (up + radius * .02), front = _eye + (at - _eye) * .5; double far = (at - _eye).Length, size = far * .5; var renderer = services.Renderer;
+        Halo(.45, 4.5); Halo(1.2, 1.5); Halo(2.8, .40);
+        renderer.DrawFlash(at, tint * (float)(power * 2.5 * Math.Pow(far / 1000, 2)), radius * .05); renderer.DrawGlare(at, tint * (float)(4 * power), (float)(far * 2.4));
+        void Halo(double wide, double bright) => renderer.DrawSprite(new(front, (float)(size * wide), new System.Numerics.Vector4(tint, 1) * (float)(bright * power)), SpriteBlend.Additive);
     }
 
     private void Flash(in Vec3d at, double size, double strength, bool first = true)

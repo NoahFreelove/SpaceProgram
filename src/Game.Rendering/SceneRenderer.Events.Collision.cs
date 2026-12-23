@@ -28,7 +28,7 @@ public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front,
     /// <summary>Metres by which everything is drawn lower: what the ground under somebody's feet has risen by, so that it stays under them.</summary>
     public double Level { get; init; }
     /// <summary>How wide the wave is that the front pushes along, radians.</summary>
-    internal const double Wave = .045;
+    internal const double Wave = .10;
     /// <summary>Metres by which the drawn ground lies higher than its own height, so far from the site. The same as in planet.vert.</summary>
     /// <param name="angle">From the site, radians.</param>
     public double Raised(double angle)
@@ -92,6 +92,11 @@ public sealed partial class SceneRenderer
         if (body.Look.Kind == PlanetKind.GasGiant || !Has(LandscapeFeatures.GroundDetail)) return null;
         foreach (var m in _melts) if (m.Body == body.Instance.Name) { CreateCollisions(); return m; }
         return null;
+    }
+    /// <summary>Whether the ground below the eye is too hot for anything to lie on it.</summary>
+    private bool IsAblaze(BodyFrame body)
+    {
+        if (MeltOf(body) is not { Kelvin: > 1000 } m) return false; double angle = Math.Acos(Math.Clamp(Vec3d.Dot(m.Turn.Rotate(body.Instance.Orientation.Conjugate().Rotate((_view.Camera.WorldPosition - body.Instance.Position).Normalized())), m.Site), -1, 1)); return angle < Math.Min(m.Front, m.Edge);
     }
     private static void SetMelt(ShaderProgram p, in MoltenWorld m)
     {

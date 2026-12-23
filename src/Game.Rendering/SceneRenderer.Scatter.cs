@@ -42,7 +42,7 @@ public sealed partial class SceneRenderer
     /// <summary>Chooses what to draw around the camera and collects finished patches.</summary>
     private void PlanScatter()
     {
-        _batches.Clear(); _scatterCommands.Clear(); _scatterOrders.Clear(); _shadowBatches = _shownBatches = 0; _treeReach = 0; ForgetStoneShadows(); var host = _host; bool alive = host?.Look.Climate is not null; bool any = Has(LandscapeFeatures.Scatter) && host is { Shape.Ground: not null } && (alive || host.Look.Boulders > 0) && host.Altitude < host.Shape.Amplitude + 4000;
+        _batches.Clear(); _scatterCommands.Clear(); _scatterOrders.Clear(); _shadowBatches = _shownBatches = 0; _treeReach = 0; ForgetStoneShadows(); var host = _host; bool alive = host?.Look.Climate is not null; bool any = Has(LandscapeFeatures.Scatter) && host is { Shape.Ground: not null } && (alive || host.Look.Boulders > 0) && host.Altitude < host.Shape.Amplitude + 4000 && !IsAblaze(host);
         if (!any || _scatterBody != host!.Instance.Name) { foreach (var p in _patches.Values) _scatterFree.Push(p.Slot); _patches.Clear(); _scatterBody = any ? host!.Instance.Name : null; _scatterShape = any ? host!.Shape : null; }
         for (int i = 0; i < 24 && _gardener.TryCollect(out var order, out var made); i++) { if (any && ReferenceEquals(order.Look, host!.Look)) Plant(order, made); _gardener.Return(made); }
         if (!any) { _gardener.Publish(_scatterOrders); return; }

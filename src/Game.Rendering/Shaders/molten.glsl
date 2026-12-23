@@ -30,18 +30,18 @@ vec3 plateAt(vec3 p) {
 // Deeper in colour than a single coal: so much of it is seen at once.
 vec3 lava(float kelvin) { return blackbody(kelvin) * vec3(0.60, 0.25, 0.070); }
 
-struct Melt { vec3 light, albedo, slope; float share; };
+struct Melt { vec3 light, albedo, slope; float share; vec3 shine; };   // shine = light of the fire on ground that has not melted yet
 Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
-    Melt m = Melt(vec3(0.0), vec3(0.04), vec3(0.0), 0.0); float kelvin = uMelt.x, angle = acos(clamp(dot(d, uMeltSite.xyz), -1.0, 1.0)), behind = uMeltSite.w - angle;
+    Melt m = Melt(vec3(0.0), vec3(0.04), vec3(0.0), 0.0, vec3(0.0)); float kelvin = uMelt.x, angle = acos(clamp(dot(d, uMeltSite.xyz), -1.0, 1.0)), behind = uMeltSite.w - angle;
     if (behind < -0.5) return m;
     vec4 wide = current(d, 0.61, footprint), middle = current(d, 2.3, footprint); behind += 0.010 * wide.w + 0.006 * middle.w;
     float reach = uMelt.y > 3.0 ? 1.0 : 1.0 - smoothstep(0.80, 1.0, angle / uMelt.y + 0.45 * middle.w + 0.25 * wide.w); m.share = smoothstep(0.0, 0.010, behind) * reach * smoothstep(480.0, 760.0, kelvin);
     // The front is a wall of fire, hottest where it has only just begun.
     float young = mix(1.0, 0.45, saturate(angle / PI)), line = exp(-pow((behind - 0.004) / 0.007, 2.0)) * step(uMeltSite.w, 4.0) * reach; vec3 ahead = vec3(1.0, 0.72, 0.40) * 7.0 * line * young;
-    ahead += vec3(1.0, 0.42, 0.13) * 0.55 * young * exp(min(0.0, behind) / 0.07) * step(uMeltSite.w, 3.6) * (1.0 - m.share) * reach;   // it lights the land before it
+    m.shine = vec3(1.0, 0.42, 0.13) * 3.6 * young * exp(min(0.0, behind) / 0.07) * step(uMeltSite.w, 3.6) * (1.0 - m.share) * reach;   // it lights the land before it
     if (uMeltOther.w > 0.0) {
         // Where the two touch, rock turns to gas.
-        float gap = abs(length(fromCentre - uMeltOther.xyz) - uMeltOther.w) / min(uMeltOther.w, uCenter.w), ragged = 1.0 + 1.4 * middle.w; ahead += uTouch * (vec3(1.0, 0.84, 0.62) * 30.0 * exp(-pow(gap / (0.045 * ragged), 2.0)) + vec3(1.0, 0.50, 0.17) * 3.0 * exp(-gap / 0.20));
+        float gap = abs(length(fromCentre - uMeltOther.xyz) - uMeltOther.w) / min(uMeltOther.w, uCenter.w), ragged = 1.0 + 1.4 * middle.w; ahead += uTouch * (vec3(1.0, 0.84, 0.62) * 30.0 * exp(-pow(gap / (0.045 * ragged), 2.0)) + vec3(1.0, 0.50, 0.17) * 0.6 * exp(-gap / 0.12)); m.shine += uTouch * vec3(1.0, 0.56, 0.24) * 16.0 * exp(-gap / 0.22);
     }
     if (m.share > 0.0) {
         float cool = smoothstep(2290.0, 1450.0, kelvin), drift = uMelt.w; vec3 far = push(d, 0.7), q = d + 0.030 * far + 0.009 * push(d, 2.7) + 0.05 * drift * vec3(far.y, far.z, -far.x);
