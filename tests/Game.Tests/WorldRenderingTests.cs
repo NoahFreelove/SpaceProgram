@@ -326,6 +326,18 @@ public sealed class WorldRenderingTests
         Assert.All(rings, value => Assert.InRange(value, 0f, 1f)); Assert.True(rings[0] < .05f && rings[^1] < .05f); Assert.True(rings.Max() > .8f);
     }
 
+    [Fact]
+    public void WithTooManyBodiesTheOnesInFrontOfTheCameraAreDrawn()
+    {
+        var eye = new Vec3d(3e11, 0, 0); PlanetInstance Body(string name, double x, double radius, PlanetKind kind = PlanetKind.Rocky) =>
+            new(name, new(x, 0, 0), QuatD.Identity, radius, new() { Id = name, Kind = kind });
+        var bodies = Enumerable.Range(0, 40).Select(i => Body($"far {i}", 1e12 + i * 1e10, 1e6)).ToList();
+        bodies.Insert(20, Body("sun", 0, 100, PlanetKind.Star)); bodies.Add(Body("underfoot", 3e11 + 6e5 + 2, 6e5)); bodies.Add(Body("pebble", 3e11 + 1e4, 50));
+        SceneRenderer.KeepForemost(bodies, eye, 31);
+        Assert.Equal(31, bodies.Count); foreach (string name in new[] { "sun", "underfoot", "pebble", "far 0" }) Assert.Contains(bodies, b => b.Name == name);
+        var few = bodies.ToArray(); SceneRenderer.KeepForemost(bodies, eye, 31); Assert.Equal(few, bodies);
+    }
+
     [Theory]
     [InlineData("NVIDIA GeForce RTX 3090/PCIe/SSE2", RenderQuality.High), InlineData("AMD Radeon RX 6700 XT (radeonsi, navi22)", RenderQuality.High), InlineData("AMD Radeon Graphics (radeonsi, renoir)", RenderQuality.Low)]
     [InlineData("AMD Radeon 780M Graphics (radeonsi, phoenix)", RenderQuality.Low), InlineData("Mesa Intel(R) Arc(tm) Graphics (MTL)", RenderQuality.Low), InlineData("AMD Radeon RX Vega (radeonsi, vega10)", RenderQuality.Medium)]

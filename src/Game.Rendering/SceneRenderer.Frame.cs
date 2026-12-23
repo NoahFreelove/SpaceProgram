@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -72,10 +73,9 @@ public sealed partial class SceneRenderer
 
     private void CollectBodies(in Vec3d eye)
     {
-        _bodies.Clear(); _host = null; double pixelAngle = _frame.Quality.W, closest = double.PositiveInfinity;
+        _bodies.Clear(); _host = null; double pixelAngle = _frame.Quality.W, closest = double.PositiveInfinity; KeepForemost(_planets, eye, MaxBodies - 1);
         foreach (var planet in _planets)
         {
-            if (_bodies.Count >= MaxBodies - 1) break;
             double distance = (planet.Position - eye).Length; bool star = planet.Appearance.Kind == PlanetKind.Star;
             var body = new BodyFrame { Instance = planet, Resources = ResourcesFor(planet), Shape = ShapeOf(planet), Slot = _bodies.Count + 1, Distance = distance, Altitude = distance - planet.Radius, AngularPixels = planet.Radius / Math.Max(distance, planet.Radius) / pixelAngle, IsStar = star };
             body.AsPoint = !star && body.AngularPixels < .9; _bodies.Add(body);
@@ -86,6 +86,14 @@ public sealed partial class SceneRenderer
         var empty = new BodyBlock { Center = new(0, 0, 1e9f, 0), ToSun = _frame.Sun, Light = new(_frame.SunLight.AsVector3(), 0), Ambient = new(.0016f, .0019f, .0026f, 0), WorldToCloud = Matrix4x4.Identity, BodyToWorld = Matrix4x4.Identity };
         Store(0, empty);
         foreach (var body in _bodies) Store(body.Slot, Describe(body, eye));
+    }
+    /// <summary>Drops what there is no room for. A system may hold hundreds of bodies, and the order they are listed in says nothing about which of them is in front of the camera.</summary>
+    internal static void KeepForemost(List<PlanetInstance> planets, Vec3d eye, int most)
+    {
+        if (planets.Count <= most) return;
+        // By how large each looks, after the suns, which light the rest.
+        double Weight(PlanetInstance p) => p.Appearance.Kind == PlanetKind.Star ? double.PositiveInfinity : p.Radius / Math.Max(1, (p.Position - eye).Length);
+        var kept = planets.OrderByDescending(Weight).Take(most).ToArray(); planets.Clear(); planets.AddRange(kept);
     }
     private void Store(int slot, in BodyBlock block) => MemoryMarshal.Write(_bodyData.AsSpan(slot * _bodyStride), block);
 
