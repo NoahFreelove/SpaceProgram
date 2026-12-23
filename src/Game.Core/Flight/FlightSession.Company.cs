@@ -180,7 +180,7 @@ public sealed partial class FlightSession
     {
         for (int i = 0; i < _crafts.Count; i++)
             for (int j = i + 1; j < _crafts.Count; j++)
-                if (_crafts[i].Vessel.Parent == _crafts[j].Vessel.Parent && CompanyOf(_crafts[i], _crafts[j]) is null
+                if (!(_crafts[i].IsDebris && _crafts[j].IsDebris) && _crafts[i].Vessel.Parent == _crafts[j].Vessel.Parent && CompanyOf(_crafts[i], _crafts[j]) is null
                     && !Apart(_crafts[i], _crafts[j], 0) && _contacts.Any(c => c.Depth > .05)) Untangle(_crafts[i], _crafts[j], UndockingClearance);
     }
 
