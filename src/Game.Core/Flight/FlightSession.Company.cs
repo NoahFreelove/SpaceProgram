@@ -174,8 +174,9 @@ public sealed partial class FlightSession
         _contacts.Clear(); HullShape.Meet(one, two, clearance, _contacts); return _contacts.Count == 0;
     }
 
-    /// <summary>Craft that are already inside each other when they first meet (two launches from one pad) are left to sort themselves out.</summary>
-    private void NoteOverlaps()
+    /// <summary>Craft that are already inside each other when they first meet (two launches from one pad) are left to sort themselves out.
+    /// Only a launch asks for this: a save that was written in flight has everything in it that there was to note.</summary>
+    internal void NoteOverlaps()
     {
         for (int i = 0; i < _crafts.Count; i++)
             for (int j = i + 1; j < _crafts.Count; j++)

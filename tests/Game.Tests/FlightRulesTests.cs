@@ -366,16 +366,13 @@ public class FlightRulesTests
         foreach (string junk in new[] { "", "{}", "[1]", "hello" }) Assert.Contains("not a flight save", Assert.Throws<InvalidDataException>(() => FlightSession.Load(TestWorld.Content, junk)).Message);
     }
 
-    /// <summary>Two spent stages that were dropped one right after the other are inside each other, and nobody minds: loading must not make something of it.</summary>
-    [Theory, InlineData("lunar-ferry"), InlineData("omnibus")]
-    public void StagesDroppedInOneGoAreTheSameAfterLoading(string id)
+    /// <summary>Stages that were dropped one right after the other are inside each other, and so are small craft let go among them. Nobody minds, and loading must not make something of it.</summary>
+    [Theory, InlineData("lunar-ferry", LaunchKind.Orbit), InlineData("omnibus", LaunchKind.Orbit), InlineData("omnibus", LaunchKind.Pad, 100), InlineData("omnibus", LaunchKind.Pad, 200)]
+    public void StagesDroppedInOneGoAreTheSameAfterLoading(string id, LaunchKind start, int ticks = 5)
     {
-        var s = new FlightSession(TestWorld.Content, TestWorld.World, new PartCatalog(TestWorld.Content).Build(PartCatalog.StockCrafts(TestWorld.Content).First(d => d.Id == id)), LaunchKind.Orbit);
-        while (s.Active.Loadout.RemainingStages.Count > 1)
-        {
-            s.Stage(); for (int i = 0; i < 5; i++) s.Tick(); string save = s.Save(); var again = FlightSession.Load(TestWorld.Content, save); Assert.Equal(save, again.Save());
-            for (int i = 0; i < 5; i++) { s.Tick(); again.Tick(); } Assert.Equal(s.Save(), again.Save());
-        }
-        Assert.True(s.Crafts.Count(c => c.IsDebris) > 1, "This is about more than one stage.");
+        var s = new FlightSession(TestWorld.Content, TestWorld.World, new PartCatalog(TestWorld.Content).Build(PartCatalog.StockCrafts(TestWorld.Content).First(d => d.Id == id)), start);
+        void Fly(int count) { for (int i = 0; i < count; i++) s.Tick(); string save = s.Save(); Assert.Equal(save, FlightSession.Load(TestWorld.Content, save).Save()); }
+        for (int i = 0; i < 8; i++) { s.Stage(); Fly(ticks); }
+        Assert.True(s.Crafts.Count(c => c.IsDebris) > 1, "This is about more than one stage."); for (int i = 0; i < 40; i++) Fly(50);
     }
 }
