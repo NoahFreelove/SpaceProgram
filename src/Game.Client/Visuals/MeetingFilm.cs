@@ -47,6 +47,12 @@ internal sealed class MeetingFilm
     private static readonly float[] Shares = [.95f, 1, .95f, .85f, .7f, .5f];
     internal static Vec3d Vector(double[] v) => new(v[0], v[1], v[2]);
 
+    /// <summary>If neither is left: seconds until both have gone to pieces, and how fast the fastest of those fly, m/s.</summary>
+    internal double Through => Math.Clamp(1.5 * _sum / _down, 4, 400);
+    internal double Fling => .4 * Math.Sqrt(_down * _down + _over * _over);
+    /// <summary>From the middle of the larger to that of the smaller one while they go into each other: as fast as they came at first, and slower and slower.</summary>
+    internal Vec3d Passing(double age) { double u = Math.Clamp(age / Through, 0, 1), g = u * (2 - u); return Normal * (_sum - .5 * _down * Through * g) + Onward * (.5 * _over * Through * g); }
+
     /// <summary>How far the wound has moved on along the ground, radians.</summary>
     internal double Slide(double age) { double slows = .7 * Sinking; return _over / _sum * slows * (1 - Math.Exp(-Math.Min(age, Sinking * 3) / slows)); }
     internal Vec3d Over(double age) { double a = Slide(age); return Normal * Math.Cos(a) + Onward * Math.Sin(a); }

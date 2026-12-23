@@ -115,7 +115,7 @@ internal sealed partial class WorldEventVisuals
         if (session.ComingCollision is { } next && next.TimeSeconds - now is > 0 and var left) { DrawTorn(next, now); if (left < 60) DrawSqueezed(next, now); }
         foreach (var m in Meetings.Of(session))
         {
-            double age = now - m.Contact; if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);
+            double age = now - m.Contact; if (age >= 0 && m.Collision.LargerIsGone && !map) DrawShattered(session, m, now, age); if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);
             if (m.Film.Sinks) services.Renderer.DrawCurtain(m.Film.Curtain(age, m.Larger.Look), m.Film.Sheets); double size = Math.Min(m.Film.FarRadius, m.Film.Radius) * (m.Film.Basin ? .55 : 1);
             if (!map) Engulf(m, centre, age);
             // It comes on in half a second and is gone in a minute; by then the ground itself shines.

@@ -131,6 +131,14 @@ public sealed class WorldCollisionTests(ITestOutputHelper output)
         Assert.True(w.System["Dray"].GravitationalParameter < 1.8496e8); Assert.True(w.System["Dray"].Radius < 34000);
     }
 
+    /// <summary>The faster they come, the less stays where it was. What no moon's planet can hold goes round the sun; it was refused once, and the two went on as if nothing had happened.</summary>
+    [Theory] [InlineData(5000, "Rust")] [InlineData(2000, "Sun")] [InlineData(500, "Sun")]
+    public void TwoMoonsThatMeetTooFastAreNoMore(double after, string round)
+    {
+        var w = Doomed("\"Rust\",\"Pebble\",\"Dray\"", "Pebble", "Dray", after, .2); var what = Meet(w, 1e-6); Assert.Equal((CollisionKind.Shattered, round), (what.Kind, what.Around)); Assert.False(w.Has("Pebble") || w.Has("Dray"));
+        var pieces = Assert.Single(w.Bodies.DebrisFields); Assert.Equal(round, pieces.Parent.Name); Assert.True(pieces.Particles.Count > 300); w.Vessels.Advance(500000); Assert.Equal(w.Save(), w.Reloaded().Save());
+    }
+
     [Fact]
     public void AGrazeLetsBothGoOnPoorer()
     {

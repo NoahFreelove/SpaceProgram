@@ -61,6 +61,29 @@ internal sealed class Meeting
     internal required MetWorld Larger, Smaller;
     /// <summary>From where the larger world was when they touched to where the simulation put it a moment later: into the middle between the two.</summary>
     internal required Vec3d Displaced;
+    /// <summary>The part of the mass of both that the smaller one had.</summary>
+    internal required double Share;
+    /// <summary>If neither is left: the world that the pieces go round, and their ways.</summary>
+    internal (CelestialBody Round, WorldEventVisuals.Track[] Ways)? Wreck;
+
+    internal Vec3d Around(double now) => Wreck is { } w ? w.Round.AbsolutePosition(now) : Vec3d.Zero;
+    /// <summary>The middle of all there was of the two. Every piece has another that went the opposite way, so it is the middle of the pieces.</summary>
+    internal Vec3d? Middle(double now)
+    {
+        if (Wreck is not { Ways.Length: > 0 } w) return null; int many = Math.Min(48, w.Ways.Length); Vec3d sum = Vec3d.Zero; for (int i = 0; i < many; i++) sum += w.Ways[i].At(now); return w.Round.AbsolutePosition(now) + sum / many;
+    }
+    /// <summary>Where a block is by now that began on one side of the middle: with one of the pieces that went to that side.</summary>
+    internal Vec3d Way(int block, in Vec3d side, double now)
+    {
+        var ways = Wreck!.Value.Ways; if (!_with.TryGetValue(block, out int with))
+        {
+            Vec3d middle = Middle(Contact)!.Value - Around(Contact); double best = double.NegativeInfinity;
+            for (int k = 0; k < 6; k++) { int i = (block * 7 + k * 13) % ways.Length; double fits = Vec3d.Dot((ways[i].At(Contact) - middle).Normalized(), side.Normalized()); if (fits > best) (best, with) = (fits, i); }
+            _with[block] = with;
+        }
+        return ways[with].At(now);
+    }
+    private readonly Dictionary<int, int> _with = [];
 
     internal MetWorld? Of(string world) => Larger.Name == world ? Larger : Smaller.Name == world ? Smaller : null;
     /// <summary>What is left of that step so long after. A step cannot be seen, a slow push can.</summary>
@@ -116,9 +139,15 @@ internal sealed class Meetings
             CelestialBody? one = Was(c.Larger), two = Was(c.Smaller); double mu1 = (one ?? Now(c.Larger))?.GravitationalParameter ?? 1, mu2 = (two ?? Now(c.Smaller))?.GravitationalParameter ?? 0; var film = new MeetingFilm(c, mu1);
             _met[i] = new()
             {
-                Collision = c, Film = film, Contact = contact, Displaced = c.SmallerIsGone ? film.Normal * ((c.OldRadius + c.OldFarRadius) * mu2 / (mu1 + mu2)) : Vec3d.Zero,
+                Collision = c, Film = film, Contact = contact, Displaced = c.SmallerIsGone ? film.Normal * ((c.OldRadius + c.OldFarRadius) * mu2 / (mu1 + mu2)) : Vec3d.Zero, Share = mu2 / (mu1 + mu2), Wreck = c.LargerIsGone ? Left(c, contact) : null,
                 Larger = World(c.Larger, one, Now(c.Larger), c.Site, c.OldRadius, c.NewGround, c.LargerIsGone), Smaller = World(c.Smaller, two, Now(c.Smaller), c.FarSite, c.OldFarRadius, c.FarNewGround, c.SmallerIsGone),
             };
+            (CelestialBody, WorldEventVisuals.Track[])? Left(WorldCollision c, double contact)
+            {
+                foreach (var field in session.Bodies.DebrisFields) if (field.Parent.Name == c.Around)
+                { var ways = new List<WorldEventVisuals.Track>(); foreach (var piece in field.Particles) if (Math.Abs(piece.Orbit.EpochSeconds - contact) < 1) ways.Add(new(piece.Orbit)); if (ways.Count > 1) return (field.Parent, ways.ToArray()); }
+                return null;
+            }
             if (c.NewGround) remade.Add(c.Larger); if (c.FarNewGround || c.SmallerIsGone) remade.Add(c.Smaller);
 
             MetWorld World(string name, CelestialBody? was, CelestialBody? now, double[] site, double radius, bool melts, bool gone)

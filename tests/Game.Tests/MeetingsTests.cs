@@ -44,6 +44,18 @@ public sealed class MeetingsTests
         Assert.True(Meetings.Stands(session, session.System["Rust"], site, met.Contact + 1e6, out _));
     }
 
+    /// <summary>If neither is left there is still a place where it happened, and the pieces come out of it.</summary>
+    [Fact]
+    public void TwoWorldsThatDestroyEachOtherLeaveAPlaceToLookAt()
+    {
+        var f = FlightSession.Begin(TestWorld.Content, TestWorld.World, FlightStartTests.Lander(), new FlightStart("sol", "Terra", StartWay.Orbit) { Altitude = 2e6 }).Session;
+        f.Bodies.AddEvents(EventScenario.LoadFromJson("""{"events":[{"id":"fast","trigger":{"type":"atTime","seconds":""" + (f.Clock.CurrentSeconds + 1).ToString("R") + """},"effects":[{"type":"promoteNBody","bodies":["Rust","Pebble","Dray"],"aim":{"body":"Pebble","at":"Dray","afterSeconds":600,"impactParameter":0.2}}]}]}""", f.System));
+        Vec3d dray = default, was = default; double at = 0; for (int i = 0; i < 200000 && f.Bodies.Collisions.Count == 0; i++) { at = f.Clock.CurrentSeconds; if (f.ComingCollision is { } next) { dray = next.Larger.AbsolutePosition(at); was = next.Larger.AbsoluteState(at).Velocity; } f.RequestedWarp = f.ComingCollision is { } c && c.TimeSeconds - at < 40 ? 1 : 100; f.Tick(); }
+        var met = Assert.Single(Meetings.Of(f)); Assert.True(met.Collision.LargerIsGone); Assert.NotNull(met.Of("Dray")!.Before); Vec3d middle = met.Middle(met.Contact)!.Value;
+        Assert.InRange((middle - dray - was * (met.Contact - at)).Length, 0, met.Film.Radius); foreach (int block in new[] { 0, 100, 700 }) Assert.InRange((met.Around(met.Contact) + met.Way(block, Vec3d.UnitX, met.Contact) - middle).Length, met.Film.Radius, 3 * (met.Film.Radius + 2 * met.Film.FarRadius));
+        Assert.Equal(middle, Meetings.Of(FlightSession.Load(f.Content, f.Save()))[0].Middle(met.Contact)!.Value);
+    }
+
     private static (FlightSession Session, Meeting Met) LunaDown()
     {
         var (session, log) = WorldsMeetTests.Soon(StartWay.Orbit, 2e6); WorldsMeetTests.Wait(session, log);

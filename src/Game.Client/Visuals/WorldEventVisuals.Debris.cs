@@ -204,7 +204,8 @@ internal sealed partial class WorldEventVisuals
     /// <summary>What got away for good: out of the wound at first, soon on the way the simulation has it on.</summary>
     private Vec3d Leaving(Cloud c, in Vec3d at, in Vec3d centre, double now, double age, int i)
     {
-        var film = c.From!.Film; double slow = film.Pace * (.35 + .5 * Hash(i * 19 + 4)); if (age > slow * 14 || _chronicle.Find(c.From.Larger.Name) is not { } world) return at;
+        var film = c.From!.Film; if (c.From.Collision.LargerIsGone) return c.From.Middle(now) is { } from ? from - centre + (at - from + centre) * (1 - Math.Exp(-Math.Max(0, age - film.Through) / (film.Through * (.9 + 2.2 * Hash(i * 19 + 4))))) : at;
+        double slow = film.Pace * (.35 + .5 * Hash(i * 19 + 4)); if (age > slow * 14 || _chronicle.Find(c.From.Larger.Name) is not { } world) return at;
         Vec3d middle = world.AbsolutePosition(now) - c.From.Behind(age) - centre; double way = 1 - Math.Exp(-age / slow); return middle + film.Over(age) * (film.Radius * .9 * (1 - way)) + (at - middle) * way;
     }
 

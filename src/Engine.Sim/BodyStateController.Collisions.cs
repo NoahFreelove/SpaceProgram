@@ -8,7 +8,7 @@ using Engine.Core;
 namespace Engine.Sim;
 
 /// <summary>A collision of two worlds that has happened. Kept with the world for good, so that whoever looks later can tell why it looks as it does.</summary>
-/// <param name="Around">The body the two went round together; the debris goes round it now.</param>
+/// <param name="Around">The body the two went round together; what got away of them goes round it now. If they were too fast for that, the one further in.</param>
 /// <param name="Site">Where the larger world was struck, unit vector fixed to its ground as it is afterwards.</param>
 /// <param name="FarSite">The same for the smaller one, where that is still there.</param>
 /// <param name="Normal">From the middle of the larger world to that of the smaller, in the frame of the root.</param>
@@ -71,15 +71,20 @@ public sealed partial class BodyStateController
         Vec3d axis = spinning.LengthSquared > 0 ? spinning.Normalized() : large.Rotation?.SpinAxis ?? Vec3d.UnitY; var random = new SplitMix64(seed);
 
         // Where the pieces that got away go. If there is no room for them round the body in the middle, the larger world keeps them.
-        double largest = o.LargestKg, second = o.SecondKg, ring = o.RingKg, lost = o.LostKg; DisruptionPlan? thrown = null, held = null; double thrownEnergy = 0;
+        double largest = o.LargestKg, second = o.SecondKg, ring = o.RingKg, lost = o.LostKg; DisruptionPlan? thrown = null, held = null; double thrownEnergy = 0; string going = around.Name;
         double clear = large.Radius + 2 * small.Radius, stone = .004 * large.Radius; pieces = Math.Clamp(pieces, 8, MaxDebrisParticles);
         if (lost > 0)
         {
             double fling = Math.Min(o.EscapeSpeed * .4, speed * .4); int count = ring > 0 ? pieces * 2 / 5 : pieces;
             // A few stones stand for a little rock.
             count = Math.Clamp((int)(count * Math.Sqrt(lost / total / 1e-3)), Math.Min(48, count), count);
-            thrown = Fling(around, new(middle - centre.Position, drift - centre.Velocity), lost, count, room, clear, fling, stone, axis, ref random, seed, time, out thrownEnergy);
-            if (thrown is null) { if (o.Kind == CollisionKind.Shattered) throw new InvalidOperationException($"collision-refused: there is no room round {around.Name} for what is left."); largest += lost; lost = 0; }
+            // Too fast for the planet they went round? Then the pieces go round what that goes round.
+            for (CelestialBody? round = around; round is not null && thrown is null; round = round.Parent)
+            {
+                OrbitalState there = round.AbsoluteState(time); double free = ReferenceEquals(round, around) ? room : Sphere(round, round.GravitationalParameter, round.ParentRelativeState(time), time);
+                thrown = Fling(round, new(middle - there.Position, drift - there.Velocity), lost, count, free, clear, fling, stone, axis, largest + second + ring > 0 ? Vec3d.Zero : spinning + Spin(large, m1) + Spin(small, m2), ref random, seed, time, out thrownEnergy); if (thrown is not null) going = round.Name;
+            }
+            if (thrown is null) { if (o.Kind == CollisionKind.Shattered) throw new InvalidOperationException($"collision-refused: there is no way round {around.Name} or anything else for what is left."); largest += lost; lost = 0; }
         }
         double reach = large.Radius * Math.Cbrt((largest + ring) / m1), sphere = 0;
         if (largest > 0)
@@ -146,7 +151,7 @@ public sealed partial class BodyStateController
             onward = [around, large]; tx.Loosen(large); closing = energy < 0 && 2 * span < room ? Math.Clamp(2.2 * Math.PI * Math.Sqrt(2 * span * span * span / pull), 600, 1e8) : 2 * Flight(out1.Length, 1.2 * room, Math.Max(energy, 0), pull);
         }
 
-        var record = new WorldCollision(_clock.TickCount, o.Kind, large.Name, small.Name, around.Name, Numbers(site), Numbers(farSite), Numbers(normal), Numbers(motion), b, o.Energy, heat, ring, lost,
+        var record = new WorldCollision(_clock.TickCount, o.Kind, large.Name, small.Name, going, Numbers(site), Numbers(farSite), Numbers(normal), Numbers(motion), b, o.Energy, heat, ring, lost,
             large.Radius, small.Radius, largest > 0 ? newOne ? wide : large.Radius : 0, dug, newOne, newTwo);
         return new(record, standing, onward, closing, onward is null ? [] : [.. onward.Select(b => (b, b.Orbit!.Value))], turned);
 
@@ -237,9 +242,10 @@ public sealed partial class BodyStateController
     private static double[] Numbers(in Vec3d v) => [v.X, v.Y, v.Z];
 
     /// <summary>Pieces that leave together with their opposite number, so that the middle of all of them moves as the middle of the two worlds did.</summary>
-    private static DisruptionPlan? Fling(CelestialBody around, in OrbitalState middle, double mass, int count, double room, double clear, double speed, double stone, in Vec3d axis, ref SplitMix64 random, ulong seed, double time, out double energy)
+    /// <param name="turning">What the pieces have to go on turning with, kg m²/s, if there is nothing else left that could.</param>
+    private static DisruptionPlan? Fling(CelestialBody around, OrbitalState middle, double mass, int count, double room, double clear, double speed, double stone, in Vec3d axis, Vec3d turning, ref SplitMix64 random, ulong seed, double time, out double energy)
     {
-        energy = 0; double mu = around.GravitationalParameter, floor = 1.02 * around.ClearRadius, roof = double.IsInfinity(room) ? 1e14 : .9 * room; count = count / 2 * 2;
+        energy = 0; var flown = new List<(Vec3d Way, double Fast)>(count); double mu = around.GravitationalParameter, floor = 1.02 * around.ClearRadius, roof = double.IsInfinity(room) ? 1e14 : .9 * room; count = count / 2 * 2;
         var orbits = new List<OrbitalElements>(count); var weights = new List<double>(count); double whole = 0; Vec3d across = Vec3d.Cross(Math.Abs(axis.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX, axis).Normalized(), other = Vec3d.Cross(axis, across);
         for (int i = 0; i < count / 2; i++)
         {
@@ -249,10 +255,26 @@ public sealed partial class BodyStateController
                 double angle = random.NextInRange(0, 2 * Math.PI), tilt = random.NextInRange(-1, 1); tilt *= tilt * tilt * .9; Vec3d way = ((across * Math.Cos(angle) + other * Math.Sin(angle)) * Math.Sqrt(1 - tilt * tilt) + axis * tilt).Normalized();
                 double far = clear * random.NextInRange(1, 1.8), fast = speed * fit * random.NextInRange(.15, 1), weight = Math.Pow(random.NextInRange(.02, 1), -.6);
                 if (Conic(middle.Position + way * far, middle.Velocity + way * fast) is not { } here || Conic(middle.Position - way * far, middle.Velocity - way * fast) is not { } there) continue;
-                orbits.Add(here); orbits.Add(there); weights.Add(weight); weights.Add(weight); whole += 2 * weight; energy += weight * fast * fast; placed = true;
+                orbits.Add(here); orbits.Add(there); weights.Add(weight); weights.Add(weight); whole += 2 * weight; energy += weight * fast * fast; flown.Add((way * far, fast)); placed = true;
             }
         }
-        if (orbits.Count < 8) return null; energy *= mass / whole; return Plan(around, orbits, weights, whole, mass, stone, axis, seed);
+        if (orbits.Count < 8) return null; energy *= mass / whole; if (turning.LengthSquared > 0 && !Turn(ref energy) && around.Parent is not null) return null; return Plan(around, orbits, weights, whole, mass, stone, axis, seed);
+
+        // All of them together turn about the middle like one body, just so fast that what was turning before still does. How fast a piece flies outwards does not matter for that.
+        bool Turn(ref double energy)
+        {
+            Vec3d a = Vec3d.Zero, b = Vec3d.Zero, c = Vec3d.Zero; double each = 2 * mass / whole; bool all = true;
+            for (int i = 0; i < flown.Count; i++) { Vec3d r = flown[i].Way; double m = weights[2 * i] * each, r2 = r.LengthSquared; a += (new Vec3d(r2, 0, 0) - r * r.X) * m; b += (new Vec3d(0, r2, 0) - r * r.Y) * m; c += (new Vec3d(0, 0, r2) - r * r.Z) * m; }
+            double whole3 = Vec3d.Dot(a, Vec3d.Cross(b, c)); Vec3d rate = new Vec3d(Vec3d.Dot(turning, Vec3d.Cross(b, c)), Vec3d.Dot(a, Vec3d.Cross(turning, c)), Vec3d.Dot(a, Vec3d.Cross(b, turning))) / whole3; energy = Vec3d.Dot(rate, turning) / 2;
+            for (int i = 0; i < flown.Count; i++)
+            {
+                var (r, fast) = flown[i]; Vec3d way = r.Normalized(), round = Vec3d.Cross(rate, r); bool there = false;
+                for (int attempt = 0; attempt < 12 && !there; attempt++, fast *= there ? 1 : .6)
+                    if (Conic(middle.Position + r, middle.Velocity + way * fast + round) is { } hither && Conic(middle.Position - r, middle.Velocity - way * fast - round) is { } thither) { orbits[2 * i] = hither; orbits[2 * i + 1] = thither; there = true; }
+                all &= there; energy += weights[2 * i] * fast * fast * mass / whole;
+            }
+            return all;
+        }
 
         OrbitalElements? Conic(in Vec3d position, in Vec3d velocity)
         {

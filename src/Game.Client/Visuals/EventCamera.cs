@@ -24,9 +24,11 @@ internal readonly record struct EventShot(EventView View, int Cut, string Subjec
 {
     /// <summary>The smaller of two worlds that meet.</summary>
     internal string? Other { get; init; }
+    /// <summary>What became of them.</summary>
+    internal Engine.Sim.CollisionKind Kind { get; init; }
     internal string Title => View switch
     {
-        EventView.Meeting => $"{Other} is falling on {Subject}", EventView.Met => $"{Other} has come down on {Subject}",
+        EventView.Meeting => $"{Other} is falling on {Subject}", EventView.Met => Kind switch { Engine.Sim.CollisionKind.Shattered => $"{Subject} and {Other} are no more", Engine.Sim.CollisionKind.HitAndRun => $"{Other} has struck {Subject} and gone on", _ => $"{Other} has come down on {Subject}" },
         EventView.Approach => $"Object approaching {Subject}", EventView.Fireball => $"Fireball over {Subject}", EventView.Impact
             => $"Impact on {Subject}", EventView.DarkMass => $"Dark mass near {Subject}",
         EventView.Stray => $"Passing {Subject}", EventView.Tide => $"{Subject} is coming apart", EventView.Breakup => $"Break-up of {Subject}", _ => $"Ring of {Subject}",

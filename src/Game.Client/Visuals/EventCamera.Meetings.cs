@@ -32,14 +32,21 @@ internal sealed partial class EventCamera
             return Side(session, EventView.Meeting, now, a, to, moves, one.Radius, two.Radius, (b - a).Length, one.Name, two.Name, true);
         }
         var all = Meetings.Of(session); if (all.Count == 0) return null; var m = all[^1]; var film = m.Film; double age = now - m.Contact; CelestialBody? larger = null; foreach (var body in session.System.Bodies) if (body.Name == m.Larger.Name) larger = body;
+        if (m.Collision.LargerIsGone)
+        {
+            // Nothing is left to look at but the place, and what flies away from it.
+            if (age is < 0 or > 3600 || m.Middle(now) is not { } middle) return null; double calm = Smooth(age / film.Through), later = Math.Max(0, age - film.Through); Vec3d was = middle - film.Normal * (m.Share * (film.Radius + film.FarRadius));
+            var shot = Side(session, EventView.Met, now, was, film.Normal, film.Onward, film.Radius, film.FarRadius, film.Radius + film.FarRadius, m.Larger.Name, m.Smaller.Name, age < 1800);
+            return shot with { Kind = m.Collision.Kind, Focus = shot.Focus + (middle - shot.Focus) * calm, Distance = shot.Distance + 3 * film.Radius * calm + .3 * film.Fling * later };
+        }
         if (larger is null || age < 0 || age > MoltenGround.Until(520)) return null; Vec3d centre = larger.AbsolutePosition(now), over = film.Over(age);
         if (ReferenceEquals(session.Vessel.Parent, larger) && age < film.Renewed)
         {
             // Until the fire is there one can stay and see it come.
             Vec3d up = (craft - centre).Normalized(); double round = Math.Acos(Math.Clamp(Vec3d.Dot(up, over), -1, 1)); bool here = film.Basin ? round > 3 * film.Rim(age) : round * larger.Radius > MoltenGround.Front * age * 1.02;
-            if (here && round is > .12 and < 1.2 && Shoulder(session, craft, now, larger, m.Smaller.Name, centre + over * (film.Radius * 1.02), film.FarRadius) is { } low) return Named(low, m.Larger.Name, m.Smaller.Name) with { View = EventView.Met };
+            if (here && round is > .12 and < 1.2 && Shoulder(session, craft, now, larger, m.Smaller.Name, centre + over * (film.Radius * 1.02), film.FarRadius) is { } low) return Named(low, m.Larger.Name, m.Smaller.Name) with { View = EventView.Met, Kind = m.Collision.Kind };
         }
-        return Side(session, EventView.Met, now, centre - m.Behind(age), film.Normal, film.Onward, film.Radius, film.FarRadius, film.Radius + film.FarRadius, m.Larger.Name, m.Smaller.Name, age < 7200, age, film, film.Basin ? larger.Rotation?.ToParentRelative(m.Larger.Site, now) : null);
+        return Side(session, EventView.Met, now, centre - m.Behind(age), film.Normal, film.Onward, film.Radius, film.FarRadius, film.Radius + film.FarRadius, m.Larger.Name, m.Smaller.Name, age < 7200, age, film, film.Basin ? larger.Rotation?.ToParentRelative(m.Larger.Site, now) : null) with { Kind = m.Collision.Kind };
     }
     private static EventShot Named(in EventShot shot, string larger, string smaller) => shot with { Subject = larger, Other = smaller };
     private static Vec3d Light(FlightSession session, in Vec3d at, double now) => (session.System.SunOver(at, now).AbsolutePosition(now) - at).Normalized();
