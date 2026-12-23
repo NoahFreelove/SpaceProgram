@@ -9,7 +9,7 @@ namespace Game.Core.Flight;
 
 /// <summary>Everything the pilot needs to fly the next planned burn.</summary>
 /// <param name="Remaining">Undelivered velocity change, inertial axes, m/s.</param>
-/// <param name="BurnSeconds">Full-throttle time for what remains, staging included; infinite without enough propellant.</param>
+/// <param name="BurnSeconds">Full-throttle time for what remains, staging included and engines that are shut down started again; infinite without enough propellant.</param>
 /// <param name="TimeToNode">Negative once the node has passed.</param>
 /// <param name="TimeToIgnition">Counts to the moment that centres the burn on the node.</param>
 public sealed record ManeuverReadout(PlannedManeuver Node, Vec3d Remaining, double TotalDeltaV, double BurnSeconds, double TimeToNode, double TimeToIgnition)
@@ -20,7 +20,7 @@ public sealed record ManeuverReadout(PlannedManeuver Node, Vec3d Remaining, doub
 
 public sealed partial class FlightSession
 {
-    private IReadOnlyList<StageReadout>? _stages;
+    private IReadOnlyList<StageReadout>? _stages, _restarted;
     private long _autoWarp;
 
     /// <summary>Remaining stages, the active one first; the same plan and refresh rate as <see cref="FlightTelemetry.Stages"/>.</summary>
@@ -31,6 +31,13 @@ public sealed partial class FlightSession
 
     /// <summary>Whether the pilot has shut down every engine of this stage while there is still propellant for it.</summary>
     public bool EnginesOff => Stages is [{ Engines: { Count: > 0 } engines, FuelKg: > 1e-3 }, ..] && engines.All(e => Active.Loadout.Status[e.Index].Cutback >= 1);
+
+    /// <summary>The stages as a burn still to come finds them. Whoever has shut the engines down starts them again for it;
+    /// to go by the next stage instead would mean leaving full tanks behind.</summary>
+    public IReadOnlyList<StageReadout> StagesForBurn => !EnginesOff ? Stages : _restarted ??= StageAnalysis.Describe(Active.Loadout, Telemetry.PressureAtm,
+        Active.Loadout.PlanStages(Telemetry.PressureAtm, StandardGravity, restarted: true));
+    /// <summary>What all of <see cref="StagesForBurn"/> have together, m/s.</summary>
+    public double DeltaVForBurn => EnginesOff ? StagesForBurn.Sum(s => s.DeltaV) : Telemetry.TotalDeltaV;
 
     /// <summary>Whether the engines the next press would replace have burned out, so that pressing it costs nothing.</summary>
     public bool StageSpent => !EnginesOff && Stages.Count > 1 && Stages[0] is { DeltaV: <= 0, Engines.Count: > 0 }
@@ -44,7 +51,7 @@ public sealed partial class FlightSession
             if (Plan.Next is not { } node) return null;
             Vec3d? remaining = node.Burn?.Remaining; if (remaining is null && Telemetry.Orbit is { } orbit) try { remaining = Plan.NextBurnVector(orbit.Elements, Clock); } catch (ArgumentException) { }
             if (remaining is not { } left) return null;
-            double burn = StageAnalysis.BurnSeconds(Stages, left.Length), until = Clock.ToSeconds(new(node.Tick)) - Clock.CurrentSeconds, half = StageAnalysis.BurnSeconds(Stages, left.Length / 2);
+            double burn = StageAnalysis.BurnSeconds(StagesForBurn, left.Length), until = Clock.ToSeconds(new(node.Tick)) - Clock.CurrentSeconds, half = StageAnalysis.BurnSeconds(StagesForBurn, left.Length / 2);
             return new(node, left, node.DeltaVPnr.Length, burn, until, until - (double.IsFinite(half) ? half : 0));
         }
     }
@@ -52,8 +59,8 @@ public sealed partial class FlightSession
     /// <summary>What there is for one burn of the plan once those before it are done, and how long it takes then.</summary>
     public (double AvailableDeltaV, double Seconds) PlannedBurn(int index)
     {
-        double before = Plan.Nodes.Take(index).Sum(n => n.Burn?.Remaining.Length ?? n.DeltaVPnr.Length), until = StageAnalysis.BurnSeconds(Stages, before + Plan.Nodes[index].DeltaVPnr.Length);
-        return (Math.Max(0, Telemetry.TotalDeltaV - before), double.IsFinite(until) ? until - StageAnalysis.BurnSeconds(Stages, before) : until);
+        double before = Plan.Nodes.Take(index).Sum(n => n.Burn?.Remaining.Length ?? n.DeltaVPnr.Length), until = StageAnalysis.BurnSeconds(StagesForBurn, before + Plan.Nodes[index].DeltaVPnr.Length);
+        return (Math.Max(0, DeltaVForBurn - before), double.IsFinite(until) ? until - StageAnalysis.BurnSeconds(StagesForBurn, before) : until);
     }
 
     // ---- burn accounting ------------------------------------------------

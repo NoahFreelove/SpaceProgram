@@ -258,10 +258,11 @@ public sealed class CraftLoadout
         return Assembly.ComputeMass(_masses);
     }
     /// <summary>Remaining stages at an ambient pressure, starting with whatever is burning now (index -1 relative to the next stage).</summary>
-    public IReadOnlyList<StageStats> PlanStages(double ambientPressure = 1, double gravity = 9.80665)
+    /// <param name="restarted">Counts engines that were shut down by hand as if they were running again.</param>
+    public IReadOnlyList<StageStats> PlanStages(double ambientPressure = 1, double gravity = 9.80665, bool restarted = false)
     {
         FillMasses(); var shares = new double[Throttles.Length];
-        for (int e = 0; e < shares.Length; e++) { ref readonly var s = ref Status[Assembly.EngineSlots[e].Part]; shares[e] = s.Broken ? 0 : 1 - s.Cutback; }
+        for (int e = 0; e < shares.Length; e++) { ref readonly var s = ref Status[Assembly.EngineSlots[e].Part]; shares[e] = s.Broken ? 0 : restarted && s.Cutback >= 1 ? 1 : 1 - s.Cutback; }
         return StagePlanner.Plan(Assembly, _masses, Fuel, Armed, _nextStage, gravity, ambientPressure, shares);
     }
 

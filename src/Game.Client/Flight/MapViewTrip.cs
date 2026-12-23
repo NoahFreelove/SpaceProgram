@@ -104,7 +104,7 @@ internal sealed partial class MapView : IDisposable
 
     private float DrawPlaces(Canvas canvas, FlightSession session, Vector2 at, float w)
     {
-        ListPlaces(session); float y = at.Y; double have = session.Telemetry.TotalDeltaV;
+        ListPlaces(session); float y = at.Y; double have = session.DeltaVForBurn;
         y = DrawNeighbours(canvas, session, new(at.X, y), w);
         y = Wrapped(canvas, new(at.X, y), w, $"Rough cost from low orbit to low orbit. You have {Format.DeltaV(have)}.", Theme.Dim) + 6;
         foreach (var place in _places)
@@ -161,7 +161,7 @@ internal sealed partial class MapView : IDisposable
         if (plan.Options.Count == 0) return null;
         if (!double.IsNaN(_chosen) && plan.Options.MinBy(o => Math.Abs(o.DepartureSeconds - _chosen)) is { } near) return near;
         if (plan.Meeting is not null) return BestWay(plan);
-        double have = session.Telemetry.TotalDeltaV; return plan.Options.OrderByDescending(o => TripAdvice.Reach(plan, o, have)).ThenBy(o => o.DepartureSeconds).First();
+        double have = session.DeltaVForBurn; return plan.Options.OrderByDescending(o => TripAdvice.Reach(plan, o, have)).ThenBy(o => o.DepartureSeconds).First();
     }
 
     private static (string Heading, string Text) Words(TripPlan plan, Calendar calendar, double now)
@@ -257,7 +257,7 @@ internal sealed partial class MapView : IDisposable
     private float DrawChart(Canvas canvas, FlightSession session, TripPlan plan, TripOption? option, Vector2 at, float w, double now)
     {
         const float height = 58; var costs = plan.Costs; if (costs.Count < 8) return at.Y; double from = costs[0].DepartureSeconds, span = costs[^1].DepartureSeconds - from;
-        double least = costs.Min(c => c.DeltaV), most = least * 2.6, floor = least * .8, have = session.Telemetry.TotalDeltaV - TripPlanner.Reserve - plan.AscentDeltaV;
+        double least = costs.Min(c => c.DeltaV), most = least * 2.6, floor = least * .8, have = session.DeltaVForBurn - TripPlanner.Reserve - plan.AscentDeltaV;
         Vector2 Spot(double t, double v) => new(at.X + (float)((t - from) / span) * w, at.Y + height - 3 - (float)Math.Clamp((v - floor) / (most - floor), 0, 1) * (height - 8));
         canvas.Fill(at, at + new Vector2(w, height), Theme.Color(new Vector4(.03f, .046f, .075f, .7f)), 3); Span<Vector2> line = new Vector2[costs.Count]; bool whole = plan.Route.Count == 1 && plan.Arrival != TripArrival.Air;
         for (int i = 0; i < costs.Count; i++)
@@ -300,7 +300,7 @@ internal sealed partial class MapView : IDisposable
     }
 
     private static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
-    private static Vector4 ReachColor(TripPlan plan, TripOption option, FlightSession session) => TripAdvice.Reach(plan, option, session.Telemetry.TotalDeltaV) switch
+    private static Vector4 ReachColor(TripPlan plan, TripOption option, FlightSession session) => TripAdvice.Reach(plan, option, session.DeltaVForBurn) switch
     { TripReach.ThereAndBack => Theme.Good, TripReach.OneWay when plan.Arrival == TripArrival.Pass => Theme.Good, TripReach.OneWay => Theme.Warning, TripReach.PassBy => new(1, .6f, .3f, 1), _ => Theme.Danger };
 
     /// <summary>What a window says of the sky. The angle of the burn belongs to an orbit round the planet; from one of its moons it means nothing.</summary>
@@ -331,7 +331,7 @@ internal sealed partial class MapView : IDisposable
     /// <summary>The whole trip as one bar against what the craft has, and in words underneath.</summary>
     private float DrawPurse(Canvas canvas, FlightSession session, TripPlan plan, TripOption option, Calendar calendar, Vector2 at, float w)
     {
-        var (go, one, both) = TripAdvice.Needs(plan, option); double have = session.Telemetry.TotalDeltaV, all = double.IsNaN(both) ? one : both, scale = Math.Max(all, have) * 1.02; float y = at.Y, x = at.X;
+        var (go, one, both) = TripAdvice.Needs(plan, option); double have = session.DeltaVForBurn, all = double.IsNaN(both) ? one : both, scale = Math.Max(all, have) * 1.02; float y = at.Y, x = at.X;
         var judged = TripAdvice.Judge(plan, option, TripCraft.Of(session), calendar);
         if (all > 1)
         {

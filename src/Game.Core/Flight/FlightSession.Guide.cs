@@ -52,7 +52,7 @@ public sealed partial class FlightSession
         if (Dry) return new(GuideStep.Stage, level, 1, double.NaN, "Next stage");
 
         double apoapsis = t.Orbit?.ApoapsisAltitude ?? 0, eta = t.VerticalSpeed > 0 ? t.Orbit?.TimeToApoapsis ?? 0 : 0;
-        double burn = Vehicles.StageAnalysis.BurnSeconds(Stages, Math.Max(0, orbital - t.HorizontalSpeed)); if (!double.IsFinite(burn)) burn = 60;
+        double burn = Vehicles.StageAnalysis.BurnSeconds(StagesForBurn, Math.Max(0, orbital - t.HorizontalSpeed)); if (!double.IsFinite(burn)) burn = 60;
         bool solid = Active.Engines.Count > 0 && Active.Engines.All(e => e.Part.Definition.IsSolid);
         _circling |= t.AltitudeDatum > top * .85 && apoapsis > top && eta < burn * .55 + 2;
         if (_circling)
