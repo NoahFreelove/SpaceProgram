@@ -73,10 +73,13 @@ internal sealed partial class MapView(GameServices services)
         double body = session.System.Bodies.FirstOrDefault(b => b.Name == name)?.Radius ?? 0; _goal = Math.Max(_goal, Math.Max(500, body * 1.25)); Camera.MinDistance = Math.Max(500, body * 1.02);
         Camera.Distance = Math.Max(Camera.MinDistance, Camera.Distance * Math.Pow(_goal / Camera.Distance, ease)); Camera.Up = Camera.Axis = Vec3d.UnitY;
         // Lifted above the middle of the screen, which the instruments crowd from below.
-        Camera.Focus = target + _drift; Camera.Focus -= Camera.State.WorldOrientation.Rotate(Vec3d.UnitY) * (Camera.Distance * Math.Tan(Camera.State.VerticalFovRadians / 2) * .14);
+        // Beside the panel on the left while that is open, so that what is being planned stays in the open.
+        _beside += ((_tripOpen ? (TripWidth + 14) / 2 : 0) - _beside) * ease; double height = Math.Tan(Camera.State.VerticalFovRadians / 2) * Camera.Distance, unit = 2 * height / Math.Max(1, ImGui.GetIO().DisplaySize.Y);
+        var turn = Camera.State.WorldOrientation; Camera.Focus = target + _drift; Camera.Focus -= turn.Rotate(Vec3d.UnitY) * (height * .14) + turn.Rotate(Vec3d.UnitX) * (_beside * unit);
     }
+    private double _beside;
     /// <summary>Skips the glide; used by scripted captures.</summary>
-    internal void Settle(double? distance = null) { if (distance is { } d) { _goal = d; _framed = true; } Camera.Distance = _goal > 0 ? _goal : Camera.Distance; _drift = Vec3d.Zero; _followed = Focus; }
+    internal void Settle(double? distance = null) { if (distance is { } d) { _goal = d; _framed = true; } Camera.Distance = _goal > 0 ? _goal : Camera.Distance; _drift = Vec3d.Zero; _followed = Focus; _beside = _tripOpen ? (TripWidth + 14) / 2 : 0; }
 
     // ---- frame ----------------------------------------------------------
 
@@ -91,7 +94,7 @@ internal sealed partial class MapView(GameServices services)
         DrawTrajectory(canvas, view, session, now); DrawApproach(canvas, view, session, now);
         DrawObjects(canvas, view, session, now); DrawStrayMarks(canvas, view, session, now);
 
-        bool free = !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) && !ImGui.IsAnyItemActive() && !ImGui.IsMouseDown(ImGuiMouseButton.Right); bool busy = DrawNodes(canvas, view, session, now, free); PlaceTags(canvas);
+        bool free = !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) && !ImGui.IsAnyItemActive() && !ImGui.IsMouseDown(ImGuiMouseButton.Right); bool busy = SteerBurns(view, session, now, hud.Covered); PlaceTags(canvas);
         Interact(canvas, view, session, now, free && !busy); DrawCard(session, hud, now); hud.MapStackTop = null; if (_node >= 0) DrawNodeEditor(session, hud); else DrawTargetPanel(session, hud, now); DrawTrip(session, hud, now); DrawHeader(session, size);
     }
 
@@ -162,7 +165,11 @@ internal sealed partial class MapView(GameServices services)
     /// <summary>The nearest thing on the map that can be chosen.</summary>
     internal Vector2? Nearest(Vector2 to)
     {
-        Vector2? best = null; float least = float.PositiveInfinity; foreach (var m in _marks) if (Vector2.DistanceSquared(m.At, to) is var d && d < least) { least = d; best = m.At; }
+        Vector2? best = null; float least = float.PositiveInfinity; void Try(Vector2 at) { float d = Vector2.DistanceSquared(at, to); if (d < least) { least = d; best = at; } }
+        foreach (var at in HandleSpots) Try(at); foreach (var b in _burns) Try(b.At);
+        // Round the handles nothing else pulls at the pointer.
+        if (HandleSpots.Count > 0 && _burns.Find(b => b.Index == _node) is { } burn && Vector2.Distance(burn.Hub, to) < WheelRadius + 10) return best;
+        foreach (var m in _marks) Try(m.At);
         return best;
     }
 

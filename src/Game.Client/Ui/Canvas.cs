@@ -24,7 +24,10 @@ internal readonly unsafe struct Canvas
     /// <summary>The current ImGui window.</summary>
     internal static Canvas Window => new(ImGui.GetWindowDrawList());
     internal static void FrameStarted(float scale)
-    { _scale = scale; var style = ImGui.GetStyle(); style.CircleTessellationMaxError = .2f / scale; style.CurveTessellationTol = .6f / scale; }
+    {
+        _scale = scale; var style = ImGui.GetStyle(); style.CircleTessellationMaxError = .2f / scale; style.CurveTessellationTol = .6f / scale;
+        Theme.Strength = 1; GiveWay.FrameStarted();
+    }
 
     internal static Vector2 Snap(Vector2 p) => new(MathF.Round(p.X * _scale) / _scale, MathF.Round(p.Y * _scale) / _scale);
 
@@ -91,9 +94,9 @@ internal readonly unsafe struct Canvas
     internal void Clip(Vector2 min, Vector2 max) => _list.PushClipRect(min, max, true);
     internal void EndClip() => _list.PopClipRect();
     /// <summary>A rectangle painted by a shader registered with <see cref="UiHost.Register"/>; UV runs 0..1.</summary>
-    internal void Material(nint material, Vector2 min, Vector2 max) => _list.AddImage(material, min, max);
+    internal void Material(nint material, Vector2 min, Vector2 max) => _list.AddImage(material, min, max, Vector2.Zero, Vector2.One, Theme.Color(Vector4.One));
     /// <summary>Draws a picture made with <see cref="UiHost.CreateImage"/>.</summary>
-    internal void Image(nint image, Vector2 min, Vector2 max, uint tint = uint.MaxValue) => _list.AddImage(image, min, max, Vector2.Zero, Vector2.One, tint);
+    internal void Image(nint image, Vector2 min, Vector2 max, uint? tint = null) => _list.AddImage(image, min, max, Vector2.Zero, Vector2.One, tint ?? Theme.Color(Vector4.One));
     private static float Weight(float thickness) => Math.Max(Pixel, thickness);
 
     // ---- text -----------------------------------------------------------
@@ -138,7 +141,7 @@ internal readonly unsafe struct Canvas
     /// <summary>Text over the open scene: a dark halo keeps it readable against sky, cloud and space alike.</summary>
     internal float TextOver(UiFont font, Vector2 anchor, ReadOnlySpan<char> text, uint color, Vector2 align = default, float tracking = 0)
     {
-        uint halo = Theme.Color(new Vector4(.01f, .02f, .04f, (color >> 24) / 255f * .5f)); float d = Math.Max(Pixel, .9f);
+        uint halo = 0x000A0503 | (color >> 24) / 2 << 24; float d = Math.Max(Pixel, .9f);
         Text(font, anchor + new Vector2(-d, 0), text, halo, align, tracking); Text(font, anchor + new Vector2(d, 0), text, halo, align, tracking);
         Text(font, anchor + new Vector2(0, -d), text, halo, align, tracking); Text(font, anchor + new Vector2(0, d), text, halo, align, tracking);
         return Text(font, anchor, text, color, align, tracking);

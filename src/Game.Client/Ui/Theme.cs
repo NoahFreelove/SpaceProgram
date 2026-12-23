@@ -20,10 +20,12 @@ internal static class Theme
 
     internal const float Rounding = 5, Padding = 14;
 
+    /// <summary>How strongly everything is drawn just now: less than 1 while a panel is stepping back.</summary>
+    internal static float Strength { get; set; } = 1;
     internal static uint Color(Vector4 c)
     {
         static uint Byte(float v) => (uint)(Math.Clamp(v, 0, 1) * 255 + .5f);
-        return Byte(c.X) | Byte(c.Y) << 8 | Byte(c.Z) << 16 | Byte(c.W) << 24;
+        return Byte(c.X) | Byte(c.Y) << 8 | Byte(c.Z) << 16 | Byte(c.W * Strength) << 24;
     }
     internal static uint Color(Vector4 c, float opacity) => Color(c with { W = c.W * opacity });
     internal static Vector4 Mix(Vector4 a, Vector4 b, float t) => Vector4.Lerp(a, b, Math.Clamp(t, 0, 1));

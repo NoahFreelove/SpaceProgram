@@ -23,8 +23,6 @@ internal sealed partial class FlightHud
     {
         float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8, limit = float.PositiveInfinity; (Vector2, Vector2)? landing = null;
         Vector2 center = new(_screen.X / 2, _screen.Y - radius - 28), wing = new(204, 172);
-        var back = Canvas.Background; back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .86f)));
-        back.Ring(center, shell, Theme.Color(Theme.Line), 1);
         if (!map)
         {
             var right = new Vector2(center.X + reach, bottom - wing.Y);
@@ -33,6 +31,7 @@ internal sealed partial class FlightHud
             if (DrawLanding(session, t, right - new Vector2(0, 8), wing.X) is { } top) { limit = right.X - 8; landing = (new(right.X, top), right + new Vector2(wing.X, -8)); }
         }
         var min = center - new Vector2(shell); var canvas = Kit.BeginArea("ball", min, new(shell * 2, Math.Min(shell * 2, _screen.Y - min.Y)));
+        var back = Canvas.Background; back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .86f))); back.Ring(center, shell, Theme.Color(Theme.Line), 1);
         var guide = services.Settings.GuideMarks ? session.Guide : null;
         DrawBall(canvas, session, t, target, center, radius, guide); DrawDials(canvas, t, center, radius + 13, guide);
         DrawModes(canvas, session, t, target, center, radius + 39);

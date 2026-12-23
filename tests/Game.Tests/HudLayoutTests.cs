@@ -79,6 +79,13 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
     private static void Talk(FlightHud hud) => hud.Say(new("Ines Okafor", Speech, "Flight Director", Seconds: 60));
     private static void Tell(FlightHud hud) { foreach (string text in News) hud.Notify(text, seconds: 60); }
 
+    /// <summary>Everybody talking at once, for as long as a test looks.</summary>
+    internal static void Clutter(FlightHud hud)
+    {
+        Warn(hud); hud.Say(new("Ines Okafor", Speech, "Flight Director", Seconds: 9000)); foreach (string text in News) hud.Notify(text, seconds: 9000);
+        hud.Objectives = Goals; hud.ObjectivesTitle = "Alongside"; hud.Programme = new("Science", () => 420, (_, _) => { }); hud.Readings = 2;
+    }
+
     /// <summary>Flights whose instruments differ, by name.</summary>
     private static IEnumerable<(string Name, FlightSession Session)> Flights()
     {

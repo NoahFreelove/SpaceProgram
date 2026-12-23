@@ -21,6 +21,8 @@ internal static class Kit
     internal static Dictionary<string, (Vector2 Min, Vector2 Size)>? Seen { get; set; }
     /// <summary>Every pane of glass this frame and what drew it. Null unless a test wants to know what covers what.</summary>
     internal static List<(string Name, Vector2 Min, Vector2 Max)>? Laid { get; set; }
+    /// <summary>A pane that has stepped back covers nothing.</summary>
+    private static void Lay(string name, Vector2 min, Vector2 max) { if (Theme.Strength > .5f) Laid?.Add((name, min, max)); }
     private static void Note(string name, Vector2 min, Vector2 size) { if (Seen is { } seen) seen[name] = (min, size); }
 
     internal static bool Inside(Vector2 p, Vector2 min, Vector2 max) => p.X >= min.X && p.Y >= min.Y && p.X < max.X && p.Y < max.Y;
@@ -33,7 +35,7 @@ internal static class Kit
     /// <param name="pivot">Which corner of the panel <paramref name="position"/> names: (0,0) top-left, (1,1) bottom-right.</param>
     internal static Canvas BeginPanel(string id, Vector2 position, Vector2 size, string? title = null, Vector2 pivot = default, bool scroll = false, bool front = false, float opacity = 1)
     {
-        var min = Canvas.Snap(position - size * pivot);
+        var min = Canvas.Snap(position - size * pivot); Dim(GiveWay.Strength(id, min, size));
         ImGui.SetNextWindowPos(min); ImGui.SetNextWindowSize(size);
         var flags = scroll ? Fixed & ~(ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse) : Fixed | ImGuiWindowFlags.NoScrollWithMouse;
         if (front) flags &= ~ImGuiWindowFlags.NoBringToFrontOnFocus;
@@ -46,18 +48,20 @@ internal static class Kit
         }
         return canvas;
     }
-    internal static void EndPanel() => ImGui.End();
+    internal static void EndPanel() { ImGui.End(); ImGui.PopStyleVar(); Theme.Strength = 1; }
+    private static void Dim(float strength) { Theme.Strength = strength; ImGui.PushStyleVar(ImGuiStyleVar.Alpha, strength); }
 
-    /// <summary>An invisible window: catches the mouse over free-form instruments.</summary>
+    /// <summary>An invisible window: catches the mouse over free-form instruments. Pair with <see cref="EndPanel"/>.</summary>
     internal static Canvas BeginArea(string id, Vector2 min, Vector2 size)
     {
+        Dim(GiveWay.Strength(id, min, size));
         ImGui.SetNextWindowPos(min); ImGui.SetNextWindowSize(size); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
-        ImGui.Begin("##" + id, Fixed | ImGuiWindowFlags.NoScrollWithMouse); ImGui.PopStyleVar(2); Laid?.Add((id, min, min + size)); return Canvas.Window;
+        ImGui.Begin("##" + id, Fixed | ImGuiWindowFlags.NoScrollWithMouse); ImGui.PopStyleVar(2); Lay(id, min, min + size); return Canvas.Window;
     }
 
     internal static void Glass(Canvas canvas, Vector2 min, Vector2 max, float opacity = 1, float rounding = Theme.Rounding, string name = "")
     {
-        Laid?.Add((name, min, max));
+        Lay(name, min, max);
         canvas.Gradient(min, max, new Vector4(.05f, .078f, .122f, .82f * opacity), new Vector4(.026f, .04f, .068f, .88f * opacity), rounding);
         canvas.Outline(min, max, Theme.Color(Theme.Line, opacity), rounding);
     }
@@ -294,13 +298,23 @@ internal static class Kit
         var lines = Fonts.Small.Wrap(body, 260); float width = title is null ? 0 : Fonts.Strong.Width(title); foreach (string line in lines) width = Math.Max(width, Fonts.Small.Width(line));
         return (lines, new(width + 22, lines.Count * 17 + 13 + (title is null ? 0 : 20)));
     }
+    /// <summary>Help beside something round that it must not hide any part of, always on the same side while there is room for it there.</summary>
+    internal static void TooltipBeside(Vector2 middle, float radius, string body, string? title = null)
+    {
+        var (_, size) = Measure(body, title); var screen = ImGui.GetIO().DisplaySize; float level = Math.Clamp(middle.Y - size.Y / 2, 6, Math.Max(6, screen.Y - 6 - size.Y));
+        float along = Math.Clamp(middle.X - size.X / 2, 6, Math.Max(6, screen.X - 6 - size.X));
+        foreach (var spot in (ReadOnlySpan<Vector2>)[new(middle.X + radius, level), new(middle.X - radius - size.X, level), new(along, middle.Y + radius), new(along, middle.Y - radius - size.Y)])
+            if (spot.X > 5 && spot.Y > 5 && spot.X + size.X < screen.X - 5 && spot.Y + size.Y < screen.Y - 5) { Tooltip(spot, body, title); return; }
+        Tooltip(new Vector2(6), body, title);
+    }
     internal static void Tooltip(Vector2 at, string body, string? title = null)
     {
-        var canvas = Canvas.Foreground; var (lines, size) = Measure(body, title); var screen = ImGui.GetIO().DisplaySize;
-        if (at.X + size.X > screen.X - 6) at.X = at.X - size.X - 28; if (at.Y + size.Y > screen.Y - 6) at.Y = at.Y - size.Y - 32; at = Vector2.Max(at, new(6));
+        var canvas = Canvas.Foreground; var (lines, size) = Measure(body, title); var screen = ImGui.GetIO().DisplaySize; float strength = Theme.Strength; Theme.Strength = 1;
+        if (at.X + size.X > screen.X - 6) at.X = at.X - size.X - 28; if (at.Y + size.Y > screen.Y - 6) at.Y = at.Y - size.Y - 32; at = Vector2.Max(at, new(6)); Lay("tooltip", at, at + size);
         canvas.Fill(at, at + size, Theme.Color(new Vector4(.03f, .046f, .075f, .96f)), 4); canvas.Outline(at, at + size, Theme.Color(Theme.Line with { W = .32f }), 4); float y = at.Y + 9;
         if (title is not null) { canvas.Text(Fonts.Strong, new(at.X + 11, y), title, Theme.Color(Theme.Text)); y += 20; }
         foreach (string line in lines) { canvas.Text(Fonts.Small, new(at.X + 11, y), line, Theme.Color(title is null ? Theme.Text : Theme.Dim)); y += 17; }
+        Theme.Strength = strength;
     }
 }
 
@@ -337,10 +351,11 @@ internal sealed class Toasts
             t.Age += frameSeconds; if (t.Age > t.Lifetime) { _items.RemoveAt(i--); continue; }
             t.Aside = t.Age <= frameSeconds ? aside : t.Aside + (aside - t.Aside) * (1 - MathF.Exp(-(float)frameSeconds / .07f));
             float opacity = (float)Math.Min(Math.Clamp(t.Age / .18, 0, 1), Math.Clamp((t.Lifetime - t.Age) / .6, 0, 1));
-            var min = new Vector2(topCenter.X - width / 2 + t.Aside, y - (1 - opacity) * 6); var max = min + new Vector2(width, height); Kit.Glass(canvas, min, max, opacity, 4, Kit.Laid is null ? "" : "toast: " + t.Text);
+            var min = new Vector2(topCenter.X - width / 2 + t.Aside, y - (1 - opacity) * 6); var max = min + new Vector2(width, height);
+            Theme.Strength = GiveWay.Strength("toast" + i, min, max - min); Kit.Glass(canvas, min, max, opacity, 4, Kit.Laid is null ? "" : "toast: " + t.Text);
             canvas.Fill(min + new Vector2(1, 5), new(min.X + 4, max.Y - 5), Theme.Color(t.Color, opacity), 1.5f); if (t.Caption is not null) canvas.Label(min + new Vector2(20, 10), t.Caption, Theme.Color(t.Color, opacity));
             for (int k = 0; k < lines.Count; k++) canvas.Text(Fonts.Strong, new(min.X + 20, min.Y + head + 15 + k * 18), lines[k], Theme.Color(Theme.Text, opacity), new(0, .5f));
-            y += (height + 6) * opacity;
+            y += (height + 6) * opacity; Theme.Strength = 1;
         }
     }
 }

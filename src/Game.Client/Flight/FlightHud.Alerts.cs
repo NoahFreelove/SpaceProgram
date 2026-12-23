@@ -82,8 +82,8 @@ internal sealed partial class FlightHud
         float x = Math.Min(bottom.X - total / 2, limit - total), y = bottom.Y - 24; var canvas = Canvas.Background;
         foreach (var a in list)
         {
-            Vector2 min = new(x, y), size = new(Canvas.LabelWidth(a.Title) + 26, 24); Kit.Glass(canvas, min, min + size, 1, 3, "lamp"); bool blink = Blink(a.Level);
-            Kit.Lamp(canvas, min, size, a.Title, blink ? LampState.Off : StateOf(a.Level), blink || a.Level == AdvisoryLevel.Note ? .6f : 0); x += size.X + 8;
+            Vector2 min = new(x, y), size = new(Canvas.LabelWidth(a.Title) + 26, 24); Theme.Strength = GiveWay.Strength("lamp" + a.Kind, min, size); Kit.Glass(canvas, min, min + size, 1, 3, "lamp"); bool blink = Blink(a.Level);
+            Kit.Lamp(canvas, min, size, a.Title, blink ? LampState.Off : StateOf(a.Level), blink || a.Level == AdvisoryLevel.Note ? .6f : 0); x += size.X + 8; Theme.Strength = 1;
         }
     }
 
@@ -96,13 +96,13 @@ internal sealed partial class FlightHud
     {
         min = Canvas.Snap(min);
         var color = a.Level switch { AdvisoryLevel.Alert => Theme.Danger, AdvisoryLevel.Caution => Theme.Warning, _ => Theme.Dim };
-        var canvas = Canvas.Background; bool blink = Blink(a.Level);
+        var canvas = Canvas.Background; bool blink = Blink(a.Level); Theme.Strength = GiveWay.Strength("advice", min, size);
         Kit.Glass(canvas, min, min + size, 1, 4, "advice"); if (a.Level == AdvisoryLevel.Alert) canvas.Fill(min, min + size, Theme.Color(color, blink ? .06f : .16f), 4);
         canvas.Outline(min, min + size, Theme.Color(color, blink ? .35f : .7f), 4);
         Icons.Draw(canvas, Icon.Warning, min + new Vector2(21, size.Y / 2 + 1), 9, Theme.Color(color), 1.7f);
         canvas.Text(Fonts.Strong, min + new Vector2(42, 11), a.Title, Theme.Color(Theme.Mix(color, Vector4.One, .25f)));
         for (int i = 0; i < lines.Count; i++) canvas.Text(Fonts.Small, min + new Vector2(42, 30 + i * 16), lines[i], Theme.Color(Theme.Text));
-        return min.Y - 8;
+        Theme.Strength = 1; return min.Y - 8;
     }
 
     /// <summary>Returns the top edge, or the bottom one when there is no lesson.</summary>
