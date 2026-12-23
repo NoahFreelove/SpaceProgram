@@ -54,6 +54,7 @@ public static class Biomes
     {
         ArgumentNullException.ThrowIfNull(content); ArgumentNullException.ThrowIfNull(body);
         if (Find(content, body) is not { } loaded) return Nowhere;
+        if (body.Remade) return new($"{loaded.Set.Id}/{Cooled.Id}", Cooled.Name, "Surface");
         var (latitude, longitude) = Geography.FromDirection(bodyFixedDirection);
         var ground = body.Terrain?.TraitsAt(bodyFixedDirection.Normalized()) ?? default;
         double height = ground.Height - (body.SeaLevelAltitude ?? 0);
@@ -69,7 +70,9 @@ public static class Biomes
     }
 
     /// <summary>Every biome a body can have, in rule order.</summary>
-    public static IReadOnlyList<BiomeRule> On(ContentDatabase content, CelestialBody body) => Find(content, body)?.Set.Rules ?? [];
+    public static IReadOnlyList<BiomeRule> On(ContentDatabase content, CelestialBody body) => Find(content, body) is not { } loaded ? [] : body.Remade ? [Cooled] : loaded.Set.Rules;
+    /// <summary>All there is on a world that has melted and cooled down again: ground that nobody has charted, and worth new readings.</summary>
+    private static readonly BiomeRule Cooled = new("new-ground", "New Ground");
 
     private static string Region(BiomeSet set, double latitude, double longitude) => set.Regions?.FirstOrDefault(r => latitude >= r.South && latitude <= r.North
         && (r.West <= r.East ? longitude >= r.West && longitude <= r.East : longitude >= r.West || longitude <= r.East))?.Name ?? "Surface";

@@ -145,7 +145,8 @@ public sealed class WorldCollisionTests(ITestOutputHelper output)
         Assert.DoesNotContain("event-", Refusal(Event(pair, "Luna", "Terra", 14400, .3))); Assert.Contains("must be among the bodies", Refusal(Event("\"Terra\"", "Luna", "Terra", 14400, .3)));
         Assert.Contains("impactParameter", Refusal(Event(pair, "Luna", "Terra", 14400, .98))); Assert.Contains("event-unknown-body", Refusal(Event(pair, "Nowhere", "Terra", 14400, .3)));
         Assert.Contains("collide belongs", Refusal("""{"events":[{"id":"x","trigger":{"type":"atTime","seconds":1},"effects":[{"type":"collide"}]}]}"""));
-        // A way that leads through the planet is refused when its time comes, and leaves the world as it was.
-        var w = Doomed("\"Rust\",\"Pebble\",\"Dray\"", "Dray", "Pebble", 6000, .2); w.Vessels.Advance(51); Assert.Equal(ScenarioEventPhase.Failed, w.Bodies.Events!.States[0].Phase); Assert.Contains("leads through Rust", w.Bodies.Events.States[0].Detail); Assert.Empty(w.Bodies.NBodyWindows);
+        // A way that leads through the planet takes longer, or is refused when its time comes and leaves the world as it was.
+        var late = Doomed("\"Rust\",\"Pebble\",\"Dray\"", "Dray", "Pebble", 9000, .2); Assert.InRange(Meet(late, 1e-6).Tick * .02, 9500, 18001);
+        var w = Doomed("\"Rust\",\"Pebble\",\"Dray\"", "Dray", "Pebble", 4000, .2); w.Vessels.Advance(51); Assert.Equal(ScenarioEventPhase.Failed, w.Bodies.Events!.States[0].Phase); Assert.Contains("leads through Rust", w.Bodies.Events.States[0].Detail); Assert.Empty(w.Bodies.NBodyWindows);
     }
 }

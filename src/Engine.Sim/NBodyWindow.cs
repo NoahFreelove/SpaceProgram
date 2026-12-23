@@ -189,6 +189,8 @@ public sealed class NBodyWindow
         _prepared = null; _preparedRoot = _preparedHill = null;
         _gravityFrames = null; _gravityContexts.Clear();
     }
+    /// <summary>A copy of the way ahead, to be run on by somebody who wants to know what comes.</summary>
+    internal AdaptiveNBodySolver Ahead() => _solver.Clone();
     internal void DispatchBoundary() => _settled(this);
 
     internal BodyImpactEventArgs? PendingImpact()

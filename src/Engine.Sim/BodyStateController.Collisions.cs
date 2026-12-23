@@ -26,6 +26,10 @@ public sealed record WorldCollision(long Tick, [property: JsonConverter(typeof(J
     public bool Involves(string body) => Larger == body || Smaller == body;
 }
 
+/// <summary>Two worlds that are going to touch.</summary>
+/// <param name="Speed">Of one as seen from the other when they do, m/s.</param>
+public readonly record struct ComingCollision(CelestialBody Larger, CelestialBody Smaller, double TimeSeconds, double Speed);
+
 /// <param name="OnTheGround">Who stood on one of the two when it happened, with the name of the world. They are where the world put them; what that means for a craft is for the game to say.</param>
 public readonly record struct WorldsCollidedEventArgs(WorldCollision Collision, IReadOnlyList<(Vessel Vessel, string World)> OnTheGround);
 
@@ -267,6 +271,27 @@ public sealed partial class BodyStateController
         PublishBodyNotification(() => WorldsCollided?.Invoke(new(plan.Record, plan.OnTheGround)));
     }
 
+    private (NBodyWindow Window, AdaptiveNBodySolver Ahead, ComingCollision? Found)? _scout;
+    /// <summary>The next two worlds to touch in the window that is open, once they have come into view. Every call looks a little further, up to a
+    /// month, so ask once a tick. It is the same reckoning as the one that moves the worlds, so it is right to the tick. Changes nothing.</summary>
+    /// <param name="stride">How much further to look this time, s.</param>
+    public ComingCollision? NextCollision(double stride = 20000)
+    {
+        if (_nBodyWindows.Count == 0 || _nBodyWindows[0] is not { ContactReported: false } window) { _scout = null; return null; }
+        if (_scout is not { } scout || !ReferenceEquals(scout.Window, window) || scout.Found is null && scout.Ahead.RequestedTick < _clock.TickCount) scout = (window, window.Ahead(), null);
+        if (scout.Found is null)
+        {
+            double dt = _clock.FixedDeltaTime; long furthest = Math.Min(window.DeadlineTick, _clock.TickCount + (long)(2.6e6 / dt)), next = Math.Min(furthest, Math.Max(_clock.TickCount, scout.Ahead.RequestedTick) + (long)(stride / dt));
+            try { if (next > scout.Ahead.RequestedTick) scout.Ahead.AdvanceTo(next); } catch (InvalidOperationException) { }   // what cannot be reckoned cannot be foretold
+            if (scout.Ahead.FirstContact is { } hit && scout.Ahead.ContactTick is { } tick)
+            {
+                double[] root = scout.Ahead.RootStateAt(tick); CelestialBody a = window.Bodies[hit.First], b = window.Bodies[hit.Second]; Vec3d motion = AdaptiveNBodySolver.Read(root, hit.First * 6 + 3) - AdaptiveNBodySolver.Read(root, hit.Second * 6 + 3);
+                scout.Found = a.GravitationalParameter >= b.GravitationalParameter ? new(a, b, _clock.ToSeconds(new SimTime(tick)), motion.Length) : new(b, a, _clock.ToSeconds(new SimTime(tick)), motion.Length);
+            }
+        }
+        _scout = scout; return scout.Found;
+    }
+
     /// <summary>Contact in a window that nobody watches over.</summary>
     private void CollideInWindow(NBodyWindow window, in BodyImpactEventArgs hit)
     {
@@ -295,8 +320,9 @@ public sealed partial class BodyStateController
         {
             if (c is null || !Enum.IsDefined(c.Kind) || c.Tick < 0 || c.Tick > _clock.TickCount || new[] { c.Site, c.FarSite, c.Normal, c.Motion }.Any(v => v is not { Length: 3 } || v.Any(n => !double.IsFinite(n))) || string.IsNullOrEmpty(c.Larger) || string.IsNullOrEmpty(c.Smaller) || !(c.OldRadius > 0))
                 throw new InvalidDataException("collision-invalid-save: a collision that cannot have happened.");
-            _collisions.Add(c);
+            _collisions.Add(c); if (c.NewGround) Remake(c.Larger); if (c.FarNewGround) Remake(c.Smaller);
         }
         if (_collisions.Count > MostCollisions) throw new InvalidDataException("collision-invalid-save: too many collisions.");
+        void Remake(string name) { foreach (var body in _system.Bodies) if (body.Name == name) body.Remade = true; }
     }
 }

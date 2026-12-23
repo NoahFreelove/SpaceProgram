@@ -1,0 +1,44 @@
+{
+  "id": "luna-falls",
+  "name": "Luna Comes Down",
+  "world": "sol",
+  "description": "Two minutes after the start Luna leaves her orbit. Four hours later she comes down on Terra. Be somewhere high by then.",
+  "events": [
+    {
+      "id": "luna-falls",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 120
+      },
+      "effects": [
+        {
+          "type": "promoteNBody",
+          "bodies": [
+            "Terra",
+            "Luna"
+          ],
+          "aim": {
+            "body": "Luna",
+            "at": "Terra",
+            "afterSeconds": 14400,
+            "impactParameter": 0.65
+          },
+          "resolution": {
+            "effects": [
+              {
+                "type": "collide",
+                "debrisParticles": 900
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "headlines": {
+    "luna-falls": {
+      "text": "Luna has left her orbit. She will be here in four hours, and she is not going to miss.",
+      "stopWarp": true
+    }
+  }
+}

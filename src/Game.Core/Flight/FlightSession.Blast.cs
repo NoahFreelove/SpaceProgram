@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Vehicles;
@@ -19,7 +20,9 @@ public sealed partial class FlightSession
     /// <param name="Tick">When it was.</param>
     /// <param name="Until">After this tick there is nothing left to come.</param>
     /// <param name="Felt">By craft: what has already reached it.</param>
-    private sealed record Blast(string Body, Vec3d Site, double Energy, double CraterRadius, long Tick, long Until, Dictionary<string, Hit> Felt);
+    /// <param name="Fallen">Radius of the world that came down, m, where it was one and the ground has melted; null for a crater.</param>
+    private sealed record Blast(string Body, Vec3d Site, double Energy, double CraterRadius, long Tick, long Until, Dictionary<string, Hit> Felt,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Fallen = null);
     private readonly List<Blast> _blasts = [];
 
     /// <summary>Pressure that breaks what a knock of 1 m/s breaks, Pa: a tank is stove in by five pounds to the square inch, or 35 kPa.</summary>
@@ -58,7 +61,7 @@ public sealed partial class FlightSession
     private Hit Suffer(FlightCraft craft, Blast blast, Hit felt)
     {
         const Hit all = Hit.Place | Hit.Light | Hit.Tremor | Hit.Front | Hit.Rock; if (felt == all) return felt;
-        double time = Clock.CurrentSeconds, age = (Clock.TickCount - blast.Tick) * TickSeconds; var vessel = craft.Vessel; var body = vessel.Parent;
+        double time = Clock.CurrentSeconds, age = (Clock.TickCount - blast.Tick) * TickSeconds; var vessel = craft.Vessel; var body = vessel.Parent; if (blast.Fallen is not null) return Engulf(craft, blast, felt, age);
         Vec3d site = blast.Site * body.SurfaceRadiusAt(blast.Site); site = body.Rotation?.ToParentRelative(site, time) ?? site;
         Vec3d away = vessel.ParentRelativeState(time).Position - site; double distance = Math.Max(1, away.Length), gravity = body.GravitationalParameter / (body.Radius * body.Radius);
         bool grounded = vessel.Mode == VesselMode.Landed; away /= distance;

@@ -567,7 +567,9 @@ public sealed class CelestialBody
     /// <summary>Gives the body another size, spin and ground, as a giant impact does. Whatever craters it had went with the old ground.</summary>
     internal void ReshapeInternal(in BodyShape shape)
     {
-        Radius = shape.Radius; Rotation = shape.Rotation; Terrain = shape.Terrain; SeaLevelAltitude = shape.SeaLevelAltitude; PhysicsAltitude = shape.PhysicsAltitude; if (shape.NewGround) _craters.Clear();
+        Radius = shape.Radius; Rotation = shape.Rotation; Terrain = shape.Terrain; SeaLevelAltitude = shape.SeaLevelAltitude; PhysicsAltitude = shape.PhysicsAltitude; if (shape.NewGround) { _craters.Clear(); Remade = true; }
     }
+    /// <summary>Whether a collision melted this world all over since its system was written down, so that nothing that is known about its ground is true any more.</summary>
+    public bool Remade { get; internal set; }
     internal BodyShape Shape => new(Radius, Rotation, Terrain, SeaLevelAltitude, PhysicsAltitude, false);
 }

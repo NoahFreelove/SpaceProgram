@@ -124,7 +124,7 @@ public sealed partial class FlightSession
     {
         if (Paused) return 0;
         string body = Vessel.Parent.Name; SteerWarp(); var motion = BeforeManeuverTick();
-        AppliedWarp = Advance(); Shelter(); LetGoOfWrecks();
+        AppliedWarp = Advance(); Aftermath(); Shelter(); Swelter(AppliedWarp); LetGoOfWrecks();
         if (Vessel.Parent.Name != body) Raise(FlightEventKind.BodyChanged, Active.VesselName, $"Entered the influence of {Vessel.Parent.Name}", data: Vessel.Parent.Name);
         ReportWorldEvents(); CleanUp(AppliedWarp); UpdateTelemetry(); History.Sample(Telemetry, DistanceHome()); AfterManeuverTick(motion); Milestones();
         return AppliedWarp;
@@ -145,6 +145,7 @@ public sealed partial class FlightSession
         bool thrusting = Active.Loadout.ThrustAt(Controls.Throttle, PressureAtm(Vessel)) > 0;
         bool steering = Vessel.Mode != VesselMode.Landed && RequestedWarp <= PhysicsWarpLimit && Operable && (Controls.HasRotationInput || Translating || NeedsPointing());
         bool close = thrusting || steering || (Vessel.Mode == VesselMode.Landed && !Active.Settled);
+        if (BeforeContact() is var contact && RequestedWarp > contact) { RequestedWarp = WarpSteps.Last(w => w <= contact); if (WarpTarget is not null) _autoWarp = RequestedWarp; }
         long ahead = close ? long.MaxValue : Math.Min(LookAhead(RequestedWarp), Before(Appointment)), room = Room(RequestedWarp); close |= room < Notice / TickSeconds;
         if (!close && Vessel.Mode == VesselMode.Physics) close = RequestedWarp == 1 || !TryReturnToRails();
         if (!close)
@@ -163,7 +164,7 @@ public sealed partial class FlightSession
         for (long i = 0, count = RequestedWarp; i < count; i++)
         {
             long step = Step(); advanced += step;
-            if (step != 1 || (Vessel.Mode == VesselMode.Landed && Active.Settled && !Active.Ignited)) break;
+            if (step != 1 || _met.Count > 0 || (Vessel.Mode == VesselMode.Landed && Active.Settled && !Active.Ignited)) break;
         }
         return advanced;
     }

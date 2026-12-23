@@ -57,11 +57,8 @@ internal readonly record struct CollisionCourse(double AfterSeconds, double Impa
         {
             if (Lambert.Solve(now.Position, aim, AfterSeconds, mu, normal) is not { } way) throw new InvalidOperationException("collision-no-course: there is no way there in that time.");
             var sent = new OrbitalState(centre.Position + now.Position, centre.Velocity + way.Departure); double far = Math.Max((way.Arrival - meeting.Velocity).Length, 1e-3);
-            if (i == Tries)
-            {
-                if (Below(OrbitalMechanics.FromStateVectors(now.Position, way.Departure, mu, time)) < parent.ClearRadius + body.Radius) throw new InvalidOperationException($"collision-no-course: the way there leads through {parent.Name}.");
-                return sent;
-            }
+            if (i is 0 or Tries && Below(OrbitalMechanics.FromStateVectors(now.Position, way.Departure, mu, time)) < parent.ClearRadius + body.Radius) throw new InvalidOperationException($"collision-no-course: the way there leads through {parent.Name}.");
+            if (i == Tries) return sent;
             // Looked at a little before they meet, and closer once the way is nearly right. From there on it is only the two of them, and their swing about each other says how they will touch.
             double early = Math.Min((i < 4 ? 12 : 2.5) * touch / far, .1 * AfterSeconds); OrbitalState seen = rehearse(sent, time + AfterSeconds - early); Vec3d closing = seen.Velocity; double speed2 = Math.Max(closing.LengthSquared, 1e-6), speed = Math.Sqrt(speed2);
             Vec3d flat = normal - closing * (Vec3d.Dot(normal, closing) / speed2), wanted = flat.Normalized() * (-ImpactParameter * touch * Math.Sqrt(Math.Max(0, speed2 + pull * (1 - touch / seen.Position.Length))));

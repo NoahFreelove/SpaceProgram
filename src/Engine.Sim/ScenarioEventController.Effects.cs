@@ -57,15 +57,21 @@ public sealed partial class ScenarioEventController
         else ApplyBodyEffects(index, effects, null);
         SetState(index, ScenarioEventPhase.Resolved, detail: _outcomeDetail);
     }
+    /// <summary>In how many steps an aimed event may be put off, up to twice the time it asked for.</summary>
+    private const int Delays = 16;
     private (CelestialBody, OrbitalState)? Course(JsonElement opener, CelestialBody[] bodies)
     {
         if (!opener.TryGetProperty("aim", out var a)) return null; CelestialBody body = _system[EventScenario.Text(a, "body")], at = _system[EventScenario.Text(a, "at")];
-        return (body, new CollisionCourse(EventScenario.Number(a, "afterSeconds"), EventScenario.Number(a, "impactParameter", 0)).Aim(body, at, _clock.CurrentSeconds, _bodies.Rehearse(bodies, Options(opener), body, at)));
+        // Where two moons stand is a matter of the date, and from some places the way in that time would lead through their planet. Then it takes a little longer.
+        double after = EventScenario.Number(a, "afterSeconds"), sine = EventScenario.Number(a, "impactParameter", 0); var rehearse = _bodies.Rehearse(bodies, Options(opener), body, at);
+        for (int later = 0; ; later++)
+            try { return (body, new CollisionCourse(after * (1 + later / (double)Delays), sine).Aim(body, at, _clock.CurrentSeconds, rehearse)); }
+            catch (InvalidOperationException) when (later < Delays) { }
     }
     private static NBodyWindowOptions Options(JsonElement e)
     {
         // One that is aimed and still misses is not waited for for years.
-        double longest = e.TryGetProperty("aim", out var aim) ? Math.Min(1e8, 1.5 * EventScenario.Number(aim, "afterSeconds") + 21600) : 1e8;
+        double longest = e.TryGetProperty("aim", out var aim) ? Math.Min(1e8, 3 * EventScenario.Number(aim, "afterSeconds") + 21600) : 1e8;
         if (!e.TryGetProperty("options", out var o)) return new(MaxWindowSimSeconds: longest);
         return new(EventScenario.Number(o, "relativeTolerance", 1e-10), EventScenario.Number(o, "absolutePositionToleranceMeters", 1e-3),
             EventScenario.Number(o, "absoluteVelocityToleranceMetersPerSecond", 1e-6), EventScenario.Number(o, "maxWindowSimSeconds", longest));
