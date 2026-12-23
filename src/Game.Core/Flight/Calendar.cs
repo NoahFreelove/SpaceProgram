@@ -27,6 +27,13 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
             $"T{(seconds < 0 ? '−' : '+')} {t.Years}y {t.Days:000}d {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}");
     }
 
+    /// <summary>The same without the years and days that have not gone by yet, e.g. <c>T+ 00:03:45</c>.</summary>
+    public string Running(double seconds)
+    {
+        var t = Split(seconds); string days = t.Years > 0 ? $"{t.Years}y {t.Days:000}d " : t.Days > 0 ? $"{t.Days}d " : "";
+        return string.Create(CultureInfo.InvariantCulture, $"T{(seconds < 0 ? '−' : '+')} {days}{t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}");
+    }
+
     /// <summary>Compact mission time for lists, e.g. <c>3:45</c>, <c>2:03:45</c> or <c>12d 03:45</c>.</summary>
     public string Clock(double seconds)
     {

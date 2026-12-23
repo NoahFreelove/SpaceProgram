@@ -49,7 +49,9 @@ internal static class Kit
         return canvas;
     }
     internal static void EndPanel() { ImGui.End(); ImGui.PopStyleVar(); Theme.Strength = 1; }
-    private static void Dim(float strength) { Theme.Strength = strength; ImGui.PushStyleVar(ImGuiStyleVar.Alpha, strength); }
+    /// <summary>For something on its way in or out: how much of the next panel is there.</summary>
+    internal static float Faded { get; set; } = 1;
+    private static void Dim(float strength) { strength *= Faded; Theme.Strength = strength; ImGui.PushStyleVar(ImGuiStyleVar.Alpha, strength); }
 
     /// <summary>An invisible window: catches the mouse over free-form instruments. Pair with <see cref="EndPanel"/>.</summary>
     internal static Canvas BeginArea(string id, Vector2 min, Vector2 size)

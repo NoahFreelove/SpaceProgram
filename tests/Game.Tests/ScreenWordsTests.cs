@@ -78,7 +78,7 @@ public sealed class ScreenWordsTests(ITestOutputHelper output)
         {
             var career = Career.Begin(CampaignWorld.Content, new CareerStore(folder), "Meridian", 5); career.State.Funds = 1e7; foreach (string id in career.Campaign.Content.Tech.Keys) career.State.Tech.Add(id);
             var design = CampaignWorld.Content.Get<Game.Craft.CraftDesign>("crafts", "perch"); string[] crew = crewed ? [career.State.Crew.Values.First(c => c.Status == CrewStatus.Ready).Id] : []; Assert.Null(career.Launch(new(CampaignWorld.Stock("perch"), "Perch 1", crew), design));
-            using var probe = new ScreenProbe(CampaignWorld.Content); using var screen = CareerFlow.FlightScreenFor(probe.Services, career); Assert.True(screen.Session.Active.Loadout.CrewCapacity > 0);
+            using var probe = new ScreenProbe(CampaignWorld.Content, new() { Instruments = HowMuch.Full }); using var screen = CareerFlow.FlightScreenFor(probe.Services, career); Assert.True(screen.Session.Active.Loadout.CrewCapacity > 0);
             screen.Hud.OpenPart(screen.Session.Active.Loadout.Parts.First(p => p.Definition.IsCommand).Id, new(400, 300)); probe.Frame(screen, 40); output.WriteLine(string.Join(" | ", probe.Said));
             Assert.Equal(crewed, probe.Said.Contains("PILOT")); Assert.Equal(crewed, probe.Said.Contains("Crew aboard")); Assert.Equal(!crewed, probe.Said.Contains("Nobody aboard"));
         }

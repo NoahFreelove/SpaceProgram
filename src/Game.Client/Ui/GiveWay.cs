@@ -31,7 +31,7 @@ internal static class GiveWay
         return false;
     }
     /// <summary>Whether the pointer is so close to one of them that it must be meant for it.</summary>
-    private static bool Aiming(Vector2 pointer) { foreach (var (at, radius) in Spots) if (Vector2.Distance(at, pointer) < radius + Aim) return true; return false; }
+    internal static bool Aiming(Vector2 pointer) { foreach (var (at, radius) in Spots) if (Vector2.Distance(at, pointer) < radius + Aim) return true; return false; }
 
     /// <summary>How clearly a panel shows itself, from <see cref="Ghost"/> to 1. Ask once a frame.</summary>
     internal static float Strength(string id, Vector2 min, Vector2 size)

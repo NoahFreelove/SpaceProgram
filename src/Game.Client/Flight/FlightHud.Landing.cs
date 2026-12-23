@@ -15,6 +15,8 @@ internal sealed partial class FlightHud
     private float? DrawLanding(FlightSession session, FlightTelemetry t, Vector2 bottomLeft, float width)
     {
         if (t.Mode == VesselMode.Landed || t.Condition == HullCondition.Destroyed || session.Landing is not { SecondsToGround: < 300 } landing) return null;
+        // High up and fast, where the ground is and how it slopes is of no use to anybody yet.
+        if (services.Settings.Instruments != HowMuch.Full && Panels.Now.Phase != FlightPhase.Landing && session.Vessel.Parent.Atmosphere is not null && t.AltitudeTerrain > 15000) return null;
         var chutes = t.AirDensity > 0 ? session.Parachutes : null; bool engines = t.AirDensity <= 0 || t.AltitudeTerrain < FlightAdvisor.AirBrakes;
         var burn = engines && landing.ImpactSpeed > 3 && chutes is not { Open: > 0 } ? landing.Burn : null;
         float height = 108 + (burn is null ? 0 : 36) + (chutes is null ? 0 : 24); var min = bottomLeft - new Vector2(0, height);

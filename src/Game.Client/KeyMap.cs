@@ -20,6 +20,7 @@ internal enum GameAction
     HangarTurnLeft, HangarTurnRight, HangarRaise, HangarLower,
     DeployParachutes, ToggleSolarPanels, FineControl, PreviousCraft, NextCraft, PartList, FlightLog,
     Programme, PlanTrip, NextTarget, NextPort,
+    ShowEverything,
 }
 
 /// <param name="Group">Heading in the settings and help screens.</param>
@@ -54,7 +55,7 @@ internal sealed partial class KeyMap
         new(GameAction.WatchEvent, "Map and time", "Watch the current event", Key.Y), new(GameAction.Pause, "Map and time", "Pause time", Key.P),
         new(GameAction.PreviousCraft, "Map and time", "Previous craft", Key.LeftBracket), new(GameAction.NextCraft, "Map and time", "Next craft", Key.RightBracket),
         new(GameAction.FlightLog, "Game", "Flight summary", Key.F3), new(GameAction.QuickSave, "Game", "Quicksave", Key.F5), new(GameAction.QuickLoad, "Game", "Quickload", Key.F9), new(GameAction.Help, "Game", "Controls help", Key.F1),
-        new(GameAction.ToggleHud, "Game", "Hide instruments", Key.F2), new(GameAction.Fullscreen, "Game", "Fullscreen", Key.F11),
+        new(GameAction.ShowEverything, "Game", "Show every instrument", Key.F4), new(GameAction.ToggleHud, "Game", "Hide instruments", Key.F2), new(GameAction.Fullscreen, "Game", "Fullscreen", Key.F11),
         new(GameAction.HangarSymmetry, HangarGroup, "Symmetry (with Shift: fewer)", Key.X) { Hangar = true }, new(GameAction.HangarAngleSnap, HangarGroup, "Snap to steps", Key.C) { Hangar = true },
         new(GameAction.HangarTurnLeft, HangarGroup, "Turn part or view left", Key.Q) { Hangar = true }, new(GameAction.HangarTurnRight, HangarGroup, "Turn part or view right", Key.E) { Hangar = true },
         new(GameAction.HangarRaise, HangarGroup, "Raise part or view", Key.W) { Hangar = true }, new(GameAction.HangarLower, HangarGroup, "Lower part or view", Key.S) { Hangar = true },
@@ -120,7 +121,7 @@ internal sealed partial class KeyMap
         ["Look"] = ("Drag with the right button", $"Push {PadGlyphs.View()}"), ["zoom"] = ("scroll", $"press {PadGlyphs.Pad(StickWay.Along)}"),
         ["Click"] = ("Click", $"Point with {PadGlyphs.Main()} and press {PadGlyphs.Of(PadButton.South)} on"),
         ["pull"] = ("pull", $"hold {PadGlyphs.Of(PadButton.South)} to pull"), ["Twice"] = ("Double-click", $"Press {PadGlyphs.Of(PadButton.South)} twice"),
-        ["Hold"] = ("Drag", $"Hold {PadGlyphs.Of(PadButton.South)} and push"), ["notch"] = ("scroll", PadGlyphs.Pad(StickWay.Along)),
+        ["Sign"] = ("Rest the pointer on one", $"Walk to one with {PadGlyphs.Pad()}"), ["Hold"] = ("Drag", $"Hold {PadGlyphs.Of(PadButton.South)} and push"), ["notch"] = ("scroll", PadGlyphs.Pad(StickWay.Along)),
     };
 
     /// <summary>Replaces <c>{ActionName}</c> in authored text with the bound key, and <c>{Gesture}</c> with what to do.</summary>

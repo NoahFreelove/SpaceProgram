@@ -26,7 +26,7 @@ internal readonly unsafe struct Canvas
     internal static void FrameStarted(float scale)
     {
         _scale = scale; var style = ImGui.GetStyle(); style.CircleTessellationMaxError = .2f / scale; style.CurveTessellationTol = .6f / scale;
-        Theme.Strength = 1; GiveWay.FrameStarted();
+        Theme.Strength = Kit.Faded = 1; GiveWay.FrameStarted();
     }
 
     internal static Vector2 Snap(Vector2 p) => new(MathF.Round(p.X * _scale) / _scale, MathF.Round(p.Y * _scale) / _scale);

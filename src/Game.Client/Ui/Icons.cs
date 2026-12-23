@@ -4,7 +4,7 @@ using Game.Core.Flight;
 
 namespace Game.Client.Ui;
 
-internal enum Icon { Hold, Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn, Maneuver, Target, AntiTarget, Gear, Light, Rcs, Brake, Play, Pause, Close, Check, ArrowUp, ArrowDown, Warning, Dock, Guide }
+internal enum Icon { Hold, Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn, Maneuver, Target, AntiTarget, Gear, Light, Rcs, Brake, Play, Pause, Close, Check, ArrowUp, ArrowDown, Warning, Dock, Guide, Pin, Clock, Orbit, Stack, List, Gauge }
 
 /// <summary>Line icons drawn at any size. The direction marks are the same shapes everywhere:
 /// on the navball, beside it and on the map.</summary>
@@ -72,6 +72,14 @@ internal static class Icons
                 canvas.Ring(center, r * .55f, color, weight); canvas.Arc(center, r * .95f, -.7f, .7f, color, weight); canvas.Arc(center, r * .95f, MathF.PI - .7f, MathF.PI + .7f, color, weight); break;
             case Icon.Play: canvas.Triangle(center + new Vector2(-r * .5f, -r * .7f), center + new Vector2(r * .75f, 0), center + new Vector2(-r * .5f, r * .7f), color); break;
             case Icon.Pause: canvas.Fill(center + new Vector2(-r * .6f, -r * .7f), center + new Vector2(-r * .15f, r * .7f), color); canvas.Fill(center + new Vector2(r * .15f, -r * .7f), center + new Vector2(r * .6f, r * .7f), color); break;
+            case Icon.Pin:
+                canvas.Line(center + new Vector2(0, r * .15f), center + new Vector2(0, r), color, weight);
+                canvas.Path([center + new Vector2(-r * .6f, r * .15f), center + new Vector2(r * .6f, r * .15f), center + new Vector2(r * .3f, -r * .25f), center + new Vector2(r * .3f, -r * .85f), center + new Vector2(-r * .3f, -r * .85f), center + new Vector2(-r * .3f, -r * .25f)], color, weight, true); break;
+            case Icon.Clock: canvas.Ring(center, r * .9f, color, weight); canvas.Path([center + new Vector2(0, -r * .5f), center, center + new Vector2(r * .38f, r * .2f)], color, weight); break;
+            case Icon.Orbit: canvas.Ring(center, r * .32f, color, weight); canvas.Arc(center, r * .95f, -2.6f, 2.1f, color, weight); canvas.Disc(At(148, r * .95f), weight * 1.25f, color); break;
+            case Icon.Stack: for (int i = -1; i <= 1; i++) canvas.Outline(center + new Vector2(-r * .62f, i * r * .62f - r * .22f), center + new Vector2(r * .62f, i * r * .62f + r * .22f), color, 1, weight); break;
+            case Icon.List: for (int i = -1; i <= 1; i++) { canvas.Disc(center + new Vector2(-r * .75f, i * r * .55f), weight * .8f, color); canvas.Line(center + new Vector2(-r * .3f, i * r * .55f), center + new Vector2(r * .85f, i * r * .55f), color, weight); } break;
+            case Icon.Gauge: canvas.Arc(center + new Vector2(0, r * .25f), r * .9f, MathF.PI, MathF.Tau, color, weight); canvas.Line(center + new Vector2(0, r * .25f), center + new Vector2(r * .4f, -r * .35f), color, weight); break;
             case Icon.Close: Spoke(45, -r * .75f, r * .75f); Spoke(135, -r * .75f, r * .75f); break;
             case Icon.Check: canvas.Path([center + new Vector2(-r * .7f, 0), center + new Vector2(-r * .15f, r * .55f), center + new Vector2(r * .75f, -r * .55f)], color, weight); break;
             case Icon.ArrowUp: canvas.Path([center + new Vector2(-r * .6f, r * .3f), center + new Vector2(0, -r * .35f), center + new Vector2(r * .6f, r * .3f)], color, weight); break;

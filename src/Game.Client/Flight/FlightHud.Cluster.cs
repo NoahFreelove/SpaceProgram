@@ -22,21 +22,24 @@ internal sealed partial class FlightHud
     private (float Top, float Limit, (Vector2 Min, Vector2 Max)? Landing) DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
     {
         float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8, limit = float.PositiveInfinity; (Vector2, Vector2)? landing = null;
-        Vector2 center = new(_screen.X / 2, _screen.Y - radius - 28), wing = new(204, 172);
+        Vector2 center = new(_screen.X / 2, _screen.Y - radius - 28);
         if (!map)
         {
-            var right = new Vector2(center.X + reach, bottom - wing.Y);
-            DrawSpeed(session, t, target, new(center.X - reach - wing.X, bottom - wing.Y), wing);
-            DrawAltitude(session, t, right, wing);
-            if (DrawLanding(session, t, right - new Vector2(0, 8), wing.X) is { } top) { limit = right.X - 8; landing = (new(right.X, top), right + new Vector2(wing.X, -8)); }
+            var right = new Vector2(center.X + reach, bottom); DrawSpeed(session, t, target, new(center.X - reach - WingWidth, bottom)); DrawAltitude(session, t, right);
+            _landing = false; float over = Panels.Shown(Instrument.Altitude) > 0 ? _wingTop : bottom - 32;
+            if (DrawLanding(session, t, new(right.X, over - 8), WingWidth) is { } top) { _landing = true; limit = right.X - 8; landing = (new(right.X, top), new(right.X + WingWidth, over - 8)); }
         }
-        var min = center - new Vector2(shell); var canvas = Kit.BeginArea("ball", min, new(shell * 2, Math.Min(shell * 2, _screen.Y - min.Y)));
-        var back = Canvas.Background; back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .86f))); back.Ring(center, shell, Theme.Color(Theme.Line), 1);
+        float shown = Panels.Shown(Instrument.Ball); if (shown < 1) Mark(Instrument.Ball, new(center.X - 12, bottom - 24), Icon.Prograde, 1 - shown); if (shown <= 0) return (bottom - 24, limit, landing);
+        var min = center - new Vector2(shell); var size = new Vector2(shell * 2, Math.Min(shell * 2, _screen.Y - min.Y)); Panels.At(Instrument.Ball, min, size); Kit.Faded = shown; var canvas = Kit.BeginArea("ball", min, size);
+        // Quiet until the pointer comes near: then the ring of modes is all there.
+        bool near = services.Settings.Instruments == HowMuch.Full || Panels.Everything || Panels.Hands || Vector2.Distance(ImGuiNET.ImGui.GetIO().MousePos, center) < shell + 6; _ring += ((near ? 1 : 0) - _ring) * (1 - MathF.Exp(-_seconds * 12));
+        var back = Canvas.Background; back.Disc(center, radius + 24, Theme.Color(new Vector4(.03f, .047f, .078f, .55f))); if (_ring > .02f) back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .7f * _ring)));
         var guide = services.Settings.GuideMarks ? session.Guide : null;
         DrawBall(canvas, session, t, target, center, radius, guide); DrawDials(canvas, t, center, radius + 13, guide);
         DrawModes(canvas, session, t, target, center, radius + 39);
-        Kit.EndPanel(); return (min.Y, limit, landing);
+        Shut(Instrument.Ball, false); return (min.Y, limit, landing);
     }
+    private float _ring; private bool _landing;
 
     private void DrawBall(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius, GuideCue? guide)
     {
@@ -58,7 +61,8 @@ internal sealed partial class FlightHud
         var plate = new Vector2(27, 9); var top = center - new Vector2(0, radius + 26);
         canvas.Fill(top - plate, top + plate, Theme.Color(Well, .95f), 3); canvas.Outline(top - plate, top + plate, Theme.Color(Theme.Line), 3);
         canvas.Text(Fonts.Strong, top, $"{Math.Round(t.HeadingDegrees) % 360:000}°", Theme.Color(Theme.Text), new(.5f, .5f));
-        if (guide is null) return;
+        // The landing panel counts down to the burn already.
+        if (guide is null || _landing && guide.Text.StartsWith("Brake", StringComparison.Ordinal)) return;
         // What to do now, over the heading and in the colour of its marks.
         var line = top - new Vector2(0, 19);
         float half = Fonts.Strong.Width(guide.Text) / 2; Icons.Draw(canvas, Icon.Guide, line - new Vector2(half + 4, 0), 5, Theme.Color(Theme.Guide));
@@ -123,7 +127,7 @@ internal sealed partial class FlightHud
         canvas.Text(Fonts.Strong, center + Polar(55) * (radius + 5), $"{g:0.0}g", Theme.Color(g > 4.5 ? color : Theme.Text), new(.5f, .5f));
     }
 
-    private static void DrawModes(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius)
+    private void DrawModes(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius)
     {
         float step = MathF.Max(15.5f, 28 / radius * 180 / MathF.PI);
         for (int i = 0; i < 5; i++)
@@ -133,17 +137,17 @@ internal sealed partial class FlightHud
         }
     }
 
-    private static void DrawMode(Canvas canvas, FlightSession session, FlightTelemetry t, bool target, SasMode mode, Vector2 at)
+    private void DrawMode(Canvas canvas, FlightSession session, FlightTelemetry t, bool target, SasMode mode, Vector2 at)
     {
         at = Canvas.Snap(at); bool on = session.Controls.Sas == mode, usable = CanHold(session, t, target, mode);
-        const float r = 13.5f;
+        const float r = 13.5f; if (!usable && _ring < .02f) return;
         if (Kit.Hit("sas" + (int)mode, at - new Vector2(r), new(r * 2), out bool hovered, out float glow) && usable)
             session.Controls.Sas = on ? SasMode.Off : mode;
         if (hovered) Kit.Tooltip(Describe(mode, usable), Title(mode));
         var color = Icons.ColorOf(Icons.Of(mode));
-        canvas.Disc(at, r, Theme.Color(on ? Theme.Mix(new(.06f, .085f, .13f, 1), color, .3f) : new Vector4(.075f, .11f, .16f, 1)));
-        canvas.Ring(at, r, Theme.Color(on ? color : Theme.Mix(Theme.Line, color, usable ? glow : 0)), on ? 1.6f : 1);
-        Icons.Draw(canvas, Icons.Of(mode), at, 8, Theme.Color(color, usable ? on ? 1 : .62f + glow * .38f : .2f), 1.4f);
+        canvas.Disc(at, r, Theme.Color(on ? Theme.Mix(new(.06f, .085f, .13f, 1), color, .3f) : new Vector4(.05f, .075f, .115f, .5f + .5f * _ring)));
+        if (on || _ring > .02f) canvas.Ring(at, r, Theme.Color(on ? color : Theme.Mix(Theme.Line, color, usable ? glow : 0), on ? 1 : _ring), on ? 1.6f : 1);
+        Icons.Draw(canvas, Icons.Of(mode), at, 8, Theme.Color(color, usable ? on ? 1 : .62f + glow * .38f : .2f * _ring), 1.4f);
     }
 
     private static bool CanHold(FlightSession session, FlightTelemetry t, bool target, SasMode mode) => t.HasControl && mode switch

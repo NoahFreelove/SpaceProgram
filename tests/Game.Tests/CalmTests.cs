@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Engine.Core;
 using Engine.Sim;
 using Game.Client.Capture;
+using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Client.Ui;
 using Game.Core.Flight;
@@ -55,17 +56,42 @@ public sealed class CalmTests(ITestOutputHelper output)
     private static FlightSession Landed() { var f = TestWorld.Flight(); f.Controls.Throttle = .01; f.Stage(); for (int i = 0; i < 100; i++) f.Tick(); f.Controls.Throttle = 0; for (int i = 0; i < 50; i++) f.Tick(); return f; }
 
     /// <summary>Things that are drawn without glass, or are only there to catch the mouse.</summary>
-    private static bool IsPanel(string name) => name.Length > 0 && name is not ("trip-open" or "strays");
+    private static bool IsPanel(string name) => name.Length > 0 && name is not ("trip-open" or "strays" or "mark" or "lamp");
+    private static int Words(IEnumerable<string> said) => said.SelectMany(s => s.Split(' ', '\n')).Count(w => Regex.IsMatch(w, @"[\p{L}\p{N}]"));
 
-    [Fact]
-    public void HowMuchIsOnTheScreen()
+    /// <summary>What a second's look finds: a craft and a world, or an instrument panel. Whoever adds to the screen has to take something away.</summary>
+    [Theory, InlineData("Calm"), InlineData("Bare"), InlineData("Full")]
+    public void ThePictureBelongsToTheCraft(string setting)
     {
-        output.WriteLine($"{"",-18}{"panels",8}{"words",8}");
+        var much = Enum.Parse<HowMuch>(setting);
+        output.WriteLine($"{much,-18}{"panels",8}{"words",8}{"glass",8}"); var over = new List<string>();
         foreach (var (name, session, map, burn) in Parts())
         {
-            using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, session); if (map) screen.ToggleMap(); if (burn) screen.Map.SelectedNode = 0;
-            probe.Frame(screen, 40); var panels = Kit.Laid!.Where(l => IsPanel(l.Name)).Select(l => l.Name).ToList(); var words = probe.Said.SelectMany(s => s.Split(' ', '\n')).Count(w => Regex.IsMatch(w, @"[\p{L}\p{N}]"));
-            output.WriteLine($"{name,-18}{panels.Count,8}{words,8}   {string.Join(", ", panels)}   {session.Telemetry.Situation} {session.Telemetry.AltitudeTerrain:0} m"); output.WriteLine("    " + string.Join(" | ", probe.Said));
+            using var probe = new ScreenProbe(settings: new() { Instruments = much }); using var screen = new FlightScreen(probe.Services, session); if (map) screen.ToggleMap(); if (burn) screen.Map.SelectedNode = 0;
+            probe.Frame(screen, 60); var panels = Kit.Laid!.Where(l => IsPanel(l.Name)).ToList(); int words = Words(probe.Said); double glass = panels.Sum(p => (p.Max.X - p.Min.X) * (double)(p.Max.Y - p.Min.Y)) / (1600 * 900) * 100;
+            output.WriteLine($"{name,-18}{panels.Count,8}{words,8}{glass,7:0.0}%   {screen.Hud.Phase}: {string.Join(", ", panels.Select(p => p.Name))}"); output.WriteLine("    " + string.Join(" | ", probe.Said));
+            var (most, talk) = much switch { HowMuch.Calm => name == "planning a burn" ? (4, 60) : (7, 50), HowMuch.Bare => name == "planning a burn" ? (4, 60) : (6, 45), _ => (10, 125) }; if (panels.Count > most || words > talk) over.Add($"{name}: {panels.Count} panels, {words} words");
         }
+        Assert.Empty(over);
+    }
+
+    [Fact]
+    public void EveryPartOfAFlightIsKnownForWhatItIs()
+    {
+        var expected = new Dictionary<string, FlightPhase>
+        {
+            ["on the pad"] = FlightPhase.Pad, ["climbing"] = FlightPhase.Ascent, ["coasting"] = FlightPhase.Coast, ["in orbit"] = FlightPhase.Orbit, ["in a burn"] = FlightPhase.Burn, ["coming down"] = FlightPhase.Descent, ["landing"] = FlightPhase.Landing,
+            ["docking"] = FlightPhase.Docking, ["landed"] = FlightPhase.Landed, ["on the map"] = FlightPhase.Orbit, ["planning a burn"] = FlightPhase.Orbit,
+        };
+        foreach (var (name, session, _, _) in Parts()) Assert.Equal((name, expected[name]), (name, FlightPhases.At(session)));
+    }
+
+    /// <summary>An engine that stops for a moment while a stage drops does not turn the cockpit over.</summary>
+    [Fact]
+    public void AMomentIsNotAPartOfTheFlight()
+    {
+        var flight = Burning(); var phases = new FlightPhases(); phases.Update(flight, .02); Assert.Equal(FlightPhase.Burn, phases.Current); flight.Controls.Throttle = 0; flight.Tick(); Assert.Equal(FlightPhase.Orbit, FlightPhases.At(flight));
+        for (int i = 0; i < 100; i++) phases.Update(flight, .02); Assert.Equal(FlightPhase.Burn, phases.Current); for (int i = 0; i < 40; i++) phases.Update(flight, .02); Assert.Equal(FlightPhase.Orbit, phases.Current);
+        var pad = TestWorld.Flight(); phases.Reset(); phases.Update(pad, .02); Assert.Equal(FlightPhase.Pad, phases.Current);
     }
 }

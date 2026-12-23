@@ -50,8 +50,8 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
     }
     private void Frame(Action draw) { Kit.Laid = []; ImGui.NewFrame(); Canvas.FrameStarted(_fonts); draw(); ImGui.EndFrame(); }
 
-    private GameServices Services() => new()
-    { App = null!, Content = TestWorld.Content, Settings = new(), Parts = null!, Renderer = null!, Ui = null!, Keys = new(new()), Audio = _audio, Input = null!, IsCapture = true };
+    private GameServices Services(HowMuch much = HowMuch.Calm) => new()
+    { App = null!, Content = TestWorld.Content, Settings = new() { Instruments = much }, Parts = null!, Renderer = null!, Ui = null!, Keys = new(new()), Audio = _audio, Input = null!, IsCapture = true };
 
     // ---- what can be on the screen --------------------------------------
 
@@ -120,10 +120,11 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
         foreach (var (name, session) in Flights())
             foreach (var drawer in Enum.GetValues<Drawer>())
                 foreach (bool map in new[] { false, true })
-                    for (int extras = 0; extras < 32; extras++)
+                    for (int extras = 0; extras < 32 * 3; extras++)
                     {
-                        if (map && name is "pad" or "landing" or "docking") continue;
-                        var services = Services(); var hud = new FlightHud(services) { Objectives = Goals, ObjectivesTitle = "Alongside", Programme = new("Science", () => 420, (_, _) => { }), Readings = 2 };
+                        // Everything open at once is what a small window finds hardest; the rest of the time a few of those will do.
+                        var much = (HowMuch)(extras / 32); if (map && name is "pad" or "landing" or "docking" || much != HowMuch.Calm && (extras % 32) is not (0 or 5 or 14 or 22 or 31)) continue;
+                        var services = Services(much); var hud = new FlightHud(services) { Objectives = Goals, ObjectivesTitle = "Alongside", Programme = new("Science", () => 420, (_, _) => { }), Readings = 2 };
                         using var view = new MapView(services); view.Attach(hud); hud.TopInset = (extras & 16) != 0 && !map ? 52 : 0; if (map && (extras & 16) != 0) view.SelectedNode = 0; if (drawer != Drawer.None) hud.ToggleDrawer(drawer);
                         if ((extras & 1) != 0) Talk(hud); if ((extras & 2) != 0) Tell(hud); if ((extras & 4) != 0) Warn(hud);
                         if ((extras & 8) != 0) { hud.Coach = new(TestWorld.Content, []); hud.Coach.Update(session, map); }
@@ -132,7 +133,7 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
                         Frame(Draw); Frame(Draw); Frame(Draw); looked++;
                         foreach (string o in Overlaps(room))
                         {
-                            string kind = Regex.Replace(o.Split(" by ")[0], "toast: .*?(?= and |$)", "toast"); string with = string.Join("+", new[] { "speech", "messages", "warnings", "lesson", map ? "burn editor" : "event" }.Where((_, i) => (extras >> i & 1) != 0));
+                            string kind = Regex.Replace(o.Split(" by ")[0], "toast: .*?(?= and |$)", "toast"); string with = much + " " + string.Join("+", new[] { "speech", "messages", "warnings", "lesson", map ? "burn editor" : "event" }.Where((_, i) => (extras >> i & 1) != 0));
                             wrong.TryAdd(kind, $"{o}: {name}{(map ? ", map" : "")}, {drawer}, {with}");
                         }
                     }
