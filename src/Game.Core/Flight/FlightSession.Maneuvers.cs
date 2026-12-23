@@ -26,7 +26,7 @@ public sealed partial class FlightSession
     /// <summary>Remaining stages, the active one first; the same plan and refresh rate as <see cref="FlightTelemetry.Stages"/>.</summary>
     public IReadOnlyList<StageReadout> Stages
     {
-        get { if (_planTick == Stale) Replan(Telemetry.PressureAtm); return _stages ??= StageAnalysis.Describe(Active.Loadout, Telemetry.PressureAtm, _stagePlan); }
+        get { if (_planTick == Stale) Replan(Telemetry.PressureAtm); return _stages ??= Active.Loadout.Describe(Telemetry.PressureAtm, _stagePlan); }
     }
 
     /// <summary>Whether the pilot has shut down every engine of this stage while there is still propellant for it.</summary>
@@ -34,7 +34,7 @@ public sealed partial class FlightSession
 
     /// <summary>The stages as a burn still to come finds them. Whoever has shut the engines down starts them again for it;
     /// to go by the next stage instead would mean leaving full tanks behind.</summary>
-    public IReadOnlyList<StageReadout> StagesForBurn => !EnginesOff ? Stages : _restarted ??= StageAnalysis.Describe(Active.Loadout, Telemetry.PressureAtm,
+    public IReadOnlyList<StageReadout> StagesForBurn => !EnginesOff ? Stages : _restarted ??= Active.Loadout.Describe(Telemetry.PressureAtm,
         Active.Loadout.PlanStages(Telemetry.PressureAtm, StandardGravity, restarted: true));
     /// <summary>What all of <see cref="StagesForBurn"/> have together, m/s.</summary>
     public double DeltaVForBurn => EnginesOff ? StagesForBurn.Sum(s => s.DeltaV) : Telemetry.TotalDeltaV;

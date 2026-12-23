@@ -45,15 +45,16 @@ internal sealed record PilotsWord(long Acts = 0, long Hand = 0, long Warp = 0, l
 /// <item>A wait takes at least <see cref="ShortestWait"/> ticks. Ten turns a second are plenty for flying, with a stability system that works every tick.</item>
 /// <item>All scripts together get <see cref="Instructions"/> in one turn. Who needs more goes on in the next tick at the same instruction.</item>
 /// <item>One script gets at most <see cref="TurnsPerStep"/> turns in one step of the game, however fast time runs, and all of them together
-/// <see cref="StopsPerStep"/>. A step at 10x is ten ticks long, so nothing changes while flying; at 1,000x a script that always wants to be asked is asked every two seconds.
-/// Whoever waits for longer than that is still woken at the right tick.</item>
+/// <see cref="StopsPerStep"/>. A step at 10x is ten ticks long, so nothing changes while flying; at 1,000x a script that always wants to be asked is asked every two seconds.</item>
+/// <item>All of them together get <see cref="StepInstructions"/> in one step, in equal shares, and every turn counts as <see cref="InstructionsToLook"/> besides, because the
+/// instruments have to be read for it. Whoever has used up its share goes on in the next step. Whoever has not is woken at the right tick, whatever the others do.</item>
 /// </list>
-/// A step has 20 ms. Measured on a desktop computer of 2021, scripts that never rest take 0.5 ms of it at the most, at 10x and above, and 0.05 ms at 1x;
-/// one that flies a craft takes a hundredth of a millisecond at 1x and 0.3 ms at 1,000x. A computer four times as slow still has nine tenths of the step for the world.
+/// A step has 20 ms. Measured on a desktop computer of 2021, eight scripts that never rest take 0.15 ms of it. An instruction costs 5 to 15 ns, and the slowest that is known 60 ns,
+/// so the worst that scripts can do is 0.75 ms. docs/SCRIPTING.md has the table.
 /// </remarks>
 public sealed partial class FlightComputer
 {
-    internal const long ShortestWait = 5, Instructions = 4000, TurnsPerStep = 10, StopsPerStep = 40; internal const double LongestWait = 1e10;
+    internal const long ShortestWait = 5, Instructions = 4000, StepInstructions = 12_000, InstructionsToLook = 100, TurnsPerStep = 10, StopsPerStep = 40; internal const double LongestWait = 1e10;
     private const int MostPrograms = 8; private const double MostToSay = 60;
     /// <summary>Ticks. For how long a hand still takes the craft from a script that has let go; for how long at least a stopped warp stays stopped; how often the screen is told who flies; how long legs and panels take before a script may move them again.</summary>
     private const long LetGoCounts = 3000, WarpRests = 3000, TellAgain = 500, MoveAgain = 50;
@@ -80,6 +81,9 @@ public sealed partial class FlightComputer
     internal FlightComputer(FlightSession session) { Session = session; _active = session.Active.VesselName; }
 
     private long Now => Session.Clock.TickCount;
+    /// <summary>Instructions for each script in this step, and whether somebody has looked at the instruments in it.</summary>
+    private long _share; private bool _hasLooked;
+    private bool MayRun(RunningScript s) => CanRun(s) && s.Used < _share;
     private bool CanRun(RunningScript s) => s.Machine is not null && s.State == ScriptState.Running && (s.Craft is null || s.Craft == Session.Active.VesselName && Session.Answers);
 
     // ---- by hand
@@ -213,12 +217,12 @@ public sealed partial class FlightComputer
     internal long Next(long warp)
     {
         if (_events.Count > 0) return Now + 1; long next = long.MaxValue, gap = Gap(warp);
-        foreach (var s in _scripts) if (CanRun(s)) foreach (var job in s.Jobs) next = Math.Min(next, job.Due(gap)); return Math.Max(next, Now + 1);
+        foreach (var s in _scripts) if (MayRun(s)) foreach (var job in s.Jobs) next = Math.Min(next, job.Due(gap)); return Math.Max(next, Now + 1);
     }
 
     private bool IsDue(long now, long gap)
     {
-        if (_events.Count > 0) return true; foreach (var s in _scripts) if (CanRun(s)) foreach (var job in s.Jobs) if (job.Due(gap) <= now) return true; return false;
+        if (_events.Count > 0) return true; foreach (var s in _scripts) if (MayRun(s)) foreach (var job in s.Jobs) if (job.Due(gap) <= now) return true; return false;
     }
 
     /// <summary>Before each step of the game: whether a hand is on the controls, and whether this is still the same craft.</summary>
@@ -230,6 +234,7 @@ public sealed partial class FlightComputer
         if (Session.Active.Condition == HullCondition.Destroyed) foreach (var s in _scripts) if (s.Craft == active && s.Machine is not null) { Stop(s); s.Problem = "The craft was lost"; }
         if (_left is not null && (_left.Machine is null || Now - _word.LeftAt > LetGoCounts)) _left = null;
         if ((Pilot ?? _left) is not null && IsHandOn()) HandOver();
+        _hasLooked = false; int running = 0; foreach (var s in _scripts) { s.Used = 0; if (CanRun(s)) running++; } _share = StepInstructions / Math.Max(1, running);
     }
     /// <summary>After each step of the game.</summary>
     internal void End() => Look();
@@ -239,9 +244,9 @@ public sealed partial class FlightComputer
     {
         long now = Now, gap = Gap(warp); if (!IsDue(now, gap)) return;
         if (_events.Count > 0) { var heard = _events.ToArray(); _events.Clear(); foreach (var s in _scripts) if (Listens(s)) foreach (var e in heard) if (s.Hears(e.Name)) s.Hear(e); }
-        var due = _scripts.Where(s => CanRun(s) && s.Jobs.Exists(j => j.Due(gap) <= now)).ToArray(); if (due.Length == 0) return;
-        var moment = Session.LookAtInstruments(); long left = Instructions;
-        for (int i = 0; i < due.Length; i++) left -= Run(due[i], moment, left / (due.Length - i), now, gap);
+        var due = _scripts.Where(s => MayRun(s) && s.Jobs.Exists(j => j.Due(gap) <= now)).ToArray(); if (due.Length == 0) return;
+        var moment = Session.LookAtInstruments(anew: !_hasLooked); _hasLooked = true; long left = Instructions;
+        for (int i = 0; i < due.Length; i++) { long used = Run(due[i], moment, Math.Min(left / (due.Length - i), _share - due[i].Used), now, gap); due[i].Used += used + InstructionsToLook; left -= used; }
     }
 
     private long Run(RunningScript script, GameInterface.Moment moment, long share, long now, long gap)

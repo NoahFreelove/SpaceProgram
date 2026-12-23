@@ -76,6 +76,8 @@ public sealed class RunningScript
     internal long Given { get; set; }
     /// <summary>When the screen was last told that it flies.</summary>
     internal long? ToldAt { get; set; }
+    /// <summary>Instructions that it has had in this step of the game.</summary>
+    internal long Used { get; set; }
     /// <summary>Until this tick it has something to say already.</summary>
     internal long SpeaksUntil { get; set; }
     /// <summary>For one whose mod is away: just as it was in the save.</summary>

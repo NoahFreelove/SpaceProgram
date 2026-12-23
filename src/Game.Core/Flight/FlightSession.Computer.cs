@@ -18,8 +18,9 @@ public sealed partial class FlightSession
     private Vec3d Hands => Controls.HasRotationInput ? new(Controls.Pitch, Controls.Roll, Controls.Yaw) : _computer?.Stick ?? Vec3d.Zero;
     private bool HandsOn => Hands != Vec3d.Zero;
 
-    /// <summary>The state of everything at this very tick. What the stages can do is worked out anew: when that was done last is not in a save.</summary>
-    internal GameInterface.Moment LookAtInstruments() { UpdateTelemetry(true); return new(this); }
+    /// <summary>The state of everything at this very tick.</summary>
+    /// <param name="anew">Works out as well what the stages can do. The first look in a step has to: when that was done last is not in a save.</param>
+    internal GameInterface.Moment LookAtInstruments(bool anew = true) { UpdateTelemetry(anew); return new(this); }
 
     private bool _isAsked; private string? _refusal;
     /// <summary>Does something that may be refused. The reason goes to whoever asked, instead of on the screen.</summary>

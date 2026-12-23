@@ -223,4 +223,47 @@ public sealed class ScriptGameAttackTests : IDisposable
         }
         Assert.InRange(moved, 5, warp == 1 ? 13 * 8 : steps * 10 * 8); Assert.Contains(s.History.Log, l => l.Text == "Something worth keeping");
     }
+
+    // ---- work
+
+    private static long Count(FlightSession s, string id) => Of(s, id).Machine!.GetGlobal("n").AsWhole ?? 0;
+
+    /// <summary>Forty times in a step somebody could have 4,000 instructions: ten milliseconds of the worst there are, of the twenty that a step has.</summary>
+    [Theory, InlineData(1, 1, 1000), InlineData(1, 10, 3000), InlineData(8, 10, 3000), InlineData(8, 1000, 3000), InlineData(8, 100_000, 3000)]
+    public void AStepHasItsLimitHoweverManyTurnsThereAre(int scripts, long warp, int most)
+    {
+        for (int i = 0; i < scripts; i++) Mod($"busy{i}", $"n = 0 wait({i / 50.0 + .1}) while true do n = n + 1 end"); var s = Orbit(Load()); Fly(s, 40); long before = 0;
+        for (int i = 0; i < scripts; i++) before += Count(s, $"busy{i}"); const int steps = 50; for (int i = 0; i < steps; i++) { s.RequestedWarp = warp; s.Tick(); }
+        long rounds = -before; for (int i = 0; i < scripts; i++) { Assert.True(Count(s, $"busy{i}") > 0); rounds += Count(s, $"busy{i}"); } Assert.InRange(rounds / steps, 100, most);
+    }
+
+    /// <summary>To put the instruments in front of a script is work too, though it is none of its own. Forty that only wait took more than one that never does.</summary>
+    [Fact]
+    public void ManyThatOnlyWaitHaveTheSameLimit()
+    {
+        for (int i = 0; i < 40; i++) Mod($"idle{i}", "n = 0 while true do wait(0.1) n = n + 1 end"); var s = Orbit(Load()); Fly(s, 10); const int steps = 50; for (int i = 0; i < steps; i++) { s.RequestedWarp = 100; s.Tick(); }
+        double turns = Enumerable.Range(0, 40).Sum(i => Count(s, $"idle{i}")) / (double)steps; Assert.InRange(turns, 40, 170);
+    }
+
+    /// <summary>Whoever is greedy waits for the next step. Whoever is not is woken at the tick that was asked for.</summary>
+    [Fact]
+    public void TheGreedyDoNotDelayTheOthers()
+    {
+        for (int i = 0; i < 7; i++) Mod($"busy{i}", "while true do end"); Mod("good", "local start = flight.clock while true do wait(7) print(flight.clock - start) start = flight.clock end");
+        var s = Orbit(Load()); for (int i = 0; i < 60; i++) { s.RequestedWarp = 1000; s.Tick(); } Assert.Equal(30, Of(s, "good").Lines.Count); Assert.All(Of(s, "good").Lines, l => Assert.Equal(7, double.Parse(l, System.Globalization.CultureInfo.InvariantCulture), 6));
+    }
+
+    /// <summary>What the stages can do is remembered as long as nothing about them changes. A flight that has just been loaded remembers nothing.</summary>
+    [Fact]
+    public void WhatIsRememberedAboutTheStagesIsRight()
+    {
+        var content = TestWorld.Content; var s = FlightSession.Begin(content, content.Get<WorldDefinition>("systems", "sol"), Stock("firefly"), new("sol", "Terra", StartWay.Ground)).Session; s.Computer.Start(ScriptProgram.Own("own.lua", _ => "while true do wait(0.1) end")); int different = 0; string last = "";
+        for (int i = 0; i < 1200; i++)
+        {
+            if (i == 220) { s.Controls.Throttle = 1; s.Stage(); } if (i is 500 or 900) s.Stage(); if (i == 700) s.Controls.Throttle = 0; if (i == 800) s.Active.Loadout.Status[0].Broken = true; if (i == 820) s.Active.Loadout.Status[^1].Broken = true; if (i == 850) s.Active.Loadout.Status[^1].Cutback = 1;
+            s.Tick(); if (i % 25 != 24) continue; s.LookAtInstruments(); string now = Told(s); Assert.Equal(Told(FlightSession.Load(content, s.Save())), now); if (now != last) different++; last = now;
+        }
+        Assert.InRange(different, 20, 45);
+        static string Told(FlightSession s) => string.Join("\n", s.Stages.Concat(s.StagesForBurn).Select(x => $"{x.Index} {x.Steps.Count} {x.Engines.Count} {x.Parts.Count} {x.StartMassKg:R} {x.EndMassKg:R} {x.FuelKg:R} {x.FuelCapacityKg:R} {x.ThrustNewtons:R} {x.DeltaV:R} {x.BurnSeconds:R}")) + s.Telemetry.TotalDeltaV.ToString("R");
+    }
 }
