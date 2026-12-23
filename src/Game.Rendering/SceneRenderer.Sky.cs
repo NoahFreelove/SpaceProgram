@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Engine.Core;
 using Engine.Rendering;
 using Silk.NET.OpenGL;
@@ -16,8 +17,12 @@ public sealed partial class SceneRenderer
     private const double SkyHolds = 2, SkyGone = 60;
 
     /// <summary>Everything painted for one place.</summary>
-    private sealed record PaintedSky(NightSky? Of, GpuTexture Galaxy, uint Stars, uint Buffer, int Count);
-    private PaintedSky _usualSky = null!, _skyNow = null!; private PaintedSky? _ownSky; private ShaderProgram? _wheel;
+    private sealed record PaintedSky(NightSky? Of, GpuTexture Galaxy, uint Stars, uint Buffer, int Count, Vector4 Starlight);
+    private PaintedSky _usualSky = null!, _skyNow = null!; private readonly List<PaintedSky> _ownSkies = []; private ShaderProgram? _wheel;
+    /// <summary>As many painted skies are kept as one is likely to go back and forth between.</summary>
+    private const int SkiesKept = 4;
+    /// <summary>What the stars of the usual sky shed on the ground, and how bright that sky is on average.</summary>
+    private static readonly Vector3 UsualStarlight = new(.0016f, .0019f, .0026f); private const double UsualGlow = .063;
 
     /// <summary>For a universe without galaxies: too far away to see.</summary>
     private static readonly GalaxyLook Nowhere = new("", true, new(1e9, 0, 0), Vec3d.UnitY, Vec3d.UnitX, 1, 1, 1, 0, 0, 0, .01, 1, Vector3.Zero, Vector3.Zero);
@@ -31,48 +36,83 @@ public sealed partial class SceneRenderer
     }
     private const ulong StarSeed = 20261222;
 
-    private unsafe PaintedSky WithStars(NightSky? sky, GpuTexture cube, float[] stars)
+    private unsafe PaintedSky WithStars(NightSky? sky, GpuTexture cube, float[] stars, Vector3? starlight = null)
     {
         int count = stars.Length / StarCatalog.FloatsPerStar; _gl.CreateBuffers(1, out uint buffer); _gl.CreateVertexArrays(1, out uint array);
         fixed (float* p = stars) _gl.NamedBufferStorage(buffer, (nuint)(Math.Max(1, stars.Length) * sizeof(float)), stars.Length > 0 ? p : null, BufferStorageMask.None);
         _gl.VertexArrayVertexBuffer(array, 0, buffer, 0, StarCatalog.FloatsPerStar * sizeof(float));
         for (uint a = 0; a < 2; a++) { _gl.EnableVertexArrayAttrib(array, a); _gl.VertexArrayAttribFormat(array, a, a == 0 ? 4 : 3, VertexAttribType.Float, false, a * 4 * sizeof(float)); _gl.VertexArrayAttribBinding(array, a, 0); }
-        return new(sky, cube, array, buffer, count);
+        return new(sky, cube, array, buffer, count, new(starlight ?? UsualStarlight, 0));
     }
 
     private ShaderProgram Wheel() => _wheel ??= ShaderProgram.Fullscreen(_gl, "galaxy.frag");
 
-    private PaintedSky Paint(NightSky sky)
+    /// <summary>Paints a sky step by step, so that a list of places can be leafed through without a stumble. Gives null until it is done.</summary>
+    private IEnumerator<PaintedSky?> Painting(NightSky sky)
     {
-        // Made ready here, where one waits anyway, and not in the middle of pulling out the map.
-        _timers.Begin("night sky"); GpuTexture cube; Wheel();
-        if (sky.Usual) cube = _usualSky.Galaxy;
-        else
+        GpuTexture? cube = null; bool done = false;
+        try
         {
-            int size = GalaxySize; cube = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.R11fG11fB10f, size, size, levels: 6);
-            using var program = ShaderProgram.Compute(_gl, "galaxysky.comp"); _cloudNoise.Bind(3); cube.BindImage(0, access: BufferAccessARB.ReadWrite); int first = 1;
-            foreach (var galaxy in Ordered(sky, sky.Place))
+            // Made ready here, where one waits anyway, and not in the middle of pulling out the map.
+            Wheel(); yield return null; float[]? seen = null;
+            if (!sky.Usual)
             {
-                SetGalaxy(program, galaxy, sky.Place); program.Set("uFirst", first); first = 0;
-                Dispatch(program, 16, size, size, 6, galaxy.Elliptical ? 40 : GalaxySteps * 4); _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits);
+                int size = GalaxySize; cube = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.R11fG11fB10f, size, size, levels: 6);
+                using var program = ShaderProgram.Compute(_gl, "galaxysky.comp"); int first = 1;
+                foreach (var galaxy in Ordered(sky, sky.Place).DefaultIfEmpty(Nowhere))
+                {
+                    _timers.Begin("night sky"); _cloudNoise.Bind(3); cube.BindImage(0, access: BufferAccessARB.ReadWrite); SetGalaxy(program, galaxy, sky.Place); program.Set("uFirst", first); first = 0;
+                    Dispatch(program, 16, size, size, 6, galaxy.Elliptical ? 40 : GalaxySteps * 4); _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); _timers.End(); yield return null;
+                }
+                cube.GenerateMipmaps(); yield return null; yield return null; seen = SmallCopy(cube);
             }
-            if (first == 1) { SetGalaxy(program, Nowhere, sky.Place); program.Set("uFirst", 1); Dispatch(program, 16, size, size, 6, 40); _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); }
-            cube.GenerateMipmaps();
+            var stars = Task.Run(() => StarCatalog.Create(StarSeed, 16000, sky, seen is null ? null : GlowOf(seen))); for (int i = 0; i < 4 && !stars.IsCompleted; i++) yield return null;
+            var painted = WithStars(sky, cube ?? _usualSky.Galaxy, stars.GetAwaiter().GetResult(), seen is null ? null : StarlightOf(seen)); done = true; yield return painted;
         }
-        var painted = WithStars(sky, cube, StarCatalog.Create(StarSeed, 16000, sky)); _timers.End(); return painted;
+        finally { if (!done) cube?.Dispose(); }
     }
+    private const int Small = 64;
+    private unsafe float[] SmallCopy(GpuTexture cube)
+    {
+        var small = new float[Small * Small * 6 * 3]; int level = (int)Math.Log2(GalaxySize / Small); fixed (float* p = small) _gl.GetTextureImage(cube.Handle, level, PixelFormat.Rgb, PixelType.Float, (uint)(small.Length * sizeof(float)), p); return small;
+    }
+    /// <summary>What a sky sheds on the ground at night. Where stars stand close one can find one's way by them.</summary>
+    private static Vector3 StarlightOf(float[] small)
+    {
+        Vector3 sum = Vector3.Zero; for (int i = 0; i < small.Length; i += 3) sum += new Vector3(small[i], small[i + 1], small[i + 2]); sum /= small.Length / 3;
+        double glow = Vector3.Dot(sum, new(.2126f, .7152f, .0722f)); return UsualStarlight * (float)Math.Clamp(glow / UsualGlow, .3, 40);
+    }
+    /// <summary>How bright a painted sky is, by direction, from a small copy of it.</summary>
+    private static Func<Vec3d, double> GlowOf(float[] small)
+    {
+        return way =>
+        {
+            // The way round of faceDirection in galaxysky.comp.
+            double x = Math.Abs(way.X), y = Math.Abs(way.Y), z = Math.Abs(way.Z), m = Math.Max(x, Math.Max(y, z)); var (face, u, v) = m == x ? way.X > 0 ? (0, -way.Z, -way.Y) : (1, way.Z, -way.Y) : m == y ? way.Y > 0 ? (2, way.X, way.Z) : (3, way.X, -way.Z) : way.Z > 0 ? (4, way.X, -way.Y) : (5, -way.X, -way.Y);
+            int Cell(double c) => Math.Clamp((int)((c / m + 1) / 2 * Small), 0, Small - 1); int at = ((face * Small + Cell(v)) * Small + Cell(u)) * 3; return small[at] * .2126 + small[at + 1] * .7152 + small[at + 2] * .0722;
+        };
+    }
+
     private void Discard(PaintedSky? sky)
     {
         if (sky is null) return; if (!ReferenceEquals(sky.Galaxy, _usualSky.Galaxy) || ReferenceEquals(sky, _usualSky)) sky.Galaxy.Dispose(); _gl.DeleteBuffer(sky.Buffer); _gl.DeleteVertexArray(sky.Stars);
     }
 
-    /// <summary>Chooses the sky for this frame, painting it first if the place is new.</summary>
-    private void ChooseSky(NightSky? sky)
+    private (NightSky Of, IEnumerator<PaintedSky?> Steps)? _painting;
+
+    /// <summary>Chooses the sky for this frame. A new one is painted first, unless the view can wait: then the one before stays until it is ready.</summary>
+    private void ChooseSky(NightSky? sky, bool mayWait)
     {
-        var before = _skyNow;
-        if (sky is null || sky.Usual && sky.Stars.Count == 0) _skyNow = _usualSky;
-        else { if (!ReferenceEquals(_ownSky?.Of, sky)) { Discard(_ownSky); _ownSky = null; _ownSky = Paint(sky); } _skyNow = _ownSky!; }
-        if (!ReferenceEquals(before, _skyNow)) { _lensSky?.Dispose(); _lensSky = null; }
+        var before = _skyNow; PaintedSky? now = null;
+        if (sky is null || sky.Usual && sky.Stars.Count == 0) now = _usualSky;
+        else if (_ownSkies.FindIndex(p => ReferenceEquals(p.Of, sky)) is >= 0 and int at) { now = _ownSkies[at]; _ownSkies.RemoveAt(at); _ownSkies.Add(now); }
+        else
+        {
+            if (!ReferenceEquals(_painting?.Of, sky)) { _painting?.Steps.Dispose(); _painting = (sky, Painting(sky)); }
+            var steps = _painting!.Value.Steps; do steps.MoveNext(); while (!mayWait && steps.Current is null);
+            if (steps.Current is { } done) { steps.Dispose(); _painting = null; _ownSkies.Add(now = done); if (_ownSkies.Count > SkiesKept) { Discard(_ownSkies[0]); _ownSkies.RemoveAt(0); } }
+        }
+        _skyNow = now ?? before; if (!ReferenceEquals(before, _skyNow)) { _lensSky?.Dispose(); _lensSky = null; }
     }
 
     /// <summary>Farthest first, the galaxy one is in last. The faintest smudges are left out when there are too many.</summary>

@@ -82,12 +82,15 @@ internal sealed partial class StartScreen : IScreen
     {
         Kit.Glass(canvas, at, at + size, name: "worlds"); const float foot = 104; Kit.Caption(canvas, at + new Vector2(Inside, 16), size.X - Inside * 2, "Where to?");
         ImGui.SetCursorScreenPos(at + new Vector2(8, 36)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("list", new(size.X - 12, size.Y - 40 - foot), ImGuiChildFlags.None, ImGuiWindowFlags.NavFlattened); ImGui.PopStyleVar(); Focus.Region();
-        var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); const float tile = 68, tall = 86; float width = size.X - 24, y = origin.Y + 2;
+        var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); const float tile = 68, tall = 86; float width = size.X - 24, y = origin.Y + 2, chosen = -1;
         foreach (var system in Choice.Systems)
         {
             if (Choice.Systems.Count > 1)
             {
-                Kit.Caption(list, new(origin.X + 10, y + 8), width - 20, system.Definition.Name, Theme.Accent); y += 28;
+                DrawSystem(list, system, new(origin.X, y), new(width, 32)); y += 36; if (!ReferenceEquals(system, Choice.System)) continue;
+                // A word about the system where there is room for it.
+                var about = Fonts.Small.Wrap(system.Definition.Description ?? "", width - 24); float rows = 1, across = 0; foreach (var g in system.Groups) { if (across > 0 && (g.Apart || across + g.Worlds.Count * tile > width + 1)) { across = 0; rows++; } across += g.Worlds.Count * tile; while (across > width + 1) { across -= width; rows++; } }
+                if (Choice.Systems.Count * 36 + rows * (tall + 4) + about.Count * 17 + 24 < size.Y - 40 - foot) { foreach (string line in about) { list.Text(Fonts.Small, new(origin.X + 10, y), line, Theme.Color(Theme.Dim)); y += 17; } y += 8; }
             }
             float x = 0;
             foreach (var group in system.Groups)
@@ -98,12 +101,28 @@ internal sealed partial class StartScreen : IScreen
                 for (int i = 0; i < group.Worlds.Count; i++)
                 {
                     if (x + tile > width + 1) { x = 0; y += tall + 4; }
-                    DrawWorld(list, system, group.Worlds[i], new(origin.X + x, y), new(tile, tall), i > 0); x += tile;
+                    DrawWorld(list, system, group.Worlds[i], new(origin.X + x, y), new(tile, tall), i > 0); if (ReferenceEquals(group.Worlds[i], Choice.Body)) chosen = y - origin.Y; x += tile;
                 }
             }
-            y += tall + 14;
+            y += tall + 10;
         }
-        ImGui.SetCursorScreenPos(new(origin.X, y)); ImGui.Dummy(new(1, 1)); ImGui.EndChild(); DrawCraft(canvas, new(at.X + Inside, at.Y + size.Y - foot), size.X - Inside * 2);
+        ImGui.SetCursorScreenPos(new(origin.X, y)); ImGui.Dummy(new(1, 1));
+        // The chosen world comes into view when it changes, and the heading above it as well where there is room.
+        if (chosen >= 0 && !ReferenceEquals(_inView, Choice.Body)) { _inView = Choice.Body; float room = ImGui.GetWindowHeight(), top = ImGui.GetScrollY(); if (chosen + tall + 8 > top + room) ImGui.SetScrollY(chosen + tall + 8 - room); else if (chosen - 44 < top) ImGui.SetScrollY(Math.Max(0, chosen - 44)); }
+        ImGui.EndChild(); DrawCraft(canvas, new(at.X + Inside, at.Y + size.Y - foot), size.X - Inside * 2);
+    }
+
+    private CelestialBody? _inView;
+
+    /// <summary>One line for each system. Only one is open at a time, or the list would grow with every pack.</summary>
+    private void DrawSystem(Canvas canvas, SystemWorlds system, Vector2 at, Vector2 size)
+    {
+        bool open = ReferenceEquals(system, Choice.System); if (Kit.Hit("system " + system.Definition.Id, at, size, out _, out float glow, system.Definition.Description is { Length: > 0 } about ? about : null, minor: open) && !open) { Choice.Pick(system, StartChoice.MainOf(system)); Meet(); }
+        if (glow > 0) canvas.Fill(at + new Vector2(1, 0), at + size - new Vector2(1, 0), Theme.Color(new Vector4(.5f, .7f, .9f, .1f), glow), 6);
+        uint ink = Theme.Color(open ? Theme.Accent : Theme.Mix(Theme.Dim, Theme.Text, glow)); Vector2 c = at + new Vector2(15, size.Y / 2);
+        if (open) { canvas.Line(c + new Vector2(-4, -2), c + new Vector2(0, 2), ink, 1.5f); canvas.Line(c + new Vector2(0, 2), c + new Vector2(4, -2), ink, 1.5f); } else { canvas.Line(c + new Vector2(-2, -4), c + new Vector2(2, 0), ink, 1.5f); canvas.Line(c + new Vector2(2, 0), c + new Vector2(-2, 4), ink, 1.5f); }
+        float x = at.X + size.X - 16; foreach (var sun in system.System.Suns.Take(4).Reverse()) { nint picture = _services.Ui is { } && _services.Renderer is not null ? WorldPictures.For(_services)[system.Definition.Id, sun.Name] : 0; if (picture != 0) canvas.Image(picture, new(x - 9, c.Y - 9), new(x + 9, c.Y + 9)); x -= 20; }
+        canvas.Text(Fonts.Strong, new(at.X + 28, c.Y), Fonts.Strong.Fit(system.Definition.Name, x - at.X - 34), ink, new(0, .5f));
     }
 
     private void DrawWorld(Canvas canvas, SystemWorlds system, CelestialBody body, Vector2 at, Vector2 size, bool small)

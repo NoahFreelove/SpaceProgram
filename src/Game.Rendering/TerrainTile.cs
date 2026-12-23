@@ -23,6 +23,8 @@ internal sealed class TileData
     internal short[] Slopes = [];
     /// <summary>Moisture, warmth, wood, wildness; then sand, plain, cracks, volcano.</summary>
     internal byte[] Cover = [], Rock = [];
+    /// <summary>Height above the sea, in units of <see cref="ShoreScale"/>. The mesh is too coarse to draw a shoreline by.</summary>
+    internal short[] Shore = []; internal double ShoreScale;
     internal LodPatchId Id; internal SurfaceShape Shape = null!; internal int Side;
     internal Vec3d Origin, East, North, Up; internal double BoundRadius, MaxHeight, Skirt;
 }
@@ -63,7 +65,8 @@ internal static class TerrainTile
     internal static void Build(TileData tile, SurfaceShape shape, in LodPatchId id, int side)
     {
         int fine = (side - 1) / Grid, wide = side + 2, half = Grid / 2 + 1, texels = side * side; double cells = 1L << id.Depth, step = 2 / cells / (side - 1), u0 = -1 + id.X * 2 / cells, v0 = -1 + id.Y * 2 / cells, radius = shape.Radius, floor = shape.OceanLevel ?? double.NegativeInfinity;
-        if (tile.Slopes.Length != texels * 2) { tile.Slopes = new short[texels * 2]; tile.Cover = new byte[texels * 4]; tile.Rock = new byte[texels * 4]; }
+        if (tile.Slopes.Length != texels * 2) { tile.Slopes = new short[texels * 2]; tile.Cover = new byte[texels * 4]; tile.Rock = new byte[texels * 4]; tile.Shore = new short[texels]; }
+        tile.ShoreScale = Math.Clamp(EdgeMeters(radius, id.Depth) / (side - 1) * 1.5, 8, 4000);
         if (_points is null || _points.Length < wide * wide) { _points = new Vec3d[wide * wide]; _solids = new double[wide * wide]; }
         _parents ??= new Vec3d[half * half]; _parentSolids ??= new double[half * half]; var points = _points; var solids = _solids!; var ground = shape.Ground;
         tile.Id = id; tile.Shape = shape; tile.Side = side; double top = double.NegativeInfinity;
@@ -76,7 +79,7 @@ internal static class TerrainTile
                 var direction = LodSphereGeometry.FaceDirection(id.Face, u0 + (i - 1) * step, v0 + (j - 1) * step); int k = j * wide + i;
                 if (ground is null) { solids[k] = 0; points[k] = direction * (radius + Math.Max(0, floor)); continue; }
                 bool inside = i > 0 && j > 0 && i <= side && j <= side; var sample = ground.Sample(direction, smallest); solids[k] = sample.Height; points[k] = direction * (radius + Math.Max(sample.Height, floor));
-                if (inside) Pack(tile, (j - 1) * side + i - 1, sample);
+                if (!inside) continue; int texel = (j - 1) * side + i - 1; Pack(tile, texel, sample); if (shape.OceanLevel is { } sea) tile.Shore[texel] = (short)Math.Round(Math.Clamp((sample.Height - sea) / tile.ShoreScale, -1, 1) * 32767);
             }
 
         var middle = points[(side / 2 + 1) * wide + side / 2 + 1]; Vec3d up = middle.Normalized(), east = Vec3d.Cross(Math.Abs(up.Y) < .99 ? Vec3d.UnitY : Vec3d.UnitX, up).Normalized(), north = Vec3d.Cross(up, east);

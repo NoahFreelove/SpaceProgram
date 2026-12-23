@@ -227,7 +227,7 @@ public static class ContentValidation
             {
                 if (e.Instrument is { } i && !campaign.Parts.AnyMatch(i)) Report("science", e.Id, "no part matches \"instrument\"; the requirement is ignored.");
                 foreach (string s in (e.Situations ?? []).Concat(e.Results.Select(r => r.Situation).OfType<string>())) if (!Situations.All.Contains(s)) Report("science", e.Id, Missing("situation", s, Situations.All));
-                foreach (string b in e.Results.Select(r => r.Body).OfType<string>()) if (!KnownBody(b)) Report("science", e.Id, $"unknown body \"{b}\".");
+                foreach (string b in e.Results.Select(r => r.Body).OfType<string>()) if (!MappedBody(b)) Report("science", e.Id, $"unknown body \"{b}\".");
             }
             foreach (var set in content.All<BiomeSet>("ground")) if (!MappedBody(set.Body)) Report("ground", set.Id, $"unknown body \"{set.Body}\".");
             foreach (var place in content.All<Game.Core.World.Place>("places")) if (!MappedBody(place.Body)) Report("places", place.Id, $"unknown body \"{place.Body}\".");

@@ -1,0 +1,1 @@
+{ "id": "beacon", "kind": "star", "star": { "temperature": 7200, "spots": 0.1, "grain": 0.75, "prominences": 0.2, "corona": 1 } }

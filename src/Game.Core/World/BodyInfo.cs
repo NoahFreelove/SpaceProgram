@@ -8,7 +8,8 @@ namespace Game.Core.World;
 
 /// <summary>What the planetarium says about a body, from the <c>bodies</c> category. The id is the body's
 /// name in lower case; numbers come from the simulation so the two cannot disagree.</summary>
-public sealed record BodyInfo(string Id, string Name, string Kind, string Description, string Atmosphere = "", string[]? Hazards = null, string Remark = "")
+/// <param name="StartNote">What somebody ought to know who picks this world for a sandbox flight.</param>
+public sealed record BodyInfo(string Id, string Name, string Kind, string Description, string Atmosphere = "", string[]? Hazards = null, string Remark = "", string StartNote = "")
 {
     /// <summary>What the pages, looks and grounds of a body are filed under: its name in lower case, with hyphens for spaces.</summary>
     public static string IdOf(string body) => body.ToLowerInvariant().Replace(' ', '-');

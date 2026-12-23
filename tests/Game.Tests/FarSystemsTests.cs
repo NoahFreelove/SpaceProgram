@@ -56,4 +56,20 @@ public sealed class FarSystemsTests(ITestOutputHelper output)
         var system = Build("kitchen"); var world = system["Teatime"]; Vec3d noon = Assert.NotNull(BodyInfo.Noon(world)); Assert.Null(BodyInfo.Noon(system["Elevenses"]));
         foreach (double time in new[] { 0, 1e5, 3.3e6, 7.7e8, 3e9 }) Assert.InRange(StartPlan.SunHeight(world, noon, time), 89.9, 90);
     }
+
+    /// <summary>Whatever is found out on a world, there is a line written for that world and not for any other.</summary>
+    [Fact]
+    public void EveryWorldHasSomethingOfItsOwnToSay()
+    {
+        var told = TestWorld.Content.All<Game.Core.Campaigns.ExperimentDefinition>("science").SelectMany(e => e.Results.Where(r => r.Body is not null).Select(r => (r.Body, e.Id))).Distinct().ToLookup(r => r.Body!, r => r.Id);
+        foreach (string id in new[] { "kitchen", "piccadilly", "lands-end" }) foreach (var b in Build(id).Bodies.Where(b => !b.IsCentre)) { output.WriteLine($"{b.Name}: {told[b.Name].Count()}"); Assert.True(told[b.Name].Count() >= 3, b.Name); }
+    }
+
+    /// <summary>Moons that keep one face to their planet do so for good, and not only for the first few turns.</summary>
+    [Theory, InlineData("piccadilly", "Busker"), InlineData("lands-end", "Lantern"), InlineData("kitchen", "Ladle")]
+    public void AMoonThatIsLockedStaysSo(string id, string moon)
+    {
+        var body = Build(id)[moon]; Vec3d Face(double t) => body.Rotation!.Value.ToBodyFixed((body.Parent!.AbsolutePosition(t) - body.AbsolutePosition(t)).Normalized(), t); Vec3d first = Face(0);
+        foreach (double time in new[] { 1e5, 7.7e6, 9.1e8, 3e9 }) Assert.InRange(Vec3d.Dot(first, Face(time)), .98, 1.0001);
+    }
 }
