@@ -144,6 +144,13 @@ public sealed class CampaignPlacesTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Theory, InlineData("""{ "place": "kitchen", "visited": ["kitchen:Elevenses"] }""", null), InlineData("""{ "place": "kichen" }""", "did you mean \"kitchen\""), InlineData("""{ "visited": ["kitchen:Terra"] }""", "unknown body \"kitchen:Terra\""), InlineData("""{ "visited": ["Elevenses"] }""", "unknown body \"Elevenses\"")]
+    public void AConditionMaySpeakOfAnotherSystem(string when, string? problem)
+    {
+        var content = CampaignWorld.With(("dialogue/there.json", $$"""[ { "id": "there", "on": "quiet", "speaker": "okafor", "say": ["Hello."], "when": {{when}} } ]""")); var said = ContentValidation.Run(content).Select(p => p.ToString()).Where(p => p.Contains("there")).ToArray();
+        if (problem is null) Assert.Empty(said); else Assert.Contains(said, p => p.Contains(problem));
+    }
+
     // ---- careers from before ------------------------------------------------
 
     /// <summary>Written on 2026-12-23 by the game as it was before a career could have more than one place: from every act, after each of the three endings, by somebody clumsy, on the pad and in flight.</summary>

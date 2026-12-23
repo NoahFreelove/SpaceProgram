@@ -1,6 +1,7 @@
 # The last chapter: P.S.
 
-Written 2026-12-23, before any work; nothing here is built. Figures with a * were flown by the game itself in a scratch program, starting from the test
+Written 2026-12-23, before any work. Idea A was chosen the same day and is being built in three stages, in the smallest version below. **Stage 1, the ground under it, is in**: the planner
+copes with paths from outside, and a career can have a second place, with its own clock ([PRECISION.md](../PRECISION.md) §95 and §96). Nothing of it is offered to a player before the last stage. Figures with a * were flown by the game itself in a scratch program, starting from the test
 player's saves after each of the three endings. The others are computed from the same data. A day is a day on Terra, six hours; so is a year Terra's.
 
 Two things I found out first:
