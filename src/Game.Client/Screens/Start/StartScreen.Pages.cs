@@ -30,7 +30,7 @@ internal sealed partial class StartScreen
             y += tall + 2;
         }
         if (Choice.WhyOnlyOrbit is { } why) y = Note(canvas, new(at.X, y + 8), size.X, why, Theme.Dim, false);
-        else if (Choice.Verdict(StartWay.Ground, _services.IsCapture) is { } up) y = Note(canvas, new(at.X, y + 8), size.X, up.Text, up.Hint ? Theme.Dim : up.Bad ? Theme.Danger : Theme.Warning, !up.Hint);
+        else if (Choice.Verdict(StartWay.Ground, _services.IsCapture && _services.Renderer?.WaitForTerrain != false) is { } up) y = Note(canvas, new(at.X, y + 8), size.X, up.Text, up.Hint ? Theme.Dim : up.Bad ? Theme.Danger : Theme.Warning, !up.Hint);
         else if (Choice.Verdict(StartWay.Descent) is { } down) y = Note(canvas, new(at.X, y + 8), size.X, down.Text, Theme.Danger, true);
         if (Choice.Sets().Count == 0) return; int events = Choice.Events.Count; ImGui.SetCursorScreenPos(new(at.X - 8, bottom - 26));
         if (Kit.Button(events == 0 ? "Unusual events: none" : events == 1 ? $"Unusual events: {Choice.Sets().First(s => Choice.Events.Contains(s.Id)).Name}" : $"Unusual events: {events}", new(size.X + 16, 32), ButtonKind.Quiet, tip: "Asteroids and worse, if you like")) Overlays.Push(new StartEventsOverlay(Choice));

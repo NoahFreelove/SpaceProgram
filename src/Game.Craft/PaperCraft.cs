@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Game.Craft;
@@ -43,6 +44,8 @@ internal sealed class PaperCraft
     }
     internal double MassKg { get { double sum = 0; foreach (double m in Masses()) sum += m; return sum; } }
 
+    /// <summary>What has to burn out before the next stage; it changes only when one is fired.</summary>
+    private HashSet<int>? _awaited;
     private double Available(in CraftAssembly.EngineSlot e)
     { double sum = 0; foreach (int t in _craft.Pool(e.Pool)) if (!_gone[_craft.TankParts[t]]) sum += _fuel[t]; return sum; }
     internal bool Runs(in CraftAssembly.EngineSlot e) => _lit[e.Group] && !_gone[e.Part] && Available(e) > 1e-6;
@@ -51,14 +54,14 @@ internal sealed class PaperCraft
     internal bool Burning()
     {
         for (int t = 0; t < _fuel.Length; t++) if (_fuel[t] < 1e-6) _fuel[t] = 0;
-        var next = StagePlanner.Awaited(_craft, Stage + 1, _lit, _gone);
+        var next = _awaited ??= StagePlanner.Awaited(_craft, Stage + 1, _lit, _gone);
         foreach (var e in _craft.EngineSlots) if (Runs(e) && (next.Count == 0 || next.Contains(e.Part))) return true;
         return false;
     }
 
     internal void Fire()
     {
-        var stage = _craft.Blueprint.Stages[++Stage];
+        var stage = _craft.Blueprint.Stages[++Stage]; _awaited = null;
         foreach (int i in StagePlanner.Dropped(_craft, stage, _gone)) _gone[i] = true;
         foreach (string id in stage.DeployInstanceIds ?? [])
         {

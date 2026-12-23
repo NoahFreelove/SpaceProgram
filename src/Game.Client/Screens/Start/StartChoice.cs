@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Engine.Sim;
 using Game.Client.Screens.Hangar;
@@ -47,12 +48,19 @@ internal sealed class StartChoice
     internal StartChoice(ContentDatabase content, CraftLoadout? craft, FlightStart? last)
     {
         _content = content; Craft = craft;
-        Systems = content.All<WorldDefinition>("systems").OrderBy(w => w.Id != StartPlan.Home(content).Id).ThenBy(w => w.Name, StringComparer.Ordinal).Select(Worlds).ToArray();
+        Systems = SystemsOf(content);
         System = Systems.FirstOrDefault(s => s.Definition.Id == last?.System) ?? Systems[0];
         Body = System.System.Bodies.FirstOrDefault(b => b.Name == last?.Body) ?? System.System.Bodies.FirstOrDefault(b => StartPlan.Site(System.Definition, b.Name) is not null) ?? System.System.Bodies.FirstOrDefault(FlightStart.HasGround) ?? System.System.Root; Way = FlightStart.HasGround(Body) ? StartWay.Pad : StartWay.Orbit;
         if (last is null || Body.Name != last.Body || !FlightStart.Allows(Body, last.Way)) return;
         Way = last.Way; Altitude = last.Altitude; Inclination = last.Inclination; Hour = last.Hour; if (last is { Latitude: { } lat, Longitude: { } lon }) Asked = (lat, lon);
     }
+
+    private static readonly ConditionalWeakTable<ContentDatabase, IReadOnlyList<SystemWorlds>> Built = []; private static readonly ConditionalWeakTable<CelestialBody, Lazy<StartSpot>> Usual = [];
+    /// <summary>Every star system, the one a new game plays in first. The same ones each time, so that what is found out about them lasts.</summary>
+    internal static IReadOnlyList<SystemWorlds> SystemsOf(ContentDatabase content) =>
+        Built.GetValue(content, c => c.All<WorldDefinition>("systems").OrderBy(w => w.Id != StartPlan.Home(c).Id).ThenBy(w => w.Name, StringComparer.Ordinal).Select(Worlds).ToArray());
+    /// <summary>Where a flight begins on a world when nobody has said. Looking for good ground can take longer than a frame, so it is kept, and may be asked for ahead of time from another thread.</summary>
+    internal static StartSpot UsualSpotOn(ContentDatabase content, CelestialBody body) => Usual.GetValue(body, b => new(() => StartSpots.Default(content, b))).Value;
 
     private static SystemWorlds Worlds(WorldDefinition world)
     {
@@ -88,7 +96,7 @@ internal sealed class StartChoice
     internal StartSpot SpotFor(StartWay way)
     {
         var key = (System.Definition.Id, Body.Name, way == StartWay.Pad ? way : StartWay.Ground, Asked?.Latitude, Asked?.Longitude);
-        return _spots.TryGetValue(key, out var known) ? known : _spots[key] = StartPlan.Settle(_content, System.Definition, System.System, For(way)).Spot!;
+        return _spots.TryGetValue(key, out var known) ? known : _spots[key] = Asked is null && (way != StartWay.Pad || StartPlan.Site(System.Definition, Body.Name) is null) ? UsualSpotOn(_content, Body) : StartPlan.Settle(_content, System.Definition, System.System, For(way)).Spot!;
     }
     /// <summary>Name of the place a spot is in, or its coordinates.</summary>
     internal string NameOf(StartSpot spot) => StartPlan.Site(System.Definition, Body.Name) is { } site && Geography.Direction(site.Latitude, site.Longitude) is var there && (there - spot.Direction).Length * Body.Radius < 3000 ? site.Name
@@ -96,7 +104,7 @@ internal sealed class StartChoice
     internal string? NamedPlace(StartSpot spot) => NameOf(spot) is var name && name != Coordinates(spot.Latitude, spot.Longitude) ? name : null;
     internal static string Coordinates(double latitude, double longitude) => $"{Math.Abs(latitude):0.0}° {(latitude < 0 ? 'S' : 'N')}, {Math.Abs(longitude):0.0}° {(longitude < 0 ? 'W' : 'E')}";
     /// <summary>The longitude to show a world from at first: over its launch site or a place that somebody has named.</summary>
-    internal static double BestSide(ContentDatabase content, CelestialBody body) => FlightStart.HasGround(body) ? StartSpots.Default(content, body).Longitude : 0;
+    internal static double BestSide(ContentDatabase content, CelestialBody body) => FlightStart.HasGround(body) ? UsualSpotOn(content, body).Longitude : 0;
     internal IReadOnlyList<Place> Places => Place.On(_content, Body).OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
 
     /// <summary>What was wrong with the spot that was asked for, and where the craft goes instead; null when nothing was.</summary>
