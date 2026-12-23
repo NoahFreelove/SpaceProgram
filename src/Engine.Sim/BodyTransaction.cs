@@ -116,6 +116,10 @@ public readonly record struct BodyCreatedEventArgs(
 /// fields appear there in staging order.
 /// </para>
 /// </remarks>
+/// <summary>The size, spin and ground of a body.</summary>
+/// <param name="NewGround">Whether this is another surface than the body had, so that nothing dug into the old one is left.</param>
+internal readonly record struct BodyShape(double Radius, BodyRotation? Rotation, TerrainModel? Terrain, double? SeaLevelAltitude, double PhysicsAltitude, bool NewGround);
+
 public sealed class BodyTransaction
 {
     internal readonly record struct AddedBody(CelestialBody Body, BodySpec Spec);
@@ -130,6 +134,10 @@ public sealed class BodyTransaction
     /// conservation-corrected path (<see cref="SpawnDebrisFromPlan"/>), whose
     /// <see cref="Spec"/> is always <c>Plan.FieldSpec</c>. Both live in ONE
     /// ordered list so field ids follow staging order deterministically.</summary>
+    internal readonly record struct StagedShape(CelestialBody Body, BodyShape Shape);
+    /// <summary>A moon that goes on round another body, because the one it went round is removed.</summary>
+    internal readonly record struct Adoption(CelestialBody Body, CelestialBody NewParent, OrbitalState State);
+
     internal readonly record struct StagedSpawn(DebrisFieldSpec Spec, DisruptionPlan? Plan);
 
     private readonly BodyStateController _owner;
@@ -141,6 +149,10 @@ public sealed class BodyTransaction
     private readonly List<StagedAtmosphere> _atmospheres = [];
     private readonly List<StagedSpawn> _spawns = [];
     private readonly List<DebrisField> _fieldRemovals = [];
+    private readonly List<StagedShape> _shapes = [];
+    private readonly List<Adoption> _adoptions = [];
+    internal IReadOnlyList<StagedShape> Shapes => _shapes;
+    internal IReadOnlyList<Adoption> Adoptions => _adoptions;
     internal IReadOnlyList<DebrisField> FieldRemovals => _fieldRemovals;
 
     internal BodyTransaction(BodyStateController owner) => _owner = owner;
@@ -158,7 +170,7 @@ public sealed class BodyTransaction
     internal bool IsEmpty =>
         _removals.Count == 0 && _additions.Count == 0 && _states.Count == 0 &&
         _masses.Count == 0 && _craters.Count == 0 && _atmospheres.Count == 0 &&
-        _spawns.Count == 0 && _fieldRemovals.Count == 0;
+        _spawns.Count == 0 && _fieldRemovals.Count == 0 && _shapes.Count == 0 && _adoptions.Count == 0;
 
     internal bool IsOwnedBy(BodyStateController controller) => ReferenceEquals(_owner, controller);
 
@@ -405,6 +417,30 @@ public sealed class BodyTransaction
         _spawns.Add(new StagedSpawn(plan.FieldSpec, plan));
     }
 
+    /// <summary>Lets a body be on a way that no body may stay on, because the next thing that happens to it is another window.</summary>
+    internal void Loosen(CelestialBody body) { RequireOpen(); _loose.Add(body); }
+    internal IReadOnlyList<CelestialBody> Loose => _loose;
+    private readonly List<CelestialBody> _loose = [];
+    /// <summary>Whether a fault of the resulting system is only that a body on its way through is not on an orbit.</summary>
+    internal bool Excuses(ValidationIssue issue) => issue.Rule is "periapsis-below-surface" or "child-outside-soi" or "body-orbit-open" && _loose.Any(b => issue.BodyPath == b.Name || issue.BodyPath.EndsWith("/" + b.Name, StringComparison.Ordinal));
+
+    /// <summary>Whether anything has been staged that decides what becomes of a body.</summary>
+    internal bool Touches(CelestialBody body) => _removals.Contains(body) || _states.Any(s => ReferenceEquals(s.Body, body)) || _masses.Any(m => ReferenceEquals(m.Body, body));
+
+    /// <summary>Stages another size, spin or ground.</summary>
+    internal void Reshape(CelestialBody body, in BodyShape shape)
+    {
+        RequireOpen(); _owner.RequireMember(body);
+        foreach (StagedShape staged in _shapes) if (ReferenceEquals(staged.Body, body)) throw new ArgumentException($"'{body.Name}' already has a staged shape in this transaction.", nameof(body));
+        _shapes.Add(new(body, shape));
+    }
+
+    /// <summary>Stages a moon of a body that is removed to go on round another one.</summary>
+    internal void Adopt(CelestialBody body, CelestialBody newParent, in OrbitalState state)
+    {
+        RequireOpen(); _owner.RequireMember(body); _owner.RequireMember(newParent); _adoptions.Add(new(body, newParent, state));
+    }
+
     private void RequireOpen()
     {
         if (IsConsumed)
@@ -448,6 +484,7 @@ internal sealed class StagedHierarchy
         internal double SoiRadius { get; set; }
         internal AtmosphereModel? Atmosphere { get; set; }
         internal bool ParentChanged { get; set; }
+        internal BodyShape? Shape { get; set; }
         internal Vec3d AbsolutePosition { get; set; }
         internal Vec3d AbsoluteVelocity { get; set; }
     }
@@ -488,13 +525,17 @@ internal sealed class StagedHierarchy
 
     internal bool IsRemoved(CelestialBody body) => _removed.Contains(body);
 
+    /// <summary>Whether a body keeps the parent it has for now, wherever it is: see <see cref="BodyTransaction.Loosen"/>.</summary>
+    internal bool IsLoose(CelestialBody body) => _loose.Contains(body);
+    private readonly HashSet<CelestialBody> _loose = [];
+
     /// <summary>Builds the staged result, or throws the refusal that stops
     /// the commit. Nothing here mutates anything.</summary>
     internal static StagedHierarchy Build(
         StarSystem system, BodyTransaction transaction, double timeSeconds)
     {
         var staged = new StagedHierarchy();
-        staged.StageRemovals(transaction);
+        staged.StageRemovals(transaction); staged._loose.UnionWith(transaction.Loose);
         staged.CheckOperationConflicts(transaction);
         if (transaction.Additions.Count > 0 &&
             system.Bodies.Count() - transaction.Removals.Count + transaction.Additions.Count > StarSystem.MaxBodies)
@@ -522,7 +563,7 @@ internal sealed class StagedHierarchy
         // backstop refuses.
         foreach (CelestialBody body in transaction.Removals)
             foreach (CelestialBody child in body.Children)
-                if (!_removed.Contains(child))
+                if (!_removed.Contains(child) && !transaction.Adoptions.Any(a => ReferenceEquals(a.Body, child)))
                     throw BodyTransaction.Refused(
                         $"'{body.Name}' is staged for removal but its child '{child.Name}' is " +
                         "not — remove every child in the same transaction (a body cannot be " +
@@ -544,6 +585,10 @@ internal sealed class StagedHierarchy
             RefuseIfRemoved(staged.Body, "a crater");
         foreach (BodyTransaction.StagedAtmosphere staged in transaction.Atmospheres)
             RefuseIfRemoved(staged.Body, "an atmosphere change");
+        foreach (BodyTransaction.StagedShape staged in transaction.Shapes)
+            RefuseIfRemoved(staged.Body, "another shape");
+        foreach (BodyTransaction.Adoption adoption in transaction.Adoptions)
+        { RefuseIfRemoved(adoption.Body, "another parent"); RefuseIfRemoved(adoption.NewParent, $"parenthood of '{adoption.Body.Name}'"); }
         foreach (BodyTransaction.AddedBody added in transaction.Additions)
             RefuseIfRemoved(added.Spec.Parent,
                 $"parenthood of the new body '{added.Body.Name}'");
@@ -575,6 +620,9 @@ internal sealed class StagedHierarchy
         foreach (BodyTransaction.StagedAtmosphere staged in transaction.Atmospheres)
             atmospheres[staged.Body] = staged.Atmosphere;
 
+        var shapes = new Dictionary<CelestialBody, BodyShape>(); foreach (BodyTransaction.StagedShape staged in transaction.Shapes) shapes[staged.Body] = staged.Shape;
+        var adopted = new HashSet<CelestialBody>(); foreach (BodyTransaction.Adoption adoption in transaction.Adoptions) adopted.Add(adoption.Body);
+
         if (_removed.Contains(system.Root))
             throw BodyTransaction.Refused($"the root body '{system.Root.Name}' cannot be removed");
 
@@ -597,6 +645,7 @@ internal sealed class StagedHierarchy
             _byBody[body] = node;
             preOrder.Add(node);
             parent?.Children.Add(node);
+            if (shapes.TryGetValue(body, out BodyShape shape)) node.Shape = shape;
             foreach (CelestialBody child in body.Children)
             {
                 if (_removed.Contains(child))
@@ -604,8 +653,10 @@ internal sealed class StagedHierarchy
                     CollectRemovedSubtree(child, timeSeconds);
                     continue;
                 }
-                Walk(child, node);
+                if (!adopted.Contains(child)) Walk(child, node);
             }
+            foreach (BodyTransaction.Adoption adoption in transaction.Adoptions)
+                if (ReferenceEquals(adoption.NewParent, body)) { states[adoption.Body] = adoption.State; _statedBodies.Add(adoption.Body); Walk(adoption.Body, node).ParentChanged = true; }
             return node;
         }
 
@@ -630,7 +681,7 @@ internal sealed class StagedHierarchy
         // Every child is also staged for removal (StageRemovals proved it),
         // so the whole subtree leaves together, in pre-order.
         foreach (CelestialBody child in body.Children)
-            CollectRemovedSubtree(child, timeSeconds);
+            if (_removed.Contains(child)) CollectRemovedSubtree(child, timeSeconds);
     }
 
     // ---- step 2c: additions ------------------------------------------------
@@ -744,7 +795,7 @@ internal sealed class StagedHierarchy
         var proposals = new List<(Node Node, Node Parent)>(_preOrder.Count);
         foreach (Node node in _preOrder)
         {
-            if (node.Parent is null) continue;
+            if (node.Parent is null || IsLoose(node.Body)) continue;
             Node settled = ResolveSoiParent(node.Parent, node.AbsolutePosition, exclude: node)
                 ?? throw BodyTransaction.Refused(
                     $"the sphere-of-influence walk for '{node.Body.Name}' did not settle in " +
@@ -923,7 +974,7 @@ internal sealed class StagedHierarchy
             children = new StarSystem.BodyDto[node.Children.Count];
             for (int i = 0; i < children.Length; i++) children[i] = StagedDto(node.Children[i]);
         }
-        return Dto(node.Body, node.Mu, node.Orbit, node.Atmosphere, children);
+        return Dto(node.Body, node.Mu, node.Orbit, node.Atmosphere, children, node.Shape ?? node.Body.Shape);
     }
 
     private static StarSystem.BodyDto LiveDto(CelestialBody body)
@@ -934,7 +985,7 @@ internal sealed class StagedHierarchy
             children = new StarSystem.BodyDto[body.Children.Count];
             for (int i = 0; i < children.Length; i++) children[i] = LiveDto(body.Children[i]);
         }
-        return Dto(body, body.GravitationalParameter, body.Orbit, body.Atmosphere, children);
+        return Dto(body, body.GravitationalParameter, body.Orbit, body.Atmosphere, children, body.Shape);
     }
 
     /// <summary>Everything the validator reads, in the system-definition
@@ -945,15 +996,15 @@ internal sealed class StagedHierarchy
     /// again exactly as <see cref="SaveGame"/> does.</summary>
     private static StarSystem.BodyDto Dto(
         CelestialBody body, double mu, OrbitalElements? orbit, AtmosphereModel? atmosphere,
-        StarSystem.BodyDto[]? children) =>
-        new(body.Name, mu, body.Radius,
+        StarSystem.BodyDto[]? children, in BodyShape shape) =>
+        new(body.Name, mu, shape.Radius,
             orbit is { } o
                 ? new StarSystem.OrbitDto(
                     o.SemiMajorAxis, o.Eccentricity, o.Inclination,
                     o.LongitudeOfAscendingNode, o.ArgumentOfPeriapsis,
                     o.MeanAnomalyAtEpoch, o.EpochSeconds)
                 : null,
-            body.Rotation is { } r
+            shape.Rotation is { } r
                 ? new StarSystem.RotationDto(
                     r.SiderealPeriodSeconds, r.AngleAtEpochRadians,
                     [r.SpinAxis.X, r.SpinAxis.Y, r.SpinAxis.Z], r.EpochSeconds)
@@ -963,11 +1014,11 @@ internal sealed class StagedHierarchy
                     a.SeaLevelDensity, a.ScaleHeight, a.TopAltitude, a.Composition,
                     null, null, null)
                 : null,
-            body.Terrain is { } terrain
+            shape.Terrain is { } terrain
                 ? StarSystem.TerrainDto.From(terrain)
                 : null,
-            body.SeaLevelAltitude,
-            body.PhysicsAltitude,
+            shape.SeaLevelAltitude,
+            shape.PhysicsAltitude,
             children);
 
     /// <summary>Records which bodies carry a staged state, so

@@ -637,7 +637,8 @@ it a `body`, and the player has to be there when it happens.
 | `subject`, `body`, `kind`, `aboard`, `crewed` | About what just happened, so for dialogue: what it concerned, where, the kind of mission, who was in the craft, whether anybody was |
 
 Some flags set themselves. `seen.<event id>` is true once that world event has happened,
-`lost.<Body>` once that body is gone, and `found.<Body>` once an event has added it. A mission to
+`lost.<Body>` once that body is gone, `found.<Body>` once an event has added it, and `remade.<Body>` once
+a collision has melted its ground. `stranded` is true once nothing can be launched from the home site any more. A mission to
 "Luna Minor" that `requires` `{ "flags": { "lost.Luna": true } }` is a perfectly good idea.
 
 #### Actions
@@ -1068,8 +1069,11 @@ optional `description` and `world`, and a list of `events`. Each event has a tri
 }
 ```
 
+Whole worlds can be sent into each other as well: see "Worlds that collide" in EVENT-AUTHORING.md. In flight,
+`worldsClosing` comes a minute and a half before.
+
 Dates count from the launch after a mission runs `startEvents`. All triggers, effects, headlines and
-limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the four core sets do, day by day,
+limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the core sets do, day by day,
 in [UNIVERSE-EVENTS.md](UNIVERSE-EVENTS.md). Missions and dialogue refer to a set by its id with
 `startEvents` and `"events"`, and to a single event with `"event"`, `subject` and `seen.<id>`.
 
@@ -1206,11 +1210,13 @@ In flight, and for `event` objectives:
 - Company: `portsCaught`, `docked`, `undocked`, `collision` (the other craft), `storesMoved`
   (`propellant` or `monopropellant`; one per pumping, when it stops)
 - Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
-  `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
+  `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`,
+  `blast` (an impact reached the craft; the magnitude is how many parts it cost, 0 for a fright)
 - The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
 - On the way: `strayFound` (kind; the magnitude is the price in m/s), `strayPassed` (kind; the magnitude
   is how close, in metres). The body is the `name` of the kind. `strayFound` comes only for those that stop the clock
-- The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `eventsOver` (set). These also reach
+- The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `worldsCollided` (the larger
+  body), `eventsOver` (set). These also reach
   the office when nobody is flying; `missionSeconds` is then 0
 
 `magnitude` in `min` and `max` is the size of what happened: metres per second for a landing, g for

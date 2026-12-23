@@ -1,7 +1,7 @@
 using System;
 using Engine.Core;
 
-namespace Game.Core.World;
+namespace Engine.Sim;
 
 /// <summary>The orbit that joins two points in a given time, in less than one turn or after a number of full ones.</summary>
 /// <remarks>Universal variables after Curtis, "Orbital Mechanics for Engineering Students", algorithm 5.2, but solved by

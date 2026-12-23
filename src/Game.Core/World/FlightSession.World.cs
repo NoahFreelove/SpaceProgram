@@ -38,6 +38,7 @@ public sealed partial class FlightSession
 
     private void ListenForWorldEvents()
     {
+        Bodies.CraterFormed -= OnCrater; Bodies.CraterFormed += OnCrater; Bodies.WorldsCollided -= _met.Enqueue; Bodies.WorldsCollided += _met.Enqueue;
         if (Bodies.Events is not { } events) return;
         _authored = Content.All<WorldEventSet>("events").SelectMany(set => set.Events.OfType<JsonObject>().Select(e => (Id: (string?)e["id"] ?? "", Set: set, Json: e)))
             .GroupBy(e => e.Id).ToDictionary(g => g.Key, g => (g.First().Set.Headlines?.GetValueOrDefault(g.Key),

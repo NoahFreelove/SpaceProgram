@@ -88,6 +88,7 @@ public sealed partial class Campaign
         var problems = new List<string>(); var warnings = new List<string>();
         double cost = CostOf(craft, crew); int seats = Content.Parts.SeatsOf(craft);
         if (State.Flight is not null) problems.Add($"{State.Flight.Vessel} is still flying.");
+        if (GroundLost(request.Site) is { } gone) problems.Add(gone);
         foreach (var part in craft.Parts.Select(p => p.Definition).DistinctBy(p => p.Id).Where(p => !IsPartAvailable(p.Id)))
             problems.Add($"{part.Name} has not been developed yet ({string.Join(" or ", Content.Parts.ProvidersOf(part.Id).Select(id => Content.Tech[id].Name))}).");
         if (cost > State.Funds) problems.Add($"Costs {Units.Count(cost)} {Content.Rules.Currency.Name}; the account holds {Units.Count(Math.Floor(State.Funds))}.");
@@ -159,7 +160,7 @@ public sealed partial class Campaign
         _phases = session.Bodies.Events?.States.Select(s => s.Phase).ToArray() ?? [];
         foreach (var e in session.Bodies.Events?.States ?? []) if (e.Phase == ScenarioEventPhase.Resolved) State.Flags["seen." + e.Id] = "true";
         foreach (string gone in Content.BodyNames.Where(n => session.System.Bodies.All(b => b.Name != n))) Lose(gone);
-        CloseEventSets(session.Bodies.Events?.States ?? []); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray(); Find(_bodies);
+        Met(session.Bodies, session.System.Bodies); CloseEventSets(session.Bodies.Events?.States ?? []); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray(); Find(_bodies);
         CountCraters(session); _wasLanded = session.Telemetry.Mode == VesselMode.Landed; _wasAt = session.Vessel.Parent.Name;
         _wasAbove = session.Telemetry.AltitudeDatum > _facts.AtmosphereTop; Record.Bodies.Add(_wasAt);
     }
@@ -255,7 +256,7 @@ public sealed partial class Campaign
             _generation = session.Bodies.Generation;
             var now = session.System.Bodies.Select(b => b.Name).ToArray();
             foreach (string gone in _bodies.Except(now)) { Lose(gone); Signal("bodyLost", gone); }
-            Find(now);
+            Find(now); Met(session.Bodies, session.System.Bodies); Strand();
             _bodies = now;
         }
     }

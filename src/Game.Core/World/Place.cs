@@ -26,8 +26,9 @@ public sealed record Place(string Id, string Name, string Body, double Latitude,
     }
     public bool Contains(CelestialBody body, in Vec3d bodyFixedDirection) => DistanceFrom(body, bodyFixedDirection) <= Radius;
 
+    /// <summary>The named places of a body. A world that has melted all over has none left.</summary>
     public static IReadOnlyList<Place> On(ContentDatabase content, CelestialBody body) =>
-        content.All<Place>("places").Where(p => p.Body == body.Name).ToArray();
+        body.Remade ? [] : content.All<Place>("places").Where(p => p.Body == body.Name).ToArray();
 
     /// <summary>The smallest named place covering a direction, for "you are here".</summary>
     public static Place? At(ContentDatabase content, CelestialBody body, Vec3d bodyFixedDirection) =>
