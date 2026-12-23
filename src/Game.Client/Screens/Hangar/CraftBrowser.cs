@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Numerics;
 using Game.Client.Ui;
@@ -125,10 +124,5 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
         return Kit.Button(entry.Stock ? "Use as a template" : "Open", new(190, 36), ButtonKind.Primary, entry.Design is not null);
     }
 
-    private void Delete(CraftEntry entry)
-    {
-        try { library.Delete(entry); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _problem = $"Could not delete: {ex.Message}"; }
-        _own = library.Own(); _chosen = null;
-    }
+    private void Delete(CraftEntry entry) { _problem = library.Delete(entry); _own = library.Own(); _chosen = null; }
 }

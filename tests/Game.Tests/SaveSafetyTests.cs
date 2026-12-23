@@ -4,6 +4,7 @@ using System.Linq;
 using Game.Client;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
+using Game.Client.Screens.Hangar;
 using Game.Core.Flight;
 using Xunit;
 
@@ -248,6 +249,33 @@ public sealed class SaveSafetyTests : IDisposable
         clock = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc); Later(career, .1); Assert.Contains(Directory.EnumerateFiles(Older(career)), f => f.Contains("20200101"));
         Assert.Equal(12, Kept(career));
     }
+    /// <summary>Going back first keeps the present state, which failed with the system's own words and a path where nothing can be written.</summary>
+    [Fact]
+    public void GoingBackWorksWhereNothingCanBeWritten()
+    {
+        var career = Begin(); Later(career); double time = career.State.TimeSeconds; Later(career); string folder = Path.GetDirectoryName(_store.FileOf(career.Folder))!; string[] before = Everything();
+        Writable(Older(career), false); Writable(folder, false);
+        Assert.Equal(time, _store.GoBack(CampaignWorld.Content, career.Folder, CareerStore.Backup).State.TimeSeconds); Assert.Equal(before, Everything());
+    }
+
+    /// <summary>What could not be kept at that moment is kept as soon as something would take its place.</summary>
+    [Fact]
+    public void GoingBackWithoutRoomForACopyLosesNothingLater()
+    {
+        var career = Begin(); Later(career); double time = career.State.TimeSeconds; Later(career); double left = career.State.TimeSeconds;
+        Directory.Delete(Older(career), true); File.WriteAllText(Older(career), "in the way"); var back = _store.GoBack(CampaignWorld.Content, career.Folder, CareerStore.Backup);
+        Assert.Equal(time, back.State.TimeSeconds); File.Delete(Older(career)); Later(back, .1); Later(back, .1); Later(back, .1);
+        Assert.Contains(_store.Earlier(career.Folder), e => Reopen(career, e.File).State.TimeSeconds == left);
+    }
+
+    [Fact]
+    public void ACraftThatCannotBeDeletedSaysWhyInPlainWords()
+    {
+        string folder = Path.Combine(_folder, "crafts"); var library = new CraftLibrary(folder, CampaignWorld.Content); library.Save(new("a", "Kite", [new("pod", "command-XS")]));
+        Writable(folder, false); Assert.Equal("It could not be deleted, because the game is not allowed to write in that folder.", library.Delete(Assert.Single(library.Own())));
+        Writable(folder, true); Assert.Null(library.Delete(Assert.Single(library.Own()))); Assert.Empty(library.Own());
+    }
+
     private string Older(Career career) => Path.Combine(Path.GetDirectoryName(_store.FileOf(career.Folder))!, "backups");
     private int Kept(Career career) => Directory.EnumerateFiles(Older(career)).Count();
 }
