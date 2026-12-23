@@ -8,7 +8,7 @@ namespace Game.Scripting;
 /// and if there is an obvious way out, name it.</summary>
 public sealed partial class ScriptMachine
 {
-    private const int LongestTrace = 20;
+    private const int LongestTrace = 12;
 
     // ---- where
 
@@ -45,7 +45,8 @@ public sealed partial class ScriptMachine
 
     private ScriptProblem Describe(ScriptTask task, ScriptError error)
     {
-        var trace = new List<string>(); string? file = null, source = null; int line = 0, level = Math.Max(1, error.Level), left = 0;
+        // Of a long way only the beginning and the end are told: they say which function goes round and round, and who called it first.
+        var trace = new List<string>(); var end = new List<(Prototype Code, int Line)>(); string? file = null, source = null; int line = 0, level = Math.Max(1, error.Level), left = 0;
         for (var co = task.Current; co is not null; co = co.Resumer)
         {
             for (int i = co.Depth - 1; i >= 0; i--)
@@ -53,10 +54,13 @@ public sealed partial class ScriptMachine
                 ref readonly Frame f = ref co.Frames[i]; if (f.Function is null || f.Function.Code.Chunk.IsLibrary) continue;
                 int at = LineOf(f); var code = f.Function.Code;
                 if (--level == 0) { file = code.Chunk.Name; line = at; source = code.Chunk.Line(at); }
-                if (trace.Count < LongestTrace) trace.Add($"{code.Chunk.Name}, line {at}, in {code.Describe()}"); else left++;
+                if (trace.Count < LongestTrace) { trace.Add(Step(code, at)); continue; }
+                end.Add((code, at)); if (end.Count > 3) { end.RemoveAt(0); left++; }
             }
         }
-        if (left > 0) trace.Add($"... and {Numbers.Grouped(left)} more");
+        if (left > 0) trace.Add($"... {Numbers.Grouped(left)} more ...");
+        foreach (var (code, at) in end) trace.Add(Step(code, at));
+        static string Step(Prototype code, int at) => $"{code.Chunk.Name}, line {at}, in {code.Describe()}";
         string message = error.Message;
         if (error.Value is { } value)
             message = value.Tag is ScriptString s ? s.ToString() : value.Tag is Table t && t.Get(ScriptString.Constant("message")).Tag is ScriptString inside ? inside.ToString()

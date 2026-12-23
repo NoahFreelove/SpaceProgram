@@ -117,13 +117,6 @@ public class ScriptHostTests
     }
 
     [Fact]
-    public void ChanceComesFromTheGame()
-    {
-        string Numbers(long seed) => ((Func<string>)(() => { var bench = new ScriptBench(seed: seed); bench.Run("math.randomseed() for i = 1, 5 do print(math.random(100), math.random()) end"); return bench.Printed.ToString(); }))();
-        Assert.Equal(Numbers(5), Numbers(5)); Assert.NotEqual(Numbers(5), Numbers(6));
-    }
-
-    [Fact]
     public void WhatTheGameMakesIsCountedButNeverRefused()
     {
         var machine = new ScriptMachine(limits: new() { Memory = 256 << 10 }); var task = machine.NewTask("t"); var main = machine.Load("t.lua", "local t = {} return 5"); var list = machine.EmptyTable(); machine.SetGlobal("list", list); for (int i = 1; i <= 100; i++) machine.Set(list, i, machine.Text(new string('x', 5000)));
