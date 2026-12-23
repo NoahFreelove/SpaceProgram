@@ -27,14 +27,15 @@ internal sealed partial class CareerPlayer
     }
 
     /// <summary>What this one is still wanted for once it has got there, m/s.</summary>
-    private double Keeps => _sortie?.Id switch { "a stone on a string" => 2400, "Goliath" or "the larger piece" => 1100, "Sable, light" => 300, _ => 500 };
+    /// <remarks>At Rust there is something extra for arriving with plenty, the ship at Veil goes on to Cinder, and at Goliath this player stops for less than the map says, wants a thousand left and has moons to see.</remarks>
+    private double Keeps => _sortie?.Id switch { "past Rust" => 2330, "a stone on a string" => 1600, "Goliath" or "the larger piece" => -290, _ => 300 };
 
     /// <summary>The careful look at what the instruments make of it and at what the craft has to do later. The others like the name.</summary>
     private bool Tempting(FlightSession f, StrayOffer offer)
     {
         double cost = offer.Detour.Cost; var reach = C.ReachOf(f, offer); if (reach == StrayReach.TooDear) return false; if (_clumsiness > 0) return _dice.NextDouble() < .5;
         bool wanted = C.State.Active.ContainsKey("lost-property"), likes = C.FavouredBy(f, offer.Stray.Kind) is not null;
-        return reach == StrayReach.Spare && cost <= C.SpareFor(f) - Keeps && cost <= (wanted ? likes ? 200 : 140 : likes ? 90 : 40);
+        return reach == StrayReach.Spare && cost <= C.SpareFor(f) - Keeps && cost <= (likes || wanted || Passed.Count == 0 ? 200 : 90);   // the first one ever is worth a look
     }
 
     /// <summary>Between worlds, after leaving and whenever the clock has been stopped.</summary>
