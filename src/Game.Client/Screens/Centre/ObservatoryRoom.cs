@@ -113,8 +113,10 @@ internal sealed class ObservatoryRoom : Room
     // ---- ours -----------------------------------------------------------
 
     private VesselRecord? Craft => Campaign.State.Vessels.GetValueOrDefault(_craft ?? "") ?? Campaign.State.Vessels.Values.FirstOrDefault();
-    private static string WhereIs(VesselRecord v) =>
-        v.DockedTo is { } host ? $"Docked to {host}, {(v.Landed ? "on" : "around")} {v.Body}" : v.Landed ? $"On the ground on {v.Body}" : v.Orbit is { IsHyperbolic: true } ? $"Leaving {v.Body}" : $"In orbit around {v.Body}";
+    private double Clock => Centre.Scene.Session.Clock.CurrentSeconds;
+    /// <param name="now">By the clock its orbit is reckoned in.</param>
+    internal static string WhereIs(VesselRecord v, double now) =>
+        v.DockedTo is { } host ? $"Docked to {host}, {(v.Landed ? "on" : "around")} {v.Body}" : v.Landed ? $"On the ground on {v.Body}" : v.Orbit is { IsHyperbolic: true } o ? $"{(o.MeanAnomalyAt(now) < 0 ? "Approaching" : "Leaving")} {v.Body}" : $"In orbit around {v.Body}";
 
     private void ListCraft(Vector2 min, Vector2 size)
     {
@@ -136,7 +138,7 @@ internal sealed class ObservatoryRoom : Room
                 list.Disc(a + new Vector2(29, 23), 2.8f, Theme.Color(Theme.Text));
             }
             list.Text(Fonts.Strong, a + new Vector2(44, 20), Fonts.Strong.Fit(v.Name, width - 54), Theme.Color(Theme.Text), new(0, .5f));
-            list.Text(Fonts.Small, a + new Vector2(44, 39), Fonts.Small.Fit(WhereIs(v), width - 54), Theme.Color(Theme.Dim), new(0, .5f));
+            list.Text(Fonts.Small, a + new Vector2(44, 39), Fonts.Small.Fit(WhereIs(v, Clock), width - 54), Theme.Color(Theme.Dim), new(0, .5f));
         }
         EndScroll(origin, n * 62);
     }
@@ -152,7 +154,7 @@ internal sealed class ObservatoryRoom : Room
         }
         float x = min.X + 24, y = min.Y + 26, width = size.X - 48, side = 236;
         canvas.Text(Fonts.Big, new(x, y), Fonts.Big.Fit(v.Name, width), Theme.Color(Theme.Text));
-        canvas.Text(Fonts.Body, new(x, y + 38), WhereIs(v), Theme.Color(Theme.Orbit)); y += 74;
+        canvas.Text(Fonts.Body, new(x, y + 38), WhereIs(v, Clock), Theme.Color(Theme.Orbit)); y += 74;
         float bottom = min.Y + size.Y - 66; DrawOrbit(canvas, new(x, y), new(x + width - side - 20, bottom), v);
         float fx = x + width - side, fy = y;
         void Fact(string label, string value) { fy = Kit.Row(canvas, new(fx, fy), side, label, value); }
@@ -226,7 +228,7 @@ internal sealed class ObservatoryRoom : Room
         // Where it is now, from the mean anomaly; a few fixed-point steps are plenty for a dot on a drawing.
         if (!o.IsHyperbolic)
         {
-            double mean = o.MeanAnomalyAtEpoch + o.MeanMotion * (Centre.Scene.Session.Clock.CurrentSeconds - o.EpochSeconds), e = mean;
+            double mean = o.MeanAnomalyAtEpoch + o.MeanMotion * (Clock - o.EpochSeconds), e = mean;
             for (int i = 0; i < 30; i++) e = mean + o.Eccentricity * Math.Sin(e);
             double a = 2 * Math.Atan2(Math.Sqrt(1 + o.Eccentricity) * Math.Sin(e / 2), Math.Sqrt(1 - o.Eccentricity) * Math.Cos(e / 2)),
                 r = p / (1 + o.Eccentricity * Math.Cos(a));

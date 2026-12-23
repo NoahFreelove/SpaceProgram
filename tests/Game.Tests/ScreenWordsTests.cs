@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Core;
+using Game.Client.Flight;
+using Game.Client.Screens;
+using Game.Client.Screens.Centre;
+using Game.Core.Flight;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Game.Tests;
+
+/// <summary>What the screens say, against what is true.</summary>
+[Collection(nameof(HudLayoutTests))]
+public sealed class ScreenWordsTests(ITestOutputHelper output)
+{
+    /// <summary>Everything the instruments say about a flight once they have settled.</summary>
+    private IReadOnlyList<string> Read(ScreenProbe probe, FlightSession flight)
+    { using var screen = new FlightScreen(probe.Services, flight); probe.Frame(screen, 40); output.WriteLine(string.Join(" | ", probe.Said)); return probe.Said; }
+
+    [Fact]
+    public void AnEngineShutDownByHandIsNotABurnedOutOne()
+    {
+        using var probe = new ScreenProbe(); var flight = TestWorld.Flight(LaunchKind.Orbit); flight.Controls.Throttle = 1; flight.Tick(); var engine = flight.Active.Engines.Single().Part.Id; Assert.True(flight.SetThrustLimit(engine, 0));
+        flight.Plan.Add(new(flight.Clock.TickCount + 60000, new Vec3d(5000, 0, 0))); for (int i = 0; i < 50; i++) flight.Tick(); Assert.True(flight.Telemetry.StageFuelKg > 15000);
+        var said = Read(probe, flight); Assert.Contains("Shut down", said); Assert.Contains("Engine shut down", said); foreach (string wrong in new[] { "Burned out", "Flameout", "No fuel" }) Assert.DoesNotContain(wrong, said);
+        Assert.False(flight.StageSpent); Assert.True(flight.SetThrustLimit(engine, 1)); flight.Tick(); Assert.DoesNotContain("Shut down", Read(probe, flight));
+    }
+
+    [Fact]
+    public void ABurnThatNeedsMoreFuelThanThereIsSaysSo()
+    {
+        using var probe = new ScreenProbe(); var flight = TestWorld.Flight(LaunchKind.Orbit); flight.Plan.Add(new(flight.Clock.TickCount + 60000, new Vec3d(9000, 0, 0))); flight.Tick();
+        var said = Read(probe, flight); Assert.Contains("Not enough fuel", said); Assert.DoesNotContain("No fuel", said);
+    }
+
+    [Fact]
+    public void SpeedIsNamedAfterWhatItIsMeasuredAgainst()
+    {
+        using var probe = new ScreenProbe(); var flight = DockingFlightTests.Meet("top", 40, 0); flight.Controls.Frame = SpeedFrame.Target; Assert.Contains("CLOSING SPEED", Read(probe, flight));
+        flight.Target = null; flight.Tick(); var said = Read(probe, flight); Assert.Contains("ORBITAL SPEED", said); Assert.DoesNotContain("CLOSING SPEED", said);
+    }
+
+    [Theory, InlineData(900, "Approaching Luna"), InlineData(-900, "Leaving Luna")]
+    public void ACraftOnItsWayInIsNotLeaving(double down, string expected)
+    {
+        var flight = CockpitTests.AboveLuna(900000, down, 300); Assert.Equal(expected, SaveStore.SituationOf(flight));
+        Assert.Equal(expected, ObservatoryRoom.WhereIs(new("Far", "Luna", false, 0, 0, flight.Telemetry.Orbit!.Elements, [], 0, 0, 0, new()), flight.Clock.CurrentSeconds));
+    }
+}

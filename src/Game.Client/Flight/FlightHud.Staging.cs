@@ -78,7 +78,7 @@ internal sealed partial class FlightHud
                 new(0, .5f));
             return;
         }
-        canvas.Text(Fonts.Small, new(x, a.Y + 32), stage.DeltaV > 0 ? Format.DeltaV(stage.DeltaV) : "Burned out", Theme.Color(Theme.Dim), new(0, .5f));
+        canvas.Text(Fonts.Small, new(x, a.Y + 32), stage.DeltaV > 0 ? Format.DeltaV(stage.DeltaV) : session.EnginesOff ? "Shut down" : "Burned out", Theme.Color(Theme.Dim), new(0, .5f));
         if (stage.BurnSeconds > 0)
             canvas.Text(Fonts.Small, new(right, a.Y + 32), CalendarOf(session).Duration(Math.Ceiling(stage.BurnSeconds)), Theme.Color(Theme.Dim),
                 new(1, .5f));

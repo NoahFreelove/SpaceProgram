@@ -74,9 +74,12 @@ internal sealed partial class FlightHud
         canvas.Label(new(x, top), "Burn remaining", dim);
         canvas.Text(Fonts.Number, new(x, min.Y + 25), Format.DeltaV(m.RemainingDeltaV), Theme.Color(Theme.Text));
         Kit.SegmentedBar(canvas, new(x + 118, min.Y + 28), new(112, 7), m.RemainingDeltaV / Math.Max(m.TotalDeltaV, 1e-6), Theme.Accent, 8);
-        canvas.Label(new(x + 118, top), "Burn time", dim);
-        canvas.Text(Fonts.Strong, new(x + 230, top), possible ? calendar.Duration(Math.Ceiling(m.BurnSeconds)) : "No fuel",
-            Theme.Color(possible ? Theme.Text : Theme.Danger), new(1, 0));
+        if (possible)
+        {
+            canvas.Label(new(x + 118, top), "Burn time", dim);
+            canvas.Text(Fonts.Strong, new(x + 230, top), calendar.Duration(Math.Ceiling(m.BurnSeconds)), Theme.Color(Theme.Text), new(1, 0));
+        }
+        else canvas.Text(Fonts.Strong, new(x + 118, top), session.EnginesOff ? "Engine shut down" : session.Telemetry.TotalDeltaV > 0 ? "Not enough fuel" : "No fuel", Theme.Color(Theme.Danger));
         canvas.Label(new(x + 252, top), m.Started ? "Node" : late ? "Late by" : "Ignition in", dim);
         var color = late && !burning && !m.Started ? Theme.Warning : Theme.Accent;
         canvas.Text(Fonts.Number, new(x + 252, min.Y + 25), calendar.Duration(Math.Abs(m.Started ? m.TimeToNode : m.TimeToIgnition)), Theme.Color(color));

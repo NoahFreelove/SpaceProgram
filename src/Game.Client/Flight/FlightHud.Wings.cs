@@ -16,7 +16,7 @@ internal sealed partial class FlightHud
     private void DrawSpeed(FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 min, Vector2 size)
     {
         var canvas = Kit.BeginPanel("speed", min, size); float x = min.X + 14, width = size.X - 34; var c = session.Controls;
-        string name = c.Frame switch { SpeedFrame.Surface => "Surface speed", SpeedFrame.Orbit => "Orbital speed", _ => "Closing speed" };
+        string name = c.Frame switch { SpeedFrame.Surface => "Surface speed", SpeedFrame.Target when target is not null => "Closing speed", _ => "Orbital speed" };
         double speed = c.Frame switch
         {
             SpeedFrame.Surface => t.SurfaceSpeed, SpeedFrame.Target when target is not null => target.RelativeVelocity.Length, _ => t.OrbitalSpeed,
