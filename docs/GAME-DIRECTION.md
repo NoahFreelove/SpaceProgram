@@ -47,8 +47,8 @@ The career can be played from the first morning to the epilogue on all three end
 rendezvous and docking are planned on the map. The game looks after itself when something fails (see *Failures and
 saves* below) and comes as a [package](../tools/package_linux.sh) that needs nothing installed.
 
-What matters most next: a person at the controls; something other than another long flight in Act III; the way to the
-Visitor in the trip planner; Intel and AMD graphics.
+What matters most next: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
+something to do on the way between worlds; Intel and AMD graphics.
 
 ## Code layout
 
