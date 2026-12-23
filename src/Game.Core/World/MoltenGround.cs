@@ -21,6 +21,9 @@ public static class MoltenGround
     /// <summary>When it has cooled down to a temperature, s.</summary>
     public static double Until(double temperature) => Pace * (Math.Pow(Fresh / temperature, 3) - 1);
 
+    /// <summary>Angle from where it was struck to which the fire has come, rad. It runs over the old ground: the new world is a little larger.</summary>
+    public static double Reach(WorldCollision c, string world, double seconds) { ArgumentNullException.ThrowIfNull(c); return Front * seconds / (world == c.Larger ? c.OldRadius : c.OldFarRadius); }
+
     /// <summary>The collision that melted a world last, or null if the ground is what it always was.</summary>
     public static WorldCollision? Of(BodyStateController bodies, CelestialBody body)
     {

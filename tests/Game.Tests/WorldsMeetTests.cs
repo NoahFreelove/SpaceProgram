@@ -23,7 +23,12 @@ public sealed class WorldsMeetTests(ITestOutputHelper output)
     internal static (FlightSession Flight, List<FlightEvent> Log) Soon(StartWay way, double altitude)
     {
         var f = FlightSession.Begin(TestWorld.Content, TestWorld.World, FlightStartTests.Lander(), new FlightStart("sol", "Terra", way) { Altitude = altitude }).Session; var log = new List<FlightEvent>(); f.EventRaised += log.Add;
-        f.Bodies.AddEvents(EventScenario.LoadFromJson("""{"events":[{"id":"soon","trigger":{"type":"atTime","seconds":""" + (f.Clock.CurrentSeconds + 1).ToString("R") + """},"effects":[{"type":"promoteNBody","bodies":["Terra","Luna"],"aim":{"body":"Luna","at":"Terra","afterSeconds":3000,"impactParameter":0.6}}]}]}""", f.System)); return (f, log);
+        SendLuna(f); return (f, log);
+    }
+    /// <summary>Luna is on her way, and will be there in fifty minutes.</summary>
+    internal static void SendLuna(FlightSession f)
+    {
+        f.Bodies.AddEvents(EventScenario.LoadFromJson("""{"events":[{"id":"soon","trigger":{"type":"atTime","seconds":""" + (f.Clock.CurrentSeconds + 1).ToString("R") + """},"effects":[{"type":"promoteNBody","bodies":["Terra","Luna"],"aim":{"body":"Luna","at":"Terra","afterSeconds":3000,"impactParameter":0.6}}]}]}""", f.System));
     }
     /// <summary>Holds the warp key down until two worlds have met, and says how fast the clock ran at most.</summary>
     internal static long Wait(FlightSession f, List<FlightEvent> log, int patience = 60000)
