@@ -95,6 +95,13 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         Assert.Equal(!lifts, verdict is { Bad: true }); Assert.Null(choice.Verdict(StartWay.Orbit));
     }
 
+    [Fact]
+    public void LegsAboveOtherStagesAreMentionedOnTheWayDown()
+    {
+        using var probe = new ScreenProbe(capture: true); var (screen, flown) = Open(probe); using var _ = screen; screen.Choice.Pick(screen.Choice.System, screen.Choice.System.System["Luna"]); screen.Go(StartWay.Descent); Assert.Contains("legs", flown[0].Note);
+        screen.Take(FlightStartTests.Lander(true), "Lander"); screen.Go(StartWay.Descent); Assert.Null(flown[1].Note);
+    }
+
     /// <summary>For reading: what the screen says about every ready-made craft on every world.</summary>
     [Fact]
     public void EveryReadyMadeCraftHasAnAnswerForEveryWorld()

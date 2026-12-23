@@ -58,15 +58,15 @@ public static class StartPlan
     /// <summary>How high the star stands over a spot, in degrees.</summary>
     public static double SunHeight(CelestialBody body, in Vec3d direction, double time)
     {
-        var root = body; while (root.Parent is { } p) root = p; if (root == body) return 90;
-        Vec3d up = body.Rotation?.ToParentRelative(direction, time) ?? direction, sun = (root.AbsolutePosition(time) - body.AbsolutePosition(time)).Normalized();
+        var star = FlightStart.SunOf(body); if (star == body) return 90;
+        Vec3d up = body.Rotation?.ToParentRelative(direction, time) ?? direction, sun = (star.AbsolutePosition(time) - body.AbsolutePosition(time)).Normalized();
         return Math.Asin(Math.Clamp(Vec3d.Dot(up, sun), -1, 1)) * 180 / Math.PI;
     }
 
     /// <summary>The first time at or after zero at which the star stands as asked, or as nearly so as it does there within a day.</summary>
     public static double TimeFor(CelestialBody body, in Vec3d direction, StartHour hour)
     {
-        if (body.Rotation is not { } spin || body.Parent is null) return 0;
+        if (body.Rotation is not { } spin || FlightStart.IsStar(body)) return 0;
         if (hour == StartHour.Daylight && SunHeight(body, direction, 0) >= 12) return 0;
         var planet = body; while (planet.Parent is { Parent: not null } p) planet = p;
         // A day as the sun counts it, which goes round once a year more or less often than the stars do.
@@ -94,9 +94,8 @@ public static class StartPlan
     {
         double radius = body.Radius + start.Altitude!.Value, tilt = start.Inclination * Math.PI / 180;
         OrbitalElements At(double node) => new(radius, 0, tilt, node, 0, 0, time, body.GravitationalParameter);
-        if (body.Parent is null) return At(0);
-        var root = body; while (root.Parent is { } p) root = p;
-        Vec3d sun = root.AbsolutePosition(time) - body.AbsolutePosition(time); var first = OrbitalMechanics.ToStateVectors(At(0) with { Inclination = 0 }, time);
+        if (FlightStart.IsStar(body)) return At(0);
+        Vec3d sun = FlightStart.SunOf(body).AbsolutePosition(time) - body.AbsolutePosition(time); var first = OrbitalMechanics.ToStateVectors(At(0) with { Inclination = 0 }, time);
         double noon = Math.Atan2(Vec3d.Dot(sun, first.Velocity.Normalized()), Vec3d.Dot(sun, first.Position.Normalized()));
         return At(OrbitalMechanics.Wrap2Pi(noon - Math.PI / 4));
     }

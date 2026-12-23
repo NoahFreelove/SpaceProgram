@@ -92,7 +92,7 @@ internal sealed class GlobeView(GameServices services)
 
     internal void Render()
     {
-        if (Body is not { } body || _look is not { } look) return; var renderer = services.Renderer; var turned = Orientation; bool star = body.Parent is null; double radius = body.Radius;
+        if (Body is not { } body || _look is not { } look) return; var renderer = services.Renderer; var turned = Orientation; bool star = FlightStart.IsStar(body); double radius = body.Radius;
         Vec3d sun = star ? Vec3d.Zero : turned.Rotate(new Vec3d(-.62, .42, .66)).Normalized() * SunDistance; _ground = BodyGround.Of(body, look, _world!, _ground);
         renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? Starlight : 1, 1.6f));
         renderer.DrawPlanet(new(body.Name, Vec3d.Zero, QuatD.Identity, radius, look) { Ground = _ground }); renderer.EndFrame();

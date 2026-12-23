@@ -47,10 +47,15 @@ public sealed record FlightStart(string System, string Body, StartWay Way)
     public static bool HasGround(CelestialBody body) => body.Terrain is not null;
     public static bool Allows(CelestialBody body, StartWay way) => way == StartWay.Orbit || HasGround(body);
 
+    /// <summary>Whether this is a star, which everything else goes round.</summary>
+    public static bool IsStar(CelestialBody body) => body.Parent is null;
+    /// <summary>The star that makes a world's days; the star itself for a star.</summary>
+    public static CelestialBody SunOf(CelestialBody body) { while (!IsStar(body)) body = body.Parent!; return body; }
+
     // ---- in orbit --------------------------------------------------------
 
     /// <summary>A star is best looked at from further off than a planet.</summary>
-    public static double LowestAltitude(CelestialBody body) => body.Parent is null ? body.Radius : TransferEstimates.LowOrbitRadius(body) - body.Radius;
+    public static double LowestAltitude(CelestialBody body) => IsStar(body) ? body.Radius : TransferEstimates.LowOrbitRadius(body) - body.Radius;
     /// <summary>High enough to see the whole world, and still well inside its pull.</summary>
     public static double HighestAltitude(CelestialBody body)
     {

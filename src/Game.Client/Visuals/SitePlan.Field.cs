@@ -15,7 +15,7 @@ internal sealed partial class SitePlan
 
     private void Deck()
     {
-        const double y = .03, square = 6.1, eighth = Math.PI / 4; double flat = DeckReach * Math.Cos(eighth / 2);
+        const double y = .045, square = 6.1, eighth = Math.PI / 4; double flat = DeckReach * Math.Cos(eighth / 2);
         var steel = Large[SiteFinishes.Steel]; var orange = Large[SiteFinishes.Orange]; var seam = Large[SiteFinishes.Dark];
         // Eight plates round the square launch table. Their edges are where they were bolted together.
         double Outer(double a) { double off = Math.Abs(Math.IEEERemainder(a, eighth)); return flat / Math.Cos(off); }

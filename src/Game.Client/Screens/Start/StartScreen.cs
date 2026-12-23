@@ -40,7 +40,8 @@ internal sealed partial class StartScreen : IScreen
     {
         _services = services; Request = request; Choice = Remembered(services, request); Overlays = new(services); _globe = new(services); Meet();
     }
-    private void Meet() => _globe.Show(Choice.System.Definition, Choice.Body, StartChoice.BestSide(_services.Content, Choice.Body));
+    /// <summary>Turns to the world that was chosen.</summary>
+    internal void Meet() => _globe.Show(Choice.System.Definition, Choice.Body, StartChoice.BestSide(_services.Content, Choice.Body));
     /// <summary>Another craft for the same start.</summary>
     internal void Take(CraftLoadout loadout, string name) { Request = Request with { Loadout = loadout, Name = name }; Choice.Craft = loadout; }
 
@@ -55,7 +56,7 @@ internal sealed partial class StartScreen : IScreen
     public void Render(double alpha)
     {
         // Pictures are painted into the window itself, before what shall be seen in it.
-        if (_painting) { var pictures = WorldPictures.For(_services); _painting = pictures.PaintNext(Choice.Systems); while (_painting && _services.IsCapture) _painting = pictures.PaintNext(Choice.Systems); }
+        if (_painting) { var pictures = WorldPictures.For(_services); _painting = pictures.PaintNext(Choice.Systems); while (_painting && _services.Renderer.WaitForTerrain) _painting = pictures.PaintNext(Choice.Systems); }
         Vector2 screen = _services.Ui.Size; float left = Margin + LeftWidth, right = screen.X - Margin - RightWidth; bool ringed = Flight.FlightView.AppearanceOf(_services.Content, Choice.Body).Rings is not null;
         _globe.Middle = new((left + right) / 2 / screen.X, .5f); double share = Math.Min(.4, (right - left) / screen.Y * (ringed ? .26 : .45));
         // The whole orbit has to be seen while its height is chosen.
@@ -167,7 +168,8 @@ internal sealed partial class StartScreen : IScreen
         try { begun = FlightSession.Begin(services.Content, choice.System.Definition, request.Loadout, start, request.Name, choice.Events); }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException) { return ex.Message; }
         services.Settings.LastStart = start; if (!services.IsCapture) services.Settings.Save();
-        request.Fly(begun.Session, begun.Held ? "It cannot stand by itself on this ground. A stand holds it until the engines take the weight." : way != StartWay.Orbit ? choice.AboutSpot(way) : null); return null;
+        request.Fly(begun.Session, begun.Held ? "It cannot stand by itself on this ground. A stand holds it until the engines take the weight."
+            : way == StartWay.Orbit ? null : choice.AboutSpot(way) ?? (way == StartWay.Descent && choice.LegsAreHigherUp ? "Its legs are further up. Drop the stages below them before you land." : null)); return null;
     }
     private void Back() { if (Current != Page.Ways) Current = Page.Ways; else Request.Back(); }
 

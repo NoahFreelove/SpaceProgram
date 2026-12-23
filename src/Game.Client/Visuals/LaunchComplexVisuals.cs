@@ -114,7 +114,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
                 if (s.Node > 0) { var (p, q, scale) = site.ServiceModel!.Nodes[s.Node - 1](site.Release); pose = new(at + orientation.Rotate(p), orientation * q, scale); }
                 Section(s, pose, dark, near);
             }
-            Lights(site, at, orientation, dark, distance, time);
+            Lights(site, at, orientation, dark, StartPlan.IsFieldPad(definition) ? .4f : 1, distance, time);
         }
     }
 
@@ -126,15 +126,15 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         services.Renderer.DrawMesh(s.Mesh, material, place);
     }
 
-    private void Lights(Site site, in Vec3d at, in QuatD orientation, float dark, double distance, double time)
+    private void Lights(Site site, in Vec3d at, in QuatD orientation, float dark, float strength, double distance, double time)
     {
         if (dark > .05f)
             for (int i = 0; i < site.Lamps.Length; i++)
             {
                 // The first lamps are the big flood racks; the rest are work lights on the tower.
                 bool flood = i < site.BaseLamps!.Length; var lamp = site.Lamps[i]; Vec3d place = at + orientation.Rotate(new Vec3d(lamp.X, lamp.Y, lamp.Z));
-                services.Renderer.DrawSprite(new Sprite(place, flood ? 5.5f : 1.6f, new Vector4(new Vector3(1.0f, .94f, .82f) * (flood ? 1.5f : 1.1f), dark), 3, 0, SpriteShape.Flare), SpriteBlend.Additive);
-                if (distance < 3000) EffectLight.Add(services.Renderer, place, new Vector3(1.0f, .93f, .80f) * (dark * (flood ? .62f : .22f)), flood ? 170 : 26);
+                services.Renderer.DrawSprite(new Sprite(place, flood ? 5.5f : 1.6f, new Vector4(new Vector3(1.0f, .94f, .82f) * (strength * (flood ? 1.5f : 1.1f)), dark), 3, 0, SpriteShape.Flare), SpriteBlend.Additive);
+                if (distance < 3000) EffectLight.Add(services.Renderer, place, new Vector3(1.0f, .93f, .80f) * (dark * strength * (flood ? .62f : .22f)), flood ? 170 : 26);
             }
         // Obstruction beacons blink day and night, slightly out of step.
         for (int i = 0; i < site.Beacons.Length && distance < 40000; i++)

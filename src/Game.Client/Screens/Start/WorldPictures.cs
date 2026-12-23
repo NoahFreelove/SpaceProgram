@@ -41,7 +41,7 @@ internal sealed class WorldPictures
         double share = (ringed ? .30 : .47) * side / renderer.Height; _globe.Share = share; _globe.Show(world, body, StartChoice.BestSide(_services.Content, body)); _globe.Render();
         // The ground arrives a tile at a time.
         if (renderer.TilesMissing > 0 && ++_tries < Patience) return;
-        _tries = 0; var pixels = renderer.ReadSquare(renderer.Width / 2, renderer.Height / 2, side, Size); CutOut(pixels, (float)(share * renderer.Height / Oversampled), ringed || body.Atmosphere is not null || body.Parent is null);
+        _tries = 0; var pixels = renderer.ReadSquare(renderer.Width / 2, renderer.Height / 2, side, Size); CutOut(pixels, (float)(share * renderer.Height / Oversampled), ringed || body.Atmosphere is not null || FlightStart.IsStar(body));
         _images[key] = _services.Ui.CreateImage(Size, Size, pixels);
     }
 

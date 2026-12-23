@@ -52,11 +52,15 @@ internal sealed class StartChoice
 
     private static SystemWorlds Worlds(WorldDefinition world)
     {
-        var system = world.Build(); var groups = new List<WorldGroup> { new([system.Root]) };
+        var system = world.Build(); var groups = new List<WorldGroup>(); Add(system.Root); return new(world, system, groups);
         // Nearest the star first. What goes round a planet stands beside it, and so does what goes round that.
-        IEnumerable<CelestialBody> With(CelestialBody body) => new[] { body }.Concat(body.Children.OrderBy(c => c.Orbit!.Value.SemiMajorAxis).SelectMany(With));
-        groups.AddRange(system.Root.Children.OrderBy(c => c.Orbit!.Value.SemiMajorAxis).Select(c => new WorldGroup([.. With(c)])));
-        return new(world, system, groups);
+        IEnumerable<CelestialBody> Outwards(CelestialBody body) => body.Children.OrderBy(c => c.Orbit!.Value.SemiMajorAxis);
+        IEnumerable<CelestialBody> With(CelestialBody body) => Outwards(body).SelectMany(With).Prepend(body);
+        void Add(CelestialBody body)
+        {
+            if (!FlightStart.IsStar(body)) { groups.Add(new([.. With(body)])); return; }
+            groups.Add(new([body])); foreach (var child in Outwards(body)) Add(child);
+        }
     }
 
     internal void Pick(SystemWorlds system, CelestialBody body)
@@ -69,7 +73,7 @@ internal sealed class StartChoice
 
     internal bool Allows(StartWay way) => FlightStart.Allows(Body, way);
     /// <summary>Why there is only the orbit, or null.</summary>
-    internal string? WhyOnlyOrbit => FlightStart.HasGround(Body) ? null : Body.Parent is null ? "A star has no ground, and nothing that lands on one comes back." : "There is no ground here, only gas that gets thicker all the way down.";
+    internal string? WhyOnlyOrbit => FlightStart.HasGround(Body) ? null : FlightStart.IsStar(Body) ? "A star has no ground, and nothing that lands on one comes back." : "There is no ground here, only gas that gets thicker all the way down.";
 
     internal FlightStart For(StartWay way)
     {
@@ -118,7 +122,7 @@ internal sealed class StartChoice
     internal static string InWords(StartHour hour) => hour switch { StartHour.Dawn => "at dawn", StartHour.Noon => "at noon", StartHour.Dusk => "at dusk", StartHour.Night => "at night", _ => "by day" };
     internal static string Span(double seconds) => seconds < 5400 ? $"{seconds / 60:0} minutes" : seconds < 48 * 3600 ? $"{seconds / 3600:0.0} hours" : $"{seconds / 86400:0} days";
 
-    internal string Kind => Body.Parent is null ? "Star" : !FlightStart.HasGround(Body) ? "Gas giant" : Body.Parent.Parent is null ? "Planet" : $"Moon of {Body.Parent.Name}";
+    internal string Kind => FlightStart.IsStar(Body) ? "Star" : !FlightStart.HasGround(Body) ? "Gas giant" : FlightStart.IsStar(Body.Parent!) ? "Planet" : $"Moon of {Body.Parent!.Name}";
     /// <summary>The first thing the planetarium says about the world. "Home." alone would be a little short.</summary>
     internal string Sentence
     {
@@ -155,6 +159,8 @@ internal sealed class StartChoice
         var above = CraftFigures.Of(Craft.Assembly, here, true).Stages; int first = Enumerable.Range(0, above.Count).FirstOrDefault(i => above[i].DeltaV > 0); double has = above.Sum(s => s.DeltaV) - above[first].DeltaV + figures.Stages[first].DeltaV, takes = StartPlan.WayUp(Body);
         return has < takes ? ($"It can lift off, but not reach orbit. That takes about {Round(takes):N0} m/s, and it has {Round(has):N0}.", false) : null;
     }
+    /// <summary>Whether something has to come off before the craft can stand on its legs.</summary>
+    internal bool LegsAreHigherUp => Craft is { HasLandingGear: true } craft && craft.Parts.Where(p => p.Definition.Kind == PartKind.LandingLeg).Select(p => p.Pose.Position.Y).DefaultIfEmpty(0).Min() is var legs && craft.Parts.Any(p => p.Definition.Kind == PartKind.Decoupler && p.Pose.Position.Y < legs);
     private static double Round(double speed) => Math.Round(speed / 50) * 50;
 
     // ---- what else happens ---------------------------------------------------
