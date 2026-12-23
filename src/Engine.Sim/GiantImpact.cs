@@ -30,7 +30,7 @@ public readonly record struct GiantImpactOutcome(CollisionKind Kind, double Larg
 
 /// <summary>
 /// The scaling laws for collisions between planets: Leinhardt and Stewart 2012 (ApJ 745:79) for who keeps what, Genda, Kokubo and Ida 2012
-/// (ApJ 744:137) for the speed above which a graze goes on, and the disk mass of Canup 2008 (Icarus 196:518). See PRECISION.md §90.
+/// (ApJ 744:137) for the speed above which a graze goes on, and the disk mass of Canup 2008 (Icarus 196:518). See PRECISION.md §91.
 /// </summary>
 /// <remarks>The worlds of this game are ten times as dense as real ones. The laws measure size by the radius the total mass would have at the
 /// density of water, so a real density of <see cref="LikeDensity"/> is put in its place: then only ratios of mass, radius and speed count.</remarks>
@@ -89,7 +89,7 @@ public static class GiantImpact
 
     /// <summary>Speed above which a graze goes on, in mutual escape speeds: Genda's (16).</summary>
     /// <remarks>The preprint prints the difference of the masses to the first power. Only its square gives back the speeds they measured, so
-    /// it is squared here (PRECISION.md §90).</remarks>
+    /// it is squared here (PRECISION.md §91).</remarks>
     public static double MergingSpeed(double gamma, double impactParameter)
     {
         double uneven = Math.Pow((1 - gamma) / (1 + gamma), 2), steep = Math.Pow(1 - impactParameter, 2.5); return 2.43 * uneven * steep - .0408 * uneven + 1.86 * steep + 1.08;

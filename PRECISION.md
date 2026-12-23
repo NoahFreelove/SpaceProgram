@@ -3830,3 +3830,42 @@ Light only: nothing here is read by the simulation, and every length stays a dou
   `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
 - **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
   95th of a hundred 3.0; close to a sun 0.5.
+
+## §90 — What an impact does to craft (2026-12-23)
+
+`BlastPhysics` holds the physics and `FlightSession.Blast` deals it out; both the rules and the picture use the same arrival times.
+
+- **Source.** Collins, Melosh and Marcus, "Earth Impact Effects Program", Meteoritics and Planetary Science 40 (2005) 817, checked against the paper:
+  heat (34, 35) with a luminous part of 3e-3 and a fireball at 3000 K; magnitude and its loss with distance (40, 41); depth of the thrown rock (47); pressure
+  of the front (54, 57) with p_x = 75 kPa at r_x = 290 m for a kiloton. What an intensity means in ground speed: Wald and others, Earthquake Spectra 15 (1999) 557.
+- **Thinner air** is not in that paper. Sachs's scaling is used: the pressure goes with that of the air, distances with the cube root of energy over pressure. No air, no front.
+- **Energy** comes from the crater, with the quarter-power law that dug it turned round, so a crater from a file and one from a rock weigh the same.
+- **What breaks.** There is one damage model. A front of 7 kPa counts as a knock of 1 m/s, so that a tank gives way at 35 kPa; the paper's table puts the collapse of buildings at 23 to 43 kPa.
+  Heat goes into the same skin temperatures as in the air, stones break the part they hit by its impact rating, and rock deeper than 10 cm buries.
+- **Chance.** Which part a stone hits is drawn from the master seed, the tick of the impact and the name of the craft. Nothing is drawn from a clock or a shared stream, so a save in the middle gives the same hits.
+- **Where it ends**, for the 800 m crater of First Light and a lander of 20 parts: on Terra nothing is left within 8 km, parts break to 10 km, beyond 12 km it is a fright. On Rust stones reach 25 km, on Luna 12 km.
+  At the Cape, 56 km from that crater, the front has 2.4 kPa and breaks nothing.
+
+## §91 — Two worlds that touch (2026-12-23)
+
+`GiantImpact` says who keeps what, `BodyStateController.Collisions` turns that into bodies and pieces, `CollisionCourse` finds the push that brings two worlds together.
+
+- **Sources**, each checked against the paper. Leinhardt and Stewart, ApJ 745 (2012) 79: size of the largest rest (5, 44), share of the smaller world that takes part (11, 12), corrections for angle and
+  ratio of masses (15, 23), strength against gravity (28) with c* = 1.9 and mu-bar = 0.36 for planets, the graze seen from the smaller world (46 to 52), merging speed (53).
+  Genda, Kokubo and Ida, ApJ 744 (2012) 137, equation 16: the speed above which a graze goes on. Canup, Icarus 196 (2008) 518: mass of the disk, good to a factor of two.
+  Lock and others, JGR Planets 123 (2018) 910, section 2.3: a molten world shines at about 2300 K.
+- **A printing error.** The preprint of Genda gives its measure of unequal masses to the first power. That contradicts the speeds in the same paper: for a ratio of 1:2 at 30 degrees they measured 1.43 escape speeds,
+  the formula as printed says 1.54, with the square 1.43. The square is used, and `GiantImpactTests` holds it to their numbers.
+- **Against Leinhardt's Table 1** the share that takes part agrees to rounding, the energy that scatters half within a factor of 1 to 3, worst for small bodies at a flat angle. That is the spread the paper gives itself.
+- **Density.** Worlds here are ten times as dense as real ones. The laws use density only through a reference radius, so that is taken at a real density. Ratios of mass and radius and the speed in escape speeds decide, and a collision looks as it would at full size.
+- **Conserved.** Mass, centre of mass and momentum of the two worlds and all pieces, on the very tick: mass to 4e-15, centre to 3e-9 of the distance at contact, momentum to 3e-12 of the speed. Limits in the tests are 1e-13 and 1e-6 or tighter.
+  Pieces are drawn in opposite pairs for this. **Energy** can only be lost: what is missing afterwards is the heat, and is never below zero. **Angular momentum is not conserved exactly**: it goes into spin and ring,
+  but no world may spin faster than half the speed at which its equator would lift, and what is above that is dropped.
+- **Pieces.** At most 640 unless an event asks for another number, never more than the engine's 2048. A piece stands for a cloud of rocks and is drawn no wider than 0.4 % of the larger world. Pieces that go round a star are marked
+  as scattered: they do not hold passing craft to 100x, as a ring does, because hundreds of them over ten thousand million metres are nothing to fly round.
+- **New ground.** If the heat would melt more than 100 m of rock (1.5 MJ/kg) all over, nothing of the old surface is left: other terrain, no sea, no named places. The air stays, which is kind. Otherwise there is a basin, no deeper than 3 % of the radius.
+- **Cooling.** A crust of 20 m that radiates: T = 2300 K (1 + t/τ)^(-1/3), τ = 3.5e4 s. 1500 K after four days of Terra, a dull red 1000 K after eighteen, dark after eight weeks. Rock really does it over ages, under a lid; days is what one can stay for.
+- **Aiming.** A moon onto its planet is solved in closed form. Two moons start from Lambert's problem and are then rehearsed eight times in the n-body solver, correcting where they pass each other. The angle comes out within 0.01 of the sine asked for, the time within 1 %.
+- **When.** Contact ends the step of the window on its own tick, at any warp. `NextCollision` runs a copy of the solver ahead, 20,000 s a tick and up to a month, and is therefore right to the tick as well; the clock returns to 1x ninety seconds before.
+- **After a graze** the two stay in a window until they have parted, and so does a world that is left on a way into its planet. While a window has a body, the orbit written down with it is the one before the collision, since the format holds no other; the window knows the truth.
+- **Panels.** The distance at which a solar panel gives its rated power was read from the home world's present orbit, which a collision changes. It now comes from the system file.

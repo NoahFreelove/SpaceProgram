@@ -5,7 +5,7 @@ namespace Game.Core.World;
 
 /// <summary>How a world that has melted all over cools down again. The rules and what is seen of it share these, so that ground that looks hot is hot.</summary>
 /// <remarks>It starts at the 2300 K at which vapour of rock shines (Lock and others, "The origin of the Moon within a terrestrial synestia", Journal of
-/// Geophysical Research: Planets 123 (2018) 910, section 2.3), and loses by radiation what a crust of <see cref="Crust"/> metres holds. See PRECISION §90.</remarks>
+/// Geophysical Research: Planets 123 (2018) 910, section 2.3), and loses by radiation what a crust of <see cref="Crust"/> metres holds. See PRECISION §91.</remarks>
 public static class MoltenGround
 {
     public const double Fresh = 2300, Cold = 290, Radiation = 5.670374e-8;

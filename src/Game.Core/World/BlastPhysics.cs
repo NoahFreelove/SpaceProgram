@@ -5,7 +5,7 @@ namespace Game.Core.World;
 /// <summary>What an impact does to its surroundings, by its energy and by distance. SI units throughout. Both the rules and
 /// what is seen and heard use these, so that the thunder and the blow arrive together.</summary>
 /// <remarks>Pressure, heat, shaking and thrown rock follow Collins, Melosh and Marcus, "Earth Impact Effects Program",
-/// Meteoritics and Planetary Science 40 (2005) 817; the numbers in brackets are their equations. See PRECISION §89.</remarks>
+/// Meteoritics and Planetary Science 40 (2005) 817; the numbers in brackets are their equations. See PRECISION §90.</remarks>
 public static class BlastPhysics
 {
     public const double KilotonJoules = 4.184e12, SoundSpeed = 340, GroundWaveSpeed = 5500, SeaLevelPressure = 101325, SeaLevelDensity = 1.225;

@@ -33,7 +33,7 @@ public readonly record struct ComingCollision(CelestialBody Larger, CelestialBod
 /// <param name="OnTheGround">Who stood on one of the two when it happened, with the name of the world. They are where the world put them; what that means for a craft is for the game to say.</param>
 public readonly record struct WorldsCollidedEventArgs(WorldCollision Collision, IReadOnlyList<(Vessel Vessel, string World)> OnTheGround);
 
-/// <summary>What two worlds that touch do to each other. The laws are in <see cref="GiantImpact"/>, the numbers behind this in PRECISION.md §90.</summary>
+/// <summary>What two worlds that touch do to each other. The laws are in <see cref="GiantImpact"/>, the numbers behind this in PRECISION.md §91.</summary>
 public sealed partial class BodyStateController
 {
     /// <summary>Raised after two worlds have collided and everything is in its new place.</summary>

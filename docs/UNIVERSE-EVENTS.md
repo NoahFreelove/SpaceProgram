@@ -1,6 +1,6 @@
 # What happens to the solar system
 
-Four authored event sets in `content/core/events`. Each can be added to any running world
+Seven authored event sets in `content/core/events`, and the bolide of the sandbox. Each can be added to any running world
 with `FlightSession.AddEvents(id)`; dates count from that moment. The format is
 [EVENT-AUTHORING.md](EVENT-AUTHORING.md). A Terra day is 6 h and a Terra year 426 days.
 
@@ -85,6 +85,18 @@ Craft return to rails by themselves when the window closes, if they can coast. O
 at exactly 80 km cannot: it now dips under Terra's 80 km physics altitude, stays integrated
 and holds the world to 100x until it is raised. Craft standing on Luna are set adrift when
 it breaks (`VesselOrphaned`).
+
+## Worlds that collide
+
+Three sets for the sandbox only. No story uses them. Each begins two minutes after the start.
+
+| Set | What | Contact | What is left |
+| --- | --- | --- | --- |
+| `luna-falls` | Luna into Terra | 4 h, 2.9 km/s, sine 0.65 | Terra melts and grows by 3.6 km, its day gets shorter, a ring of 1.9e19 kg from 750 to 1740 km from the middle |
+| `pebble-falls` | Pebble into Rust | 1.5 h, sine 0.4 | A basin 83 km across. Rust keeps its name, ground and air |
+| `moons-meet` | Dray into Pebble | about 4 h, 0.4 km/s, sine 0.2 | Pebble is gone, Dray melts and goes on along a long ellipse, and the pieces go round Rust |
+
+Good seats: 6,000 km over Terra or on the way to it, 900 km over Rust. Below some 1,500 km over Terra a craft burns in the glow.
 
 ## Together
 
