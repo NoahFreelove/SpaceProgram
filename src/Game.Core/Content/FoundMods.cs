@@ -145,8 +145,10 @@ public sealed class FoundMods
     internal static string Printable(string? text, int most)
     {
         text ??= ""; text = text.Length > most ? text[..most] : text;
-        return string.Concat(text.Select(c => char.IsControl(c) || char.IsSurrogate(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format ? ' ' : c)).Trim();
+        return string.Concat(text.Select(c => IsPrintable(c) ? c : ' ')).Trim();
     }
+    /// <summary>Neither something that ends the line, turns the direction of writing round or cannot be seen, nor half a letter.</summary>
+    internal static bool IsPrintable(char c) => !char.IsControl(c) && !char.IsSurrogate(c) && char.GetUnicodeCategory(c) is not (System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator);
 }
 
 /// <summary>Problems, each said once. A mod with thousands of them has one problem. Sounds are read, and complained about, on other threads.</summary>

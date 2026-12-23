@@ -26,7 +26,7 @@ public sealed partial class FlightSession
     /// <summary>Remaining stages, the active one first; the same plan and refresh rate as <see cref="FlightTelemetry.Stages"/>.</summary>
     public IReadOnlyList<StageReadout> Stages
     {
-        get { if (_planTick == Stale) Replan(Telemetry.PressureAtm); return _stages ??= StageAnalysis.Describe(Active.Loadout, Telemetry.PressureAtm, _stagePlan); }
+        get { if (_planTick == Stale) Replan(Telemetry.PressureAtm); return _stages ??= Active.Loadout.Describe(Telemetry.PressureAtm, _stagePlan); }
     }
 
     /// <summary>Whether the pilot has shut down every engine of this stage while there is still propellant for it.</summary>
@@ -34,7 +34,7 @@ public sealed partial class FlightSession
 
     /// <summary>The stages as a burn still to come finds them. Whoever has shut the engines down starts them again for it;
     /// to go by the next stage instead would mean leaving full tanks behind.</summary>
-    public IReadOnlyList<StageReadout> StagesForBurn => !EnginesOff ? Stages : _restarted ??= StageAnalysis.Describe(Active.Loadout, Telemetry.PressureAtm,
+    public IReadOnlyList<StageReadout> StagesForBurn => !EnginesOff ? Stages : _restarted ??= Active.Loadout.Describe(Telemetry.PressureAtm,
         Active.Loadout.PlanStages(Telemetry.PressureAtm, StandardGravity, restarted: true));
     /// <summary>What all of <see cref="StagesForBurn"/> have together, m/s.</summary>
     public double DeltaVForBurn => EnginesOff ? StagesForBurn.Sum(s => s.DeltaV) : Telemetry.TotalDeltaV;
@@ -73,7 +73,7 @@ public sealed partial class FlightSession
     /// whether by engines, thrusters or drag, and comes off the planned burn.</summary>
     private void AfterManeuverTick(Motion? before)
     {
-        if (WarpTarget <= Clock.TickCount) CancelWarp();
+        if (WarpTarget <= Clock.TickCount) EndWarp();
         if (Plan.Next is null || Vessel.Mode == VesselMode.Landed) return;
         // A tick that ends on rails was a coast from its first moment, and may have been hours long.
         if (before is { } b && b.Body == Vessel.Parent.Name && Vessel.Mode != VesselMode.Rails && Clock.CurrentSeconds > b.Time)
@@ -105,12 +105,16 @@ public sealed partial class FlightSession
     /// <summary>Warps to a moment and stops there. Any warp command from the pilot cancels it.</summary>
     public bool WarpTo(double timeSeconds)
     {
-        long tick = (long)Math.Ceiling((timeSeconds - Clock.EpochSeconds) / Clock.FixedDeltaTime - 1e-6);
+        long tick = TickOf(timeSeconds);
         if (tick <= Clock.TickCount) return false;
         if (Controls.Throttle > 0 && Active.Engines.Count > 0) { Refuse("Cut the engines before warping"); return false; }
         WarpTarget = tick; RequestedWarp = _autoWarp = 1; Paused = false; return true;
     }
-    public void CancelWarp() { WarpTarget = null; RequestedWarp = 1; }
+    /// <summary>The first tick that is not before a moment of the clock.</summary>
+    internal long TickOf(double timeSeconds) => (long)Math.Ceiling((timeSeconds - Clock.EpochSeconds) / Clock.FixedDeltaTime - 1e-6);
+    /// <summary>The player wants no more of it. A script that wanted it has to live with that.</summary>
+    public void CancelWarp() => EndWarp(byPilot: true);
+    private void EndWarp(bool byPilot = false) { if (WarpTarget is { } to && to > Clock.TickCount) _computer?.StopWarp(to, byPilot); WarpTarget = null; RequestedWarp = 1; }
 
     /// <summary>A moment nobody should warp past without having been asked, clock seconds. Warp eases down on the way there, stops, and the
     /// appointment has been kept: warping on from there is up to the pilot. Not saved; whoever makes it makes it again.</summary>
@@ -120,7 +124,7 @@ public sealed partial class FlightSession
     {
         if (appointment is not { } at) return long.MaxValue; double left = (at - Clock.CurrentSeconds) / TickSeconds;
         if (left >= 1) return left < long.MaxValue / 2 ? (long)left : long.MaxValue;
-        Appointment = null; CancelWarp(); return long.MaxValue;
+        Appointment = null; EndWarp(); return long.MaxValue;
     }
 
     private void SteerWarp()

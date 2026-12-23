@@ -28,8 +28,8 @@ public sealed partial class Campaign : IScriptCareer
     /// <summary>In its turn behind whoever is speaking, as with the lines of the data.</summary>
     void IScriptCareer.Say(string who, string text)
     {
-        bool radio = State.Flight is not null; double delay = radio ? Math.Max(0, _busyUntil - State.PlayedSeconds) : 0; var known = Content.Characters.GetValueOrDefault(who) ?? Content.Characters.Values.FirstOrDefault(c => c.Name == who);
-        _lines.Add(new("", known?.Id ?? who, known?.Name ?? who, known?.Color ?? "#C8D0D8", text, delay, 2, radio)); if (radio) _busyUntil = Math.Max(_busyUntil, State.PlayedSeconds) + ReadingSeconds(text); _lastSpoke = State.PlayedSeconds;
+        bool radio = State.Flight is not null; double delay = radio ? Math.Max(0, State.BusyUntil - State.PlayedSeconds) : 0; var known = Content.Characters.GetValueOrDefault(who) ?? Content.Characters.Values.FirstOrDefault(c => c.Name == who);
+        _lines.Add(new("", known?.Id ?? who, known?.Name ?? who, known?.Color ?? "#C8D0D8", text, delay, 2, radio)); if (radio) State.BusyUntil = Math.Max(State.BusyUntil, State.PlayedSeconds) + ReadingSeconds(text); State.LastSpoke = State.PlayedSeconds;
     }
 
     private static readonly Dictionary<NoticeKind, string> Heard = new() { [NoticeKind.MissionAccepted] = "missionAccepted", [NoticeKind.MissionCompleted] = "missionCompleted", [NoticeKind.MissionFailed] = "missionFailed", [NoticeKind.ObjectiveMet] = "objectiveMet" };
