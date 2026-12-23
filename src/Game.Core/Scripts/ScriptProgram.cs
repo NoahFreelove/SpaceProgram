@@ -139,7 +139,7 @@ public static class ScriptLibrary
     }
     private static string Place(string file) => $"{Folder}/{file}";
     /// <summary>Whether its own mod says so. That is what the player has read; nobody else can have a program fly by itself.</summary>
-    private static bool IsMeantForEachFlight(ContentDatabase content, ScriptProgram program) => content.ScriptsOf(program.Pack!)?.Always.Contains(program.Id) == true;
+    internal static bool IsMeantForEachFlight(ContentDatabase content, ScriptProgram program) => program.Pack is not null && content.ScriptsOf(program.Pack)?.Always.Contains(program.Id) == true;
 
     /// <summary>Flags that scripts may write down, for the check of missions and conversations that wait for them. One whose name is put together
     /// while the script runs cannot be known, so that everything under the name of its mod counts.</summary>

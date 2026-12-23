@@ -27,7 +27,7 @@ public sealed partial class FlightComputer
         for (int i = 0; i < (save.Scripts?.Length ?? 0); i++)
         {
             var s = save.Scripts![i]; if (s?.Id is null || s.Craft is not null && !there.Contains(s.Craft)) continue;
-            var script = Restore(s); _scripts.Add(script); if (save.Word?.Left == i && script.Machine is not null) _left = script; if (save.Pilot == i && script is { State: ScriptState.Running, Machine: not null }) pilot = script;
+            var script = Restore(s); if (script.Craft is null && script.State != ScriptState.Away && !ScriptLibrary.IsMeantForEachFlight(session.Content, script.Program)) continue; _scripts.Add(script); if (save.Word?.Left == i && script.Machine is not null) _left = script; if (save.Pilot == i && script is { State: ScriptState.Running, Machine: not null }) pilot = script;
         }
         if (save.Word is { Acts: >= 0 and < 1L << 60 } word) _word = word with { Hand = Math.Min(word.Hand, word.Acts), Warp = Math.Min(word.Warp, word.Acts), Left = null, LeftAt = Math.Clamp(word.LeftAt, 0, Now) };
         foreach (var script in _scripts) script.Given = Math.Min(script.Given, _word.Acts);

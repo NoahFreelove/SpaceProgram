@@ -183,6 +183,15 @@ public sealed class ScriptGameAttackTests : IDisposable
         }
     }
 
+    /// <summary>A script without a craft belongs to a mod and goes along into every flight. A save could make one of any program: the game's own, or one that its author had put in.</summary>
+    [Fact]
+    public void OnlyScriptsForEveryFlightComeWithoutACraft()
+    {
+        Mod("watcher", "while true do wait(1) end"); var content = Load(); var s = Orbit(content); s.Computer.Start(ScriptLibrary.Programs(content).First(p => p.Id == "ascent")); s.Computer.Start(ScriptProgram.Own("own.lua", _ => "while true do ship.throttle(1) wait(1) end")); Fly(s, 3); Assert.Equal(3, s.Computer.Scripts.Count);
+        var root = System.Text.Json.Nodes.JsonNode.Parse(s.Save())!; foreach (var script in root["computer"]!["scripts"]!.AsArray()) script!["craft"] = null; s = FlightSession.Load(content, root.ToJsonString()); Fly(s, 3);
+        Assert.Equal(["watcher"], s.Computer.Scripts.Select(x => x.Program.Id)); Assert.Null(s.Computer.Pilot);
+    }
+
     /// <summary>A program that had spoken and was over was saved with a number that loading left out.</summary>
     [Fact]
     public void WhatIsOverIsSavedTheSameTwice()
