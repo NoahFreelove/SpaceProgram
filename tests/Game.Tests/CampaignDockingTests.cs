@@ -157,6 +157,19 @@ public sealed class CampaignDockingTests
         Assert.Equal(3, c.State.Log.Count(e => e.Outcome == FlightOutcome.Destroyed));
     }
 
+    /// <summary>A pair rams a third craft: the flown half is lost, the other half flies on, and what was hit is lost in the same instant.</summary>
+    [Fact]
+    public void WhatIsLostInTheMomentTheSeatChangesIsLostInTheBooksToo()
+    {
+        var (c, s, other) = Docked(); c.EndFlight(s); string third = c.Candidates[0].Id; c.Hire(third);
+        var alone = c.BeginFlight(new(Capsule("by"), "Bystander", [third])); alone.Stage(); Run(c, alone, 1); c.EndFlight(alone); s = c.ResumeFlight("Caller"); Run(c, s, 1);
+        Assert.Equal(["Bystander", "Home Two"], c.State.Vessels.Keys.Order()); var hit = s.Crafts.Single(k => k.VesselName == "Bystander"); var l = s.Active.Loadout;
+        int seat = l.Assembly.Sections[0].Parts.First(i => l.Parts[i].Definition.IsCommand);
+        s.Crush(hit, 300, new double[hit.Loadout.Parts.Count], 1); s.Crush(s.Active, 1.05 * PartRules.ImpactSpeed(l.Parts[seat].Definition), l.Parts.Select(p => p.Index == seat ? 0.0 : 1 + p.Index).ToArray(), 1); Run(c, s, 1);
+        Assert.Equal("Home Two", c.State.Flight!.Vessel); Assert.DoesNotContain("Bystander", c.State.Vessels.Keys); Assert.NotEqual(CrewStatus.Away, c.State.Crew[third].Status);
+        Assert.Equal(["Bystander", "Caller"], c.State.Log.Where(e => e.Outcome == FlightOutcome.Destroyed).Select(e => e.Vessel).Order());
+    }
+
     /// <summary>Time flown is time at the controls. What the craft did while nobody flew it, and what an earlier sitting counted, stays out.</summary>
     [Fact]
     public void EverySittingCountsItsOwnTimeAndLandings()
