@@ -44,6 +44,10 @@ public sealed unsafe class AudioSystem : IDisposable
     private double _speedOfSound = 343.0;
     private bool _disposed;
 
+    /// <summary>ALC_CONNECTED of ALC_EXT_disconnect, which the bindings do not name.</summary>
+    private const int AlcConnected = 0x313;
+    private readonly bool _tellsWhenGone;
+
     private readonly AL? _al;
 
     /// <summary>
@@ -61,6 +65,7 @@ public sealed unsafe class AudioSystem : IDisposable
         _device = device;
         _context = context;
         DeviceName = deviceName;
+        _tellsWhenGone = alc.IsExtensionPresent(device, "ALC_EXT_disconnect");
 
         // Fixed global state (Invariant 10 — these are decisions, not knobs):
         // one distance model for the whole engine, doppler neutral until a
@@ -136,6 +141,22 @@ public sealed unsafe class AudioSystem : IDisposable
     /// <summary>False when no device could be opened; every call is then a
     /// no-op and <see cref="UnavailableReason"/> says why.</summary>
     public bool IsAvailable => ActiveAl is not null;
+
+    /// <summary>False once the open device has gone away (unplugged, or its sound
+    /// server ended) and whenever there is none. Nothing sounds on such a system
+    /// again: dispose of it and <see cref="Create"/> another. A device that cannot
+    /// tell (no ALC_EXT_disconnect) counts as connected.</summary>
+    public bool IsConnected
+    {
+        get
+        {
+            if (ActiveAl is null || _alc is null) return false;
+            if (!_tellsWhenGone) return true;
+            int connected = 1;
+            _alc.GetContextProperty(_device, (GetContextInteger)AlcConnected, 1, &connected);
+            return connected != 0;
+        }
+    }
 
     /// <summary>Why audio is silent, or null when a device is open.</summary>
     public string? UnavailableReason { get; }
