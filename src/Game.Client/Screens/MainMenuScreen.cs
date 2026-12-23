@@ -14,15 +14,16 @@ namespace Game.Client.Screens;
 /// <summary>Title screen over a live craft in orbit.</summary>
 internal sealed class MainMenuScreen : IScreen
 {
-    private readonly GameServices _services; private readonly FlightSession _scene; private readonly FlightView _view; private readonly FlightCamera _camera = new(); private readonly SaveStore _saves; private readonly SaveEntry? _latest; private readonly CareerStore _careers; private readonly CareerEntry? _career; private readonly bool _anything; private double _time, _yaw;
+    private readonly GameServices _services; private readonly FlightSession _scene; private readonly FlightView _view; private readonly FlightCamera _camera = new(); private readonly SaveStore _saves; private SaveEntry? _latest; private readonly CareerStore _careers; private CareerEntry? _career; private bool _anything, _covered; private double _time, _yaw;
     internal OverlayStack Overlays { get; }
 
     internal MainMenuScreen(GameServices services, SaveStore? saves = null, CareerStore? careers = null)
     {
-        // What was played last comes first, also when it cannot be opened: then the list says why, and what can be.
-        _careers = careers ?? CareerFlow.Store; _careers.LetGo(); _career = _careers.List().FirstOrDefault();
-        _services = services; _view = new(services); Overlays = new(services); _saves = saves ?? GameFlow.Saves; _latest = _saves.Latest; _anything = _career is not null || _saves.List().Count > 0; _scene = FlightScreen.StockFlight(services, LaunchKind.Orbit); _scene.Controls.Sas = SasMode.Prograde; _camera.Distance = _scene.Active.Loadout.HeightMeters * 1.25; FlyToDaylight();
+        _careers = careers ?? CareerFlow.Store; _careers.LetGo();
+        _services = services; _view = new(services); Overlays = new(services); _saves = saves ?? GameFlow.Saves; FindLast(); _scene = FlightScreen.StockFlight(services, LaunchKind.Orbit); _scene.Controls.Sas = SasMode.Prograde; _camera.Distance = _scene.Active.Loadout.HeightMeters * 1.25; FlyToDaylight();
     }
+    /// <summary>What was played last comes first, also when it cannot be opened: then the list says why, and what can be.</summary>
+    private void FindLast() { _career = _careers.List().FirstOrDefault(); _latest = _saves.Latest; _anything = _career is not null || _saves.List().Count > 0; }
     /// <summary>Runs the scene forward until the sun is well up, so the planet below is lit.</summary>
     private void FlyToDaylight()
     {
@@ -46,6 +47,8 @@ internal sealed class MainMenuScreen : IScreen
 
     public void DrawUi(double frameSeconds)
     {
+        // Something may have been deleted in the panel that lay over the menu.
+        if (_covered && !Overlays.Any) FindLast(); _covered = Overlays.Any;
         var screen = ImGui.GetIO().DisplaySize; var back = Canvas.Background; float left = Math.Clamp(screen.X * .065f, 48, 140), width = 340; float reach = left + width + 320;
         Span<Vector2> shade = stackalloc Vector2[9]; Span<uint> tint = stackalloc uint[9]; for (int i = 0; i < 9; i++) { float f = i / 8f, a = 1 - f * f * (3 - 2 * f); shade[i] = new(reach * f, screen.Y / 2); tint[i] = Theme.Color(new Vector4(.01f, .018f, .034f, .9f * a)); }
         back.Strip(shade, tint, screen.Y);

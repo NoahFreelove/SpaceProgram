@@ -46,4 +46,19 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         if (end == "a click") Assert.True(probe.Click(screen, "skip")); else if (end == "a loaded save") screen.Resume(TestWorld.Flight()); else screen.Dispose();
         Loud(audio, .5); double after = Loud(audio, 1); output.WriteLine($"{talking:G3}, then {after:G3}"); Assert.True(after < talking * 1e-2);
     }
+
+    /// <summary>The title menu offered to go on with a flight that had just been deleted.</summary>
+    [Fact]
+    public void TheTitleMenuKnowsWhatHasBeenDeleted()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-menu-").FullName;
+        try
+        {
+            var saves = new SaveStore(Path.Combine(folder, "saves")); saves.Write(TestWorld.Flight(), "Older"); System.Threading.Thread.Sleep(20); saves.Write(TestWorld.Flight(LaunchKind.Orbit), "Newer");
+            using var probe = new ScreenProbe(); using var menu = new MainMenuScreen(probe.Services, saves, new(Path.Combine(folder, "careers"))); probe.Frame(menu, 2); Assert.Contains(probe.Said, t => t.StartsWith("Newer", StringComparison.Ordinal));
+            menu.Overlays.Push(new SavesOverlay(saves)); probe.Frame(menu, 2); saves.Delete(saves.Find("newer")!); menu.Overlays.Pop(); probe.Frame(menu, 40); output.WriteLine(string.Join(" | ", probe.Said));
+            Assert.Contains(probe.Said, t => t.StartsWith("Older", StringComparison.Ordinal)); Assert.DoesNotContain(probe.Said, t => t.StartsWith("Newer", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }
