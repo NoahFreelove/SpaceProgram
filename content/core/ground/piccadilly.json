@@ -1,0 +1,30 @@
+[
+  { "id": "eros", "body": "Eros", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "regent", "body": "Regent", "rules": [ { "id": "belt", "name": "The Quadrant", "maxLatitude": 20 }, { "id": "bands", "name": "Blue bands", "maxLatitude": 60 }, { "id": "polar", "name": "Polar haze" } ] },
+  { "id": "haymarket", "body": "Haymarket",
+    "regions": [ { "name": "North Side", "south": 25 }, { "name": "South Side", "north": -25 }, { "name": "The Middle" } ],
+    "rules": [
+      { "id": "kerb", "name": "The Kerb", "near": "kerb" },
+      { "id": "volcano", "name": "Slopes of Mount Circle", "ground": "volcano", "minHeight": 1200 },
+      { "id": "dunes", "name": "Swept sand", "ground": "dunes" },
+      { "id": "pavement", "name": "Pavement", "ground": "flooded" },
+      { "id": "canyons", "name": "Arcades", "ground": "canyon", "least": 0.15 },
+      { "id": "mountains", "name": "Mountain slopes", "ground": "mountains" },
+      { "id": "terrace", "name": "Red terraces" }
+    ] },
+  { "id": "busker", "body": "Busker",
+    "regions": [ { "name": "Front of House", "west": -90, "east": 90 }, { "name": "Backstage" } ],
+    "rules": [
+      { "id": "volcano", "name": "Red apron", "ground": "volcano" },
+      { "id": "lava", "name": "Lava lake", "ground": "flooded" },
+      { "id": "heights", "name": "Sulphur frost", "minHeight": 420 },
+      { "id": "plain", "name": "Yellow plain" }
+    ] },
+  { "id": "last-train", "body": "Last Train",
+    "rules": [
+      { "id": "gap", "name": "Down in the Gap", "ground": "canyon", "least": 0.15 },
+      { "id": "bowl", "name": "Crater floor", "ground": "crater" },
+      { "id": "heights", "name": "Pale heights", "minHeight": 700 },
+      { "id": "platform", "name": "Red platform" }
+    ] }
+]

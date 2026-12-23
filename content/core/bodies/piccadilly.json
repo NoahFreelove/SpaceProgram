@@ -1,0 +1,47 @@
+[
+  {
+    "id": "eros",
+    "name": "Eros",
+    "kind": "Star",
+    "description": "A hot blue star, twice as wide as the Sun and forty-eight times as bright. It will burn out in a few hundred million years, which is early, and has made no provision for it.",
+    "atmosphere": "A wind that one can feel from the far side of the system.",
+    "hazards": ["Bright enough to read by from anywhere in the system", "Generous with ultraviolet", "Will not be told"],
+    "remark": "Stands on one leg in the middle of everything. Meet you there."
+  },
+  {
+    "id": "haymarket",
+    "name": "Haymarket",
+    "kind": "Planet",
+    "description": "A dry, wide world of pale pavement between stepped red cliffs. The pavement is the floor of lakes that left in a hurry. After sunset the sky does not go dark but fills up, from one side to the other, and the ground goes on being quite easy to see.",
+    "atmosphere": "Thin nitrogen, gone by 46 km. Enough for a parachute, if it is a large one.",
+    "hazards": ["Too little air to stop in at leisure", "Glare by day, glare by night", "Kerbs up to two hundred metres high"],
+    "remark": "There has never been any hay. There has never, strictly, been a market."
+  },
+  {
+    "id": "regent",
+    "name": "Regent",
+    "kind": "Gas giant",
+    "description": "A deep blue giant with one narrow, very correct ring. The blue is methane. The white streaks are storms going the other way, keeping to the left.",
+    "atmosphere": "Hydrogen, helium, methane. No floor has been found.",
+    "hazards": ["No ground at all", "Winds of a kilometre every two seconds", "The ring, which is thin and does not give way"],
+    "remark": "Curves gently, all the way along."
+  },
+  {
+    "id": "busker",
+    "name": "Busker",
+    "kind": "Moon",
+    "description": "Regent's moon, squeezed and let go every thirteen hours until it performs. Yellow and white with sulphur, black where the lava lies, and red round the volcanoes that did it. There is a show somewhere on it at any time of day.",
+    "atmosphere": "None. The smell stays with it all the same.",
+    "hazards": ["The ground is younger than you are", "Lava lakes with a thin crust", "It will expect something"],
+    "remark": "Plays to the same audience every night and has never been moved on."
+  },
+  {
+    "id": "last-train",
+    "name": "Last Train",
+    "kind": "Dwarf planet",
+    "description": "A small red world on a long, narrow path, far out and in no hurry. It calls near the others once in a lifetime, if that. A single trench five kilometres deep runs half the way round, and nobody can say what opened it.",
+    "atmosphere": "None.",
+    "hazards": ["Mind the Gap", "A long wait for the next one", "So little gravity that one lands twice"],
+    "remark": "If you have missed it, you have missed it."
+  }
+]

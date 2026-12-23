@@ -3,7 +3,7 @@
     "id": "salt",
     "name": "Salt",
     "kind": "Star",
-    "description": "The brighter of a close pair: a little hotter and whiter than the Sun. Salt and Pepper go round each other every thirty days, a mere three million kilometres apart, and have not collided yet.",
+    "description": "The brighter of a close pair: a little hotter and whiter than the Sun. Salt and Pepper go round each other every twenty-six days, a mere three million kilometres apart, and have not collided yet.",
     "atmosphere": "All of it.",
     "hazards": ["Another star, right behind you", "Heat from two sides"],
     "remark": "Best admired from the far end of the table."
@@ -15,7 +15,7 @@
     "description": "The older of the pair, cooler, orange and a good deal wider than Salt. It has begun to swell, as stars do towards the end, but there is time for lunch first. Several hundred million lunches.",
     "atmosphere": "Loose, and getting looser.",
     "hazards": ["Spots larger than planets", "Salt"],
-    "remark": "Stands in front of Salt for a few hours every thirty days. Nobody has ever apologised."
+    "remark": "Stands in front of Salt for a few hours every twenty-six days. Nobody has ever apologised."
   },
   {
     "id": "crumb",

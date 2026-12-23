@@ -1,0 +1,56 @@
+[
+  {
+    "id": "beacon",
+    "name": "Beacon",
+    "kind": "Star",
+    "description": "A steady white star three times as bright as the Sun, thirty-six thousand light years above everything else. Anybody in the Catherine Wheel with a good telescope could see it, and would wonder what it was doing up there.",
+    "atmosphere": "Clean and white, and reaching a long way out.",
+    "hazards": ["Nothing whatever behind it"],
+    "remark": "Keeps a good light."
+  },
+  {
+    "id": "snuff",
+    "name": "Snuff",
+    "kind": "White dwarf",
+    "description": "What is left of a star that was once the brighter of the two: as heavy as half a sun and hardly larger than a planet. It gives next to no warmth, but a light so sharp that it throws shadows at midnight. It has been going out for three billion years.",
+    "atmosphere": "A few hundred metres of hydrogen, pressed flat.",
+    "hazards": ["Gravity thousands of times that of anywhere sensible", "Falling in takes minutes, and looks longer"],
+    "remark": "A pinch is plenty."
+  },
+  {
+    "id": "mizzle",
+    "name": "Mizzle",
+    "kind": "Planet",
+    "description": "A warm, wet, green world under cloud from pole to pole. The rain is so fine that it does not so much fall as attend. The cloud does break, though never for longer than it takes to find a camera.",
+    "atmosphere": "Nitrogen, oxygen and water, nearly three times as thick as at home. Gone by 88 km.",
+    "hazards": ["No view of the ground until late", "Thick air: slow to fall through and slow to climb out of", "Damp"],
+    "remark": "It will clear up later."
+  },
+  {
+    "id": "longships",
+    "name": "Longships",
+    "kind": "Planet",
+    "description": "Black rock, white water and thin green grass, with the whole of the Catherine Wheel standing over it at night. On the far side the sky is almost empty. The inhabitants, if there were any, would have two words for dark.",
+    "atmosphere": "Nitrogen and oxygen, much like home, gone by 66 km.",
+    "hazards": ["Rocks, above the water and just below it", "Wind", "Looking up while walking near the edge"],
+    "remark": "After this there are no more stops."
+  },
+  {
+    "id": "lantern",
+    "name": "Lantern",
+    "kind": "Moon",
+    "description": "A small moon of clean white ice, the brightest thing of its size anybody knows. Blue cracks run between the plates. Full, over the sea, it is enough to land by, and it was very nearly put there for the purpose.",
+    "atmosphere": "None.",
+    "hazards": ["Ridges of broken ice along every crack", "Snow blindness, by a moon"],
+    "remark": "Goes round and round, being helpful."
+  },
+  {
+    "id": "doldrum",
+    "name": "Doldrum",
+    "kind": "Planet",
+    "description": "The flattest world on the books. A sea froze here all at once and never got over it: most of the ground differs from the rest by less than the height of a church tower. At night the galaxy lies in the ice, the wrong way up, and there is no wind to disturb it.",
+    "atmosphere": "None, and none expected.",
+    "hazards": ["Nothing to judge height by", "Polished ice", "Nothing happens. It goes on happening."],
+    "remark": "A perfectly good place to have stopped."
+  }
+]

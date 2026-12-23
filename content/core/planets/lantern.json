@@ -1,0 +1,18 @@
+{
+  "id": "lantern",
+  "kind": "ice",
+  "lowColor": [0.74, 0.82, 0.9],
+  "midColor": [0.88, 0.91, 0.93],
+  "highColor": [0.95, 0.95, 0.94],
+  "cliffColor": [0.45, 0.6, 0.74],
+  "craters": 0.12,
+  "fractures": 0.7,
+  "relief": 0.8,
+  "crackColor": [0.28, 0.5, 0.7],
+  "boulders": 0.35,
+  "gloss": 0.6,
+  "stones": { "shape": "shards", "largest": 5, "clusters": 0.9, "dust": 0.2, "color": [0.7, 0.82, 0.92] },
+  "ground": [
+    { "pattern": "plates", "size": 7, "strength": 0.8, "tone": 0.25, "echoes": 3, "color": [0.4, 0.6, 0.76], "cover": 0.3 }
+  ]
+}

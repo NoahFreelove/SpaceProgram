@@ -43,19 +43,22 @@ internal static class StarCatalog
         {
             const double Reach = 1500, Fainter = .9; const int Steps = 6; double here = sky.Crowd(sky.Place); int count = (int)Math.Clamp(usual * Math.Pow(here, .6), usual * .04, usual * 3); var random = new SplitMix64(seed); double Next() => random.NextUnitDouble();
             double nearer = Math.Clamp(Math.Log10(Math.Max(1e-3, here)) * 1.0, 0, 1.5);   // where stars stand close, the nearest are nearer
-            Vec3d Anywhere() { double y = 2 * Next() - 1, phi = 2 * Math.PI * Next(), ring = Math.Sqrt(1 - y * y); return new(ring * Math.Cos(phi), y, ring * Math.Sin(phi)); }
             // How many stars lie in a direction, out to where most of them get too faint.
             double Along(Vec3d way) { double sum = 0; for (int i = 1; i <= Steps; i++) sum += sky.Crowd(sky.Place + way * (Reach * i / Steps)); return .15 * here * Steps + sum; }
-            double most = 1e-9, brightest = 1e-9; for (int i = 0; i < 1500; i++) { Vec3d way = Anywhere(); most = Math.Max(most, Along(way)); if (glow is not null) brightest = Math.Max(brightest, glow(way)); }
+            // The sky in patches of equal size, and how many stars there are up to the end of each: all of them, and only those that shine through the dust.
+            const int Rows = 96, Columns = 192; double[] all = new double[Rows * Columns], shining = new double[Rows * Columns], light = new double[Rows * Columns]; double brightest = 1e-9;
+            Vec3d Within(int patch, double u, double v) { double y = 2 * (patch / Columns + u) / Rows - 1, phi = 2 * Math.PI * (patch % Columns + v) / Columns, ring = Math.Sqrt(Math.Max(0, 1 - y * y)); return new(ring * Math.Cos(phi), y, ring * Math.Sin(phi)); }
+            if (glow is not null) for (int i = 0; i < light.Length; i++) brightest = Math.Max(brightest, light[i] = glow(Within(i, .5, .5)));
+            double sum1 = 0, sum2 = 0; for (int i = 0; i < all.Length; i++) { double n = Along(Within(i, .5, .5)) + 1e-12; all[i] = sum1 += n; shining[i] = sum2 += n * (.08 + .92 * Math.Pow(Math.Min(1, light[i] / brightest), .55)); }
+            Vec3d From(double[] sums, double end) { int at = Array.BinarySearch(sums, Next() * end); return Within(Math.Min(sums.Length - 1, at < 0 ? ~at : at), Next(), Next()); }
             // Outside the disc the light comes from too far away to have stars in it.
             double follows = glow is null ? 0 : Math.Clamp(here * 2 - .2, 0, 1); stars = new float[count * FloatsPerStar];
             for (int i = 0; i < count; i++)
             {
-                double magnitude = Math.Max(-1.4, FaintestMagnitude + Fainter - nearer + Math.Log10(Math.Max(1e-9, Next())) / .51), faint = follows * Math.Clamp((magnitude - 2.5) / 2.5, 0, 1); Vec3d way; int tries = 0;
-                do way = Anywhere(); while (Next() > Along(way) / most * (faint > 0 ? 1 - faint + faint * Shine(way) : 1) && ++tries < 200);
+                double magnitude = Math.Max(-1.4, FaintestMagnitude + Fainter - nearer + Math.Log10(Math.Max(1e-9, Next())) / .51), faint = follows * Math.Clamp((magnitude - 2.5) / 2.5, 0, 1), dim = faint * sum2;
+                Vec3d way = dim > 0 && Next() * (dim + (1 - faint) * sum1) < dim ? From(shining, sum2) : From(all, sum1);
                 double pick = Next(); Write(stars, i, way, Range(magnitude), pick < .55 ? 3300 + 2700 * Next() : pick < .85 ? 6000 + 3500 * Next() : 9500 + 14000 * Next());
             }
-            double Shine(in Vec3d way) => .08 + .92 * Math.Pow(Math.Min(1, glow!(way) / brightest), .55);
         }
         if (sky.Stars.Count == 0) return stars; int before = stars.Length / FloatsPerStar; Array.Resize(ref stars, stars.Length + sky.Stars.Count * FloatsPerStar);
         for (int i = 0; i < sky.Stars.Count; i++) Write(stars, before + i, sky.Stars[i].Way, Flux(Math.Max(-4, sky.Stars[i].Magnitude)), sky.Stars[i].Kelvin); return stars;

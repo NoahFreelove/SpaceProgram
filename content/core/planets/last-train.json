@@ -1,0 +1,16 @@
+{
+  "id": "last-train",
+  "lowColor": [0.16, 0.052, 0.028],
+  "midColor": [0.3, 0.095, 0.045],
+  "highColor": [0.46, 0.23, 0.13],
+  "cliffColor": [0.24, 0.07, 0.035],
+  "craters": 0.7,
+  "relief": 1.2,
+  "strata": 1,
+  "boulders": 0.9,
+  "stones": { "shape": "blocks", "largest": 6, "clusters": 0.85, "dust": 0.4, "color": [0.2, 0.1, 0.07] },
+  "ground": [
+    { "pattern": "slabs", "size": 2.6, "strength": 0.8, "on": "slopes", "tone": 0.25, "echoes": 2 },
+    { "pattern": "pebbles", "size": 0.25, "strength": 0.7, "on": "open", "bare": 0.3, "tone": 0.25, "echoes": 1, "color": [0.12, 0.065, 0.05], "cover": 0.4 }
+  ]
+}

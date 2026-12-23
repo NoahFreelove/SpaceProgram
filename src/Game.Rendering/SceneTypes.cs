@@ -20,6 +20,8 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
     public IReadOnlyList<SunView> Suns { get; init; } = [];
     /// <summary>What there is to see beyond the worlds; null for the sky the game was made with.</summary>
     public NightSky? Sky { get; init; }
+    /// <summary>A sky not seen before may take a few frames to appear, for views that are leafed through. Until then the one before stays.</summary>
+    public bool SkyMayWait { get; init; }
     /// <summary>How far the eye has been pulled out from the system, in light years. The worlds are then left behind, and the camera's position only
     /// says from which side it looks.</summary>
     public Vec3d Pulled { get; init; }

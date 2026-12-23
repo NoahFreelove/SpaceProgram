@@ -6,6 +6,7 @@ using Engine.Core;
 using Engine.Sim;
 using Game.Client.Screens;
 using Game.Core.Flight;
+using Game.Core.World;
 using Game.Core.Vehicles;
 using Game.Craft;
 
@@ -102,6 +103,23 @@ internal static partial class CaptureScenes
         CaptureScene Far(string name, string body, double latitude, double longitude, double sun, double bearing, double distance, double pitch) => new(name, s => At(s, false, body, latitude, longitude, sun, bearing, distance, pitch, true), Hold, 12);
         // The three sorts of country on a world that always turns the same face to its sun, and the edge of the ice.
         yield return Far("teatime-ring", "Teatime", 40, -83, 3, 112, 24, 3); yield return Far("teatime-woods", "Teatime", -34, -84, 3, 102, 24, 3); yield return Far("teatime-noon", "Teatime", 2, 5, 85, 60, 22, 6); yield return Far("teatime-ice", "Teatime", 5, -96, 3, 96, 24, 4);
+        // The same at night, looking to where the middle of the galaxy stands so many degrees high, turned aside a little.
+        CaptureScene Night(string name, string body, double latitude, double longitude, double high, double aside, double distance, double pitch) => new(name, s => ByNight(s, body, latitude, longitude, high, aside, distance, pitch), Hold, 12);
+        yield return new("night", s => { var w = (Environment.GetEnvironmentVariable("SPACE_NIGHT") ?? "Longships,24.8,-3,35,10,20,-8").Split(','); double N(int i) => double.Parse(w[i], System.Globalization.CultureInfo.InvariantCulture); return ByNight(s, w[0], N(1), N(2), N(3), N(4), N(5), N(6)); }, Hold, 12);
+        FlightScreen ByNight(GameServices s, string body, double latitude, double longitude, double high, double aside, double distance, double pitch)
+        {
+            double bearing = 0; var world = WorldWith(s, body); var (galaxy, place) = Heavens.Of(s.Content, world)!.Value; Vec3d way = (galaxy.Middle - galaxy.At(place)).Normalized();
+            var screen = new FlightScreen(s, Visiting(s, Probe(s), body, latitude, longitude, 0, 0, f =>
+            {
+                var here = f.System[body]; Vec3d ground = Geography.Direction(latitude, longitude); double day = Math.Abs(here.Rotation?.SiderealPeriodSeconds ?? 40000), best = double.PositiveInfinity, at = 0;
+                for (int i = 0; i < 40000; i++)
+                {
+                    double t = day * i / 400; Vec3d up = here.Rotation?.ToParentRelative(ground, t) ?? ground; double miss = Math.Abs(Math.Asin(Vec3d.Dot(up, way)) * 180 / Math.PI - high) + (SunHeight(f.System, here, ground, t) > -.3 ? 1000 : 0) + i * 1e-3; if (miss >= best) continue;
+                    best = miss; at = t; Vec3d east = Vec3d.Cross(here.Rotation?.SpinAxis ?? Vec3d.UnitY, up).Normalized(), north = Vec3d.Cross(up, east); bearing = Math.Atan2(Vec3d.Dot(way, east), Vec3d.Dot(way, north)) * 180 / Math.PI;
+                }
+                return at;
+            })); for (int i = 0; i < 5; i++) screen.FixedTick(); FromSun(screen, bearing + aside, distance, pitch, true); return screen;
+        }
         // Anywhere: SPACE_LAND = body, latitude, longitude, height of the sun, bearing of the view, distance and height of the camera.
         yield return new("landed", s =>
         {

@@ -40,6 +40,8 @@ uniform vec4 uPattern[PATTERNS];        // layer, metres after which it repeats,
 uniform vec4 uPatternPaint[PATTERNS];   // colour, how well it covers
 uniform vec4 uPatternExtra[PATTERNS];   // tone, echoes, glow, share of the ground left bare
 uniform float uGloss;
+uniform float uMirror;     // how much of the night sky polished ice gives back
+layout(binding = 1) uniform samplerCube uGalaxy;
 uniform int uPatchy;       // some pattern leaves ground bare
 uniform int uSheltered;   // terrain shadows are known for this body
 
@@ -307,6 +309,10 @@ void main() {
         }
         color += albedo * moonOn(up, normal) * shelter.y;
         if (uGloss > 0.0) color += uGloss * ambient * 0.05 * pow(1.0 - nv, 4.0);
+        if (uMirror > 0.0) {
+            vec3 smoothed = normalize(mix(up, normal, 0.22)), seen = reflect(-v, smoothed); float level = uPlain.w > 0.0 ? g.rock.y : 1.0;
+            color += uMirror * level * cavity * (0.06 + 1.1 * pow(1.0 - saturate(dot(smoothed, v)), 3.0)) * textureLod(uGalaxy, seen, 2.6).rgb * smoothstep(-0.02, 0.05, dot(seen, up));
+        }
         pointLights(vRelative, normal, v, albedo, vec3(0.03), 0.8, color);
     }
     oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), 1.0);

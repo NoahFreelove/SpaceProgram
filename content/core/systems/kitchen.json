@@ -1,7 +1,7 @@
 {
   "id": "kitchen",
   "name": "The Kitchen",
-  "description": "Salt and Pepper go round each other every eight days, with a second breakfast of worlds about them. One warm red lamp is always on at the far end of the room.",
+  "description": "Salt and Pepper go round each other every twenty-six days, with a second breakfast of worlds about them. One warm red lamp is always on at the far end of the room.",
   "place": { "galaxy": "milky-way", "radius": 26006, "angle": -89.535, "height": 55 },
   "root": {
     "name": "The Kitchen",

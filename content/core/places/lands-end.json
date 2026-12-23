@@ -1,0 +1,25 @@
+[
+  { "id": "lamp-room", "name": "The Lamp Room", "body": "Longships", "latitude": 24.35, "longitude": 2.08, "radius": 9000, "kind": "site",
+    "description": "A launch pad on the last cape but one, above the sea. The light is always left on, for form's sake." },
+  { "id": "first-and-last", "name": "The First and Last", "body": "Longships", "latitude": 24, "longitude": 14, "radius": 90000, "kind": "sea",
+    "description": "The water east of the Lamp Room. On a clear night there is a galaxy in it, slightly out of focus." },
+  { "id": "wolf-rock", "name": "The Wolves", "body": "Longships", "latitude": 40, "longitude": -70, "radius": 60000, "kind": "range",
+    "description": "Black mountains that howl when the wind is in the west. The wind is always in the west." },
+
+  { "id": "pane", "name": "The Pane", "body": "Lantern", "latitude": -22, "longitude": 30, "radius": 30000, "kind": "crater",
+    "description": "One old hole in a very clean moon. It has been wiped since, and the wiping shows." },
+  { "id": "leading", "name": "The Leading", "body": "Lantern", "latitude": 12, "longitude": -20, "radius": 50000, "kind": "region",
+    "description": "Blue cracks between plates of white ice, the way strips of lead hold a church window together." },
+
+  { "id": "umbrella-stand", "name": "The Umbrella Stand", "body": "Mizzle", "latitude": -28, "longitude": 66, "radius": 60000, "kind": "range",
+    "description": "Wet green ridges with their heads in the cloud. Nobody has seen the tops, and nobody has complained." },
+  { "id": "boiler", "name": "The Boiler", "body": "Mizzle", "latitude": 14, "longitude": -40, "radius": 70000, "kind": "peak",
+    "description": "A sleeping volcano that keeps one island warm. The only place on Mizzle where washing has been known to dry." },
+  { "id": "outlook", "name": "Sea of Slight Improvement", "body": "Mizzle", "latitude": -10, "longitude": -56, "radius": 130000, "kind": "sea",
+    "description": "Named after the forecast. It has been the same forecast since records began." },
+
+  { "id": "looking-glass", "name": "The Looking-Glass", "body": "Doldrum", "latitude": 14, "longitude": -20, "radius": 160000, "kind": "plain",
+    "description": "Ice so level that the galaxy lies in it at night, upside down. Mind where you put your feet, out of respect." },
+  { "id": "ruck", "name": "The Ruck", "body": "Doldrum", "latitude": -6, "longitude": 58, "radius": 42000, "kind": "range",
+    "description": "The one place where the ice met something that would not move." }
+]
