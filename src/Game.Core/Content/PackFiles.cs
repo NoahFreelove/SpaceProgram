@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
+using Game.Core.Scripts;
 
 namespace Game.Core.Content;
 
@@ -28,6 +29,9 @@ internal abstract class PackFiles
     internal IReadOnlyList<string> Kinds => _kinds ??= Names.Select(n => n.Split('/')).Where(at => at.Length > 1)
         .Select(at => at[0] != Assets ? at[0] : at.Length > 2 ? at[1] : at[0]).Distinct().ToArray();
     private string[]? _kinds;
+    /// <inheritdoc cref="LoadedPack.Scripts"/>
+    internal ModScripts? Scripts => (_scripts ??= new(() => ModScripts.In(this))).Value;
+    private Lazy<ModScripts?>? _scripts;
 
     /// <exception cref="InvalidDataException">There is more in the pack than <see cref="ModLimits"/> allows, or it is an archive that cannot be trusted.</exception>
     internal static PackFiles Open(string path, Action<string, string> problem) =>
@@ -43,9 +47,11 @@ internal abstract class PackFiles
         if (++_count > ModLimits.Files) throw new InvalidDataException($"There are more than {ModLimits.Files:N0} files and folders in this mod.");
     }
     /// <summary>Whether a file means anything to the game. Anything else may lie there and is never opened.</summary>
-    protected static bool Matters(string name) => name == Manifest || IsAsset(name) || name.Contains('/') && name.EndsWith(".json", StringComparison.Ordinal);
+    protected static bool Matters(string name) => name == Manifest || IsAsset(name) || name.Contains('/') && name.EndsWith(".json", StringComparison.Ordinal) || IsScript(name);
+    /// <summary>A program lies among the entries that speak of it. Anywhere else it is only a file.</summary>
+    internal static bool IsScript(string name) => name.StartsWith(ScriptLibrary.Folder + "/", StringComparison.Ordinal) && name.EndsWith(ScriptLibrary.Extension, StringComparison.Ordinal);
     private static bool IsAsset(string name) => name.StartsWith(Assets + "/", StringComparison.Ordinal);
-    private static int Most(string name) => IsAsset(name) ? ModLimits.AssetFileBytes : ModLimits.JsonFileBytes;
+    private static int Most(string name) => IsAsset(name) ? ModLimits.AssetFileBytes : IsScript(name) ? ModLimits.ScriptFileBytes : ModLimits.JsonFileBytes;
 
     /// <summary>Takes a file into the list, unless there is something about its size.</summary>
     protected void Add(string name, string place, long size)
@@ -54,7 +60,7 @@ internal abstract class PackFiles
         if (size > Most(name)) { Problem(place, TooLarge(size, Most(name))); return; }
         bool asset = IsAsset(name);
         if (asset ? (_assets += size) > ModLimits.AssetBytes : (_json += size) > ModLimits.JsonBytes)
-            throw new InvalidDataException($"The {(asset ? "assets" : "JSON files")} in this mod add up to more than "
+            throw new InvalidDataException($"The {(asset ? "assets" : "JSON files and scripts")} in this mod add up to more than "
                 + $"{(asset ? ModLimits.AssetBytes : ModLimits.JsonBytes) >> 20} MB.");
         _places.Add(name, place);
     }
@@ -63,7 +69,7 @@ internal abstract class PackFiles
     internal static bool IsFileError(Exception ex) => ex is IOException or UnauthorizedAccessException or SecurityException;
     protected const string LinkInside = "This is a link, and links are not followed. Put the file itself here.";
     protected static readonly string TooDeep = $"Folders go no deeper than {ModLimits.FolderDepth} levels.";
-    protected static string TooLarge(long size, long most) => $"This file is too large: {size / 1048576.0:N1} MB, and {most >> 20} MB is the most.";
+    protected static string TooLarge(long size, long most) => most < 1 << 20 ? $"This file is too large: {size / 1024.0:N0} KB, and {most >> 10} KB is the most." : $"This file is too large: {size / 1048576.0:N1} MB, and {most >> 20} MB is the most.";
 
     // ---- reading --------------------------------------------------------
 

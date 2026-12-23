@@ -9,6 +9,8 @@ public static class ModLimits
     /// <summary>Files and folders of a mod, whatever they are for.</summary>
     public const int Files = 5000;
     public const int JsonFileBytes = 1 << 20, JsonBytes = 16 << 20, AssetFileBytes = 32 << 20, AssetBytes = 256 << 20;
+    /// <summary>One file of a program. What a script may use while it runs is in <see cref="Scripts.FlightComputer"/>.</summary>
+    public const int ScriptFileBytes = 128 << 10;
     /// <summary>An archive, and the list of files in it. The rest of what is in one has the limits of a folder.</summary>
     public const int ArchiveBytes = JsonBytes + AssetBytes + (16 << 20), ArchiveListBytes = 8 << 20, PathLength = 1000, PathPartLength = 255;
     /// <summary>How many times smaller a file may be packed, once it is larger than <see cref="ArchiveLoose"/>. Text comes to 20, a drawing to 50.</summary>

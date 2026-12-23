@@ -99,10 +99,10 @@ internal sealed class Chunk(string name, string text, bool isLibrary)
     internal ulong Fingerprint;
 
     /// <summary>A line of the source, for messages.</summary>
-    internal string Line(int number)
+    internal string Line(int number, Meter? meter = null)
     {
         int start = 0; for (int i = 1; i < number; i++) { start = text.IndexOf('\n', start) + 1; if (start == 0) return ""; }
-        int end = text.IndexOf('\n', start); string line = (end < 0 ? text[start..] : text[start..end]).Trim();
-        return line.Length > 120 ? line[..117] + "..." : line;
+        meter?.Charge((number >> 1) + (start >> 6)); var rest = text.AsSpan(start, Math.Min(text.Length - start, 1000)); int end = rest.IndexOf('\n'); var line = (end < 0 ? rest : rest[..end]).Trim();
+        return line.Length > 120 ? $"{line[..117]}..." : line.ToString();
     }
 }

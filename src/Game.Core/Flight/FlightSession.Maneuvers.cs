@@ -107,7 +107,7 @@ public sealed partial class FlightSession
     {
         long tick = (long)Math.Ceiling((timeSeconds - Clock.EpochSeconds) / Clock.FixedDeltaTime - 1e-6);
         if (tick <= Clock.TickCount) return false;
-        if (Controls.Throttle > 0 && Active.Engines.Count > 0) { Raise(FlightEventKind.Message, Active.VesselName, "Cut the engines before warping"); return false; }
+        if (Controls.Throttle > 0 && Active.Engines.Count > 0) { Refuse("Cut the engines before warping"); return false; }
         WarpTarget = tick; RequestedWarp = _autoWarp = 1; Paused = false; return true;
     }
     public void CancelWarp() { WarpTarget = null; RequestedWarp = 1; }
@@ -143,7 +143,7 @@ public sealed partial class FlightSession
             double radius = Vessel.ParentRelativeState(Clock.CurrentSeconds).Position.Length;
             if (radius < Vessel.Parent.AtmosphereTopRadius) return (PhysicsWarpLimit, "inside the atmosphere");
             if (radius < Vessel.Parent.PhysicsEntryRadius && !Controller.CoastsClear(Vessel)) return (PhysicsWarpLimit, "too close to the surface");
-            if (Controls.HasRotationInput) return (PhysicsWarpLimit, "turning");
+            if (HandsOn) return (PhysicsWarpLimit, "turning");
             if (Controller.Vessels.Any(v => v != Vessel && v.Mode == VesselMode.Physics)) return (SimulationModeController.MaxPhysicsWarpFactor, "debris in the air");
             return Controller.ClampWarp(WarpSteps[^1]) <= SimulationModeController.MaxDebrisWarpFactor ? (SimulationModeController.MaxDebrisWarpFactor, "crossing a ring of debris") : (WarpSteps[^1], null);
         }

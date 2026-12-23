@@ -4,6 +4,7 @@
     <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
     <ProjectReference Include="../Engine.Sim/Engine.Sim.csproj" />
     <ProjectReference Include="../Game.Craft/Game.Craft.csproj" />
+    <ProjectReference Include="../Game.Scripting/Game.Scripting.csproj" />
     <InternalsVisibleTo Include="Game.Tests" />
   </ItemGroup>
 </Project>

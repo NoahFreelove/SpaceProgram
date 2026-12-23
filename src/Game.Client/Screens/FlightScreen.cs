@@ -72,7 +72,7 @@ internal sealed partial class FlightScreen : IScreen
         Hud.Coach = new(services.Content, services.Settings.LearnedHints) { Enabled = services.Settings.ShowHints && !services.IsCapture };
         Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
         Hud.MeetWith = MeetWith; Map.TakeOver = Dock; Map.LookAt = WatchEvent; Hud.Commands = new(() => ShowSummary(), () => ShowSummary(), AskToRemove);
-        Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); session.EventRaised += OnEvent;
+        Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); session.EventRaised += OnEvent; Hud.Listen(session);
         if ((session.Vessel.Mode == VesselMode.Landed || session.Start is not null) && session.MissionSeconds < 1) _launch = session.Save();
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
         if (_mouse is not null) _mouse.Scroll += OnScroll;
@@ -247,6 +247,7 @@ internal sealed partial class FlightScreen : IScreen
             case GameAction.PreviousCraft: Session.SwitchCraft(-1); break;
             case GameAction.NextCraft: Session.SwitchCraft(1); break;
             case GameAction.PartList: Hud.ToggleDrawer(Drawer.Parts); break;
+            case GameAction.Computer: Hud.ToggleDrawer(Drawer.Computer); break;
             case GameAction.FlightLog: ShowSummary(); break;
             case GameAction.ShowEverything: Hud.Visible = true; Hud.Panels.Everything = !Hud.Panels.Everything; break;
             case GameAction.ToggleHud: Hud.Visible = !Hud.Visible; break;
@@ -365,13 +366,13 @@ internal sealed partial class FlightScreen : IScreen
     /// <summary>Carries on with another session: the old one is let go of completely, along with its sounds and effects.</summary>
     internal void Resume(FlightSession session)
     {
-        Session.EventRaised -= OnEvent; Session = session; session.EventRaised += OnEvent; Hud.Meet(session);
+        Session.EventRaised -= OnEvent; Session = session; session.EventRaised += OnEvent; Hud.Meet(session); Hud.Listen(session);
         _services.Audio.StopFlight(); _view.Tick(session); Watch.Stop(); _ended = 0; _summarised = false; _records.Clear();
     }
 
     public void Dispose()
     {
-        Companion?.Dispose(); Session.EventRaised -= OnEvent; Overlays.Clear(); Map.Dispose(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
+        Companion?.Dispose(); Session.EventRaised -= OnEvent; Hud.Listen(null); Overlays.Clear(); Map.Dispose(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
         _services.Audio.StopFlight(); _view.Dispose();
     }
 }

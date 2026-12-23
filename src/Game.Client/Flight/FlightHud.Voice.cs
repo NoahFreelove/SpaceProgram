@@ -142,6 +142,8 @@ internal sealed partial class FlightHud
             canvas.Fill(min - new Vector2(2, 0), min + size + new Vector2(4, 0), Theme.Color(Well, .5f), 9); canvas.Disc(min + new Vector2(width - 6, 9), 4, Theme.Color(color, blink && _clock % .8 > .5 ? .4f : 1)); canvas.Text(Fonts.Small, min + new Vector2(width - 16, 9), title, Theme.Color(Theme.Mix(color, Vector4.One, .3f)), new(1, .5f)); y -= 20;
             if (Kit.Inside(ImGui.GetIO().MousePos, min, min + size) && !ImGui.GetIO().WantCaptureMouse) Kit.Tooltip(detail, title); Theme.Strength = 1;
         }
+        // Who flies is worth a sign for as long as it is not the player.
+        if (_drawn?.Computer.Pilot is { } pilot) Lamp("program", Fonts.Small.Fit(pilot.Program.Name, 150), "This program is flying the craft. Touch the stick or the throttle, and you have it.", Theme.Guide, false);
         // The landing panel counts down to the braking by itself.
         foreach (var a in Warnings) if (!(_cued && a.Kind == AdvisoryKind.BrakeNow) && _voice.Showing?.Topic != TopicOf(a.Kind) && shown++ < 4) Lamp(a.Kind.ToString(), a.Title, services.Keys.Expand(a.Detail), ColorOf(a.Level), a.Level == AdvisoryLevel.Alert);
         if (Offer is { } offer && _voice.Showing?.Topic != offer.Topic) Lamp("offer", offer.Title!, offer.Text, offer.Color, false);

@@ -160,6 +160,8 @@ public sealed partial class ScriptMachine
         if (save.Length < 12 || BinaryPrimitives.ReadUInt32LittleEndian(save) is var magic && magic >> 8 != Magic >> 8) throw new ScriptSaveException("This is not the save of a script.");
         if (magic != Magic) throw new ScriptSaveException("This save of a script was made by another version of the game.");
         if (BinaryPrimitives.ReadUInt64LittleEndian(save[4..]) != Checksum(save[12..])) throw Broken("its checksum is wrong");
+        // Nothing that a script can hold takes more bytes in a save than in memory, and it holds twice the limit at most.
+        if (save.Length > 4 * (limits ??= new()).Memory) throw Broken("it is too long");
         try
         {
             string? reason = null; var machine = new ScriptMachine(host, limits, 0, findModule);
@@ -185,17 +187,18 @@ public sealed partial class ScriptMachine
             try { if (AddChunk(name, text).Fingerprint == print) continue; } catch (ScriptException) { }
             reason = $"{name} has changed"; return;
         }
-        ulong random = from.Fixed(); int lastId = (int)from.Signed(), coroutines = from.Small(int.MaxValue), nextCoroutines = from.Small(Limits.Coroutines * 3L); long objects = from.Long(Limits.Memory), allocated = from.Long(Limits.Memory * 4), nextCount = from.Long(Limits.Memory * 2), debt = from.Long(1L << 28);
+        ulong random = from.Fixed(); int lastId = (int)from.Signed(), coroutines = from.Small(Limits.Coroutines * 3L), nextCoroutines = from.Small(Limits.Coroutines * 3L); long objects = from.Long(Limits.Memory), allocated = from.Long(Limits.Memory * 4), nextCount = from.Long(Limits.Memory * 2), debt = from.Long(1L << 28);
 
         // First every object as an empty shell, so that they can refer to each other in any order.
-        var shells = new Shell[from.Count()]; var hostTables = new Dictionary<string, Table>(StringComparer.Ordinal); FindHostTables(Globals, hostTables);
+        int things = from.Count(); if (things > Limits.Memory / 8) throw Broken("a number is too large"); var shells = new Shell[things]; var hostTables = new Dictionary<string, Table>(StringComparer.Ordinal); FindHostTables(Globals, hostTables);
         for (int i = 0; i < shells.Length; i++)
         {
             ref Shell s = ref shells[i]; s.Kind = (Saved)from.Byte((int)Saved.Coroutine);
             switch (s.Kind)
             {
                 case Saved.Text: s.Object = ScriptString.Create(from.Bytes(), Meter); break;
-                case Saved.FixedText: s.Object = Names[ScriptString.Constant(from.Bytes().ToArray())]; break;
+                // What belongs to the program or the engine is there already. Anything else is counted, whatever the save says.
+                case Saved.FixedText: { var bytes = from.Bytes(); s.Object = Names.Known(bytes) ?? ScriptString.Create(bytes, Meter); break; }
                 case Saved.Constant:
                 {
                     int c = from.Small(int.MaxValue), p = from.Small(int.MaxValue), k = from.Small(int.MaxValue); var bytes = from.Bytes(); if (!exact) { s.Object = ScriptString.Create(bytes, Meter); break; }
@@ -223,7 +226,7 @@ public sealed partial class ScriptMachine
 
         var globals = Refer<Table>(ref from, shells, true)!; var textMeta = Refer<Table>(ref from, shells, true)!; var helpers = Refer<Table>(ref from, shells, true)!;
         int tasks = from.Count(); for (int i = 0; i < tasks; i++) ReadTask(ref from, shells, exact);
-        for (int i = 0; i < shells.Length; i++) ReadObject(ref from, shells, shells[i], exact);
+        for (int i = 0; i < shells.Length; i++) { ReadObject(ref from, shells, shells[i], exact); if (Meter.Left < 0) throw Broken("a table"); } // keys made to collide
         if (from.Left > 0) throw Broken("there is something after its end");
         _isReading = Meter.IsStrict = false; Meter.Left = 0; Meter.NextCount = Limits.Memory * 2;
         if (!exact) { if (globals.Get(Library.Storage).Tag is Table storage) Globals.Put(Library.Storage, storage); }
@@ -267,7 +270,7 @@ public sealed partial class ScriptMachine
                 if (!exact)
                 {
                     for (int i = 1; i <= count; i++) t.Put(i, ReadValue(ref from, shells));
-                    from.Small(int.MaxValue); count = from.Count(); for (int i = 0; i < count; i++) { var key = ReadValue(ref from, shells); var value = ReadValue(ref from, shells); if (!key.IsNil) t.Put(key, value); }
+                    from.Small(int.MaxValue); count = from.Count(); for (int i = 0; i < count; i++) { var key = ReadValue(ref from, shells); var value = ReadValue(ref from, shells); if (!key.IsNil) t.Put(key, value); if (Meter.Left < 0) return; }
                     break;
                 }
                 if (room > 0) Meter.Allocate(Table.ArrayBytes + (long)Table.ItemBytes * room); var items = new ScriptValue[room]; for (int i = 0; i < count; i++) items[i] = ReadValue(ref from, shells);
@@ -333,7 +336,7 @@ public sealed partial class ScriptMachine
 
     private void ReadTask(ref Reader from, Shell[] shells, bool exact)
     {
-        string name = from.Text() ?? ""; var status = (ScriptStatus)from.Byte((int)ScriptStatus.Failed); var root = Refer<Coroutine>(ref from, shells, exact) ?? new Coroutine(0); var current = Refer<Coroutine>(ref from, shells);
+        Meter.Allocate(Coroutine.ObjectBytes); string name = from.Text() ?? ""; var status = (ScriptStatus)from.Byte((int)ScriptStatus.Failed); var root = Refer<Coroutine>(ref from, shells, exact) ?? new Coroutine(0); var current = Refer<Coroutine>(ref from, shells);
         int room = from.Small(Limits.StackValues); Meter.Allocate(16L * room); int count = from.Count(); if (count > room) throw Broken("a task"); var values = new ScriptValue[count]; for (int i = 0; i < count; i++) values[i] = ReadValue(ref from, shells);
         var task = new ScriptTask(this, name, root) { Status = status, Current = current, Capacity = room, WaitingFor = from.Text(), WaitNote = from.Signed() }; task.Keep(values);
         if (from.Byte(1) == 1)
@@ -341,7 +344,10 @@ public sealed partial class ScriptMachine
             var kind = (ScriptErrorKind)from.Byte((int)ScriptErrorKind.Internal); string message = from.Text() ?? ""; string? file = from.Text(); int line = from.Small(int.MaxValue); string? source = from.Text(); int steps = from.Count(); var trace = new List<string>();
             for (int i = 0; i < steps; i++) trace.Add(from.Text() ?? ""); task.Problem = new(kind, message, file, line, source, trace);
         }
-        if (exact) _tasks.Add(task);
+        if (!exact) return;
+        // The game relies on these: a task that failed says why, and one that waits does so in a function that can.
+        if (status == ScriptStatus.Failed != task.Problem is not null || (status == ScriptStatus.Waiting ? Host.Functions.Find(f => f.Name == task.WaitingFor) is not { Waits: true } : task.WaitingFor is not null)) throw Broken("a task");
+        _tasks.Add(task);
     }
 
     private static void FindHostTables(Table table, Dictionary<string, Table> found)

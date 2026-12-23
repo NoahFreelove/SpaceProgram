@@ -20,7 +20,7 @@ internal enum GameAction
     HangarTurnLeft, HangarTurnRight, HangarRaise, HangarLower,
     DeployParachutes, ToggleSolarPanels, FineControl, PreviousCraft, NextCraft, PartList, FlightLog,
     Programme, PlanTrip, NextTarget, NextPort,
-    ShowEverything,
+    ShowEverything, Computer,
 }
 
 /// <param name="Group">Heading in the settings and help screens.</param>
@@ -46,6 +46,7 @@ internal sealed partial class KeyMap
         new(GameAction.ThrottleFull, "Engines", "Full throttle", Key.Z), new(GameAction.ThrottleCut, "Engines", "Cut throttle", Key.X), new(GameAction.Stage, "Engines", "Activate next stage", Key.Space),
         new(GameAction.ToggleGear, "Systems", "Landing gear", Key.G), new(GameAction.ToggleLights, "Systems", "Lights", Key.U), new(GameAction.DeployParachutes, "Systems", "Open parachutes", Key.C),
         new(GameAction.ToggleSolarPanels, "Systems", "Solar panels", Key.O), new(GameAction.PartList, "Systems", "Parts and craft", Key.F), new(GameAction.Programme, "Systems", "Science and missions (career)", Key.B),
+        new(GameAction.Computer, "Systems", "Computer and its programs", Key.F6),
         new(GameAction.ToggleRcs, "Systems", "Thrusters (RCS)", Key.R), new(GameAction.CycleSpeedFrame, "Systems", "Change speed reference", Key.V),
         new(GameAction.TranslateForward, "Thrusters", "Move forward", Key.H), new(GameAction.TranslateBack, "Thrusters", "Move back", Key.N), new(GameAction.TranslateUp, "Thrusters", "Move up", Key.I),
         new(GameAction.TranslateDown, "Thrusters", "Move down", Key.K), new(GameAction.TranslateLeft, "Thrusters", "Move left", Key.J), new(GameAction.TranslateRight, "Thrusters", "Move right", Key.L),

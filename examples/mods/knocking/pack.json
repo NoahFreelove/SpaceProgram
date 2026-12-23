@@ -1,0 +1,8 @@
+{
+  "id": "knocking",
+  "name": "Something Is Knocking",
+  "version": "1.0.0",
+  "author": "Example mod",
+  "description": "On the dark side of the world, somebody hears a knock. A small story, told by a script.",
+  "dependencies": ["core"]
+}

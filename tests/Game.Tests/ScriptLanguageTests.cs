@@ -31,13 +31,13 @@ public class ScriptLanguageTests
         string guide = File.ReadAllText(Path.Combine(ContentDatabase.FindShippedContent(), "..", "docs", "SCRIPTING.md")); int examples = 0;
         foreach (Match m in Regex.Matches(guide, "```lua\n(.*?)```", RegexOptions.Singleline))
         {
-            var bench = new ScriptBench(); var task = bench.Run(m.Groups[1].Value); Assert.True(task.Status == ScriptStatus.Finished, task.Problem?.ToString()); examples++;
+            if (ScriptGuideTests.NeedsAFlight(m.Groups[1].Value)) continue; var bench = new ScriptBench(); var task = bench.Run(m.Groups[1].Value); Assert.True(task.Status == ScriptStatus.Finished, task.Problem?.ToString()); examples++;
             Assert.Equal(string.Join('\n', Regex.Matches(m.Groups[1].Value, "--> (.*)").Select(a => a.Groups[1].Value)), bench.Printed.ToString().TrimEnd('\n'));
         }
         Assert.True(examples >= 4);
         string there = ScriptBench.Result("local names = {} for _, where in ipairs{'_G', 'string', 'table', 'math', 'utf8', 'coroutine'} do for name in pairs(_G[where]) do names[#names + 1] = name end end return table.concat(names, ' ')");
         foreach (string name in there.Split(' ')) if (name != "_VERSION" && name != "_G") Assert.Contains($"`{name}`", guide);
-        var limits = new ScriptLimits(); static string Whole(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
+        var limits = Game.Core.Scripts.FlightComputer.Limits; static string Whole(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
         foreach (string row in new[] { $"| Memory | {limits.Memory >> 20} MB", $"| Coroutines | {limits.Coroutines} ", $"| One text | {limits.TextLength >> 10} KB", $"| Functions inside each other | {Whole(limits.Calls)} deep",
             $"| Values on the stack | {Whole(limits.StackValues)},", $"| One search with a pattern | {Whole(limits.PatternSteps)} steps", $"| Source text | {limits.SourceLength >> 10} K " }) Assert.Contains(row, guide);
     }

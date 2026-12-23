@@ -1,0 +1,25 @@
+[
+  {
+    // Offered as soon as the script has written "knocking.heard" down, and done when it writes "knocking.answered".
+    // What a script can earn is always in a mission, where the player reads it beforehand.
+    "id": "something-is-knocking", "title": "Something Is Knocking", "act": 1, "order": 45, "giver": "okafor",
+    "requires": { "flags": { "knocking.heard": true } },
+    "summary": "Go round to the dark side and listen.",
+    "briefing": [
+      "I have a flight report here with one line in it. It says: 'Something knocked three times.' I would like a second report, and I would like it to be longer.",
+      "Take somebody up, and a Porch Light. On the dark side of the world, put the lamp out, touch nothing, and listen. If it knocks, knock back.",
+      "Tomasz says that it is the tank. He has now said so four times, which is not like him."
+    ],
+    "debrief": [
+      "Tomasz has written 'thermal' in the log and underlined it. Then he asked whether he could have the recording.",
+      "The pad crew have started to knock before they open the hatch. I have not told them to stop."
+    ],
+    "onAccept": [ { "type": "setFlag", "name": "knocking.asked" } ],
+    "reward": { "funds": 4000, "science": 8, "reputation": 3 },
+    "objectives": [
+      { "type": "carry", "part": { "is": { "id": "light" } }, "name": "a Porch Light" },
+      { "type": "flag", "name": "knocking.answered", "text": "Listen on the dark side, and knock back" }
+    ],
+    "estimate": { "deltaV": 3400, "crew": 1, "hint": "The stock craft Doorbell is a Daymark with two Porch Lights on it. Any other will do that has a seat and a lamp." }
+  }
+]

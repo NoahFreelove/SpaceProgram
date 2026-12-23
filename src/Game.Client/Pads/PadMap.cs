@@ -78,6 +78,8 @@ internal sealed class PadMap
         Stick(GameAction.WarpStop, PadGlyphs.Of(PadButton.East)),
         // Whoever walks through the instruments finds them all there.
         Stick(GameAction.ShowEverything, PadGlyphs.Of(PadButton.Back)),
+        // The page next to the parts and craft.
+        Stick(GameAction.Computer, Shoulder(PadLayer.Left) + PadGlyphs.Of(PadButton.Up) + ", " + PadGlyphs.Of(PadButton.RightBumper)),
         // These two are entries in menus, which one button opens.
         Stick(GameAction.QuickLoad, PadGlyphs.Of(PadButton.Start)), Stick(GameAction.Fullscreen, PadGlyphs.Of(PadButton.Start)),
     ];

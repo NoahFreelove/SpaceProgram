@@ -23,7 +23,10 @@ internal sealed class Patterns(ScriptMachine machine)
         machine.Meter.Charge(_steps - _charged); _charged = _steps; if (machine.IsOverBudget) throw machine.OutOfBudget();
         if (_steps > machine.Limits.PatternSteps) throw new ScriptError($"the pattern {ScriptString.Constant(_pattern).Quoted()} takes too long on a text of {Numbers.Grouped(_text.Length)} bytes. Patterns with several '*', '+' or '-' in a row are slow");
     }
-    private ScriptError Wrong(string why) => new($"the pattern {ScriptString.Constant(_pattern).Quoted()} is not right: {why}");
+    private ScriptError Wrong(string why) => Paid($"the pattern {ScriptString.Constant(_pattern).Quoted()} is not right: {why}");
+
+    /// <summary>What was looked at until something turned out to be wrong is paid for as well.</summary>
+    private ScriptError Paid(string message) { machine.Meter.Charge(_steps - _charged); _charged = _steps; return new(message); }
 
     /// <summary>Tries the pattern, from <paramref name="p"/> on, at exactly this place. Gives the end of the match or -1.</summary>
     internal int MatchAt(int at, int p) { _count = 0; _depth = 0; return Match(at, p); }
@@ -57,7 +60,8 @@ internal sealed class Patterns(ScriptMachine machine)
             if (c == '%' && after is >= (byte)'0' and <= (byte)'9')
             {
                 int which = after - '1'; if (which < 0 || which >= _count || _lengths[which] == Unfinished) throw Wrong($"'%{(char)after}' stands for a capture that is not there yet");
-                int length = Math.Max(0, _lengths[which]); Step(1 + length / 32);
+                if (_lengths[which] == Position) return -1; // a place, not a text
+                int length = _lengths[which]; Step(1 + length / 32);
                 if (_text.Length - at < length || !_text.AsSpan(_starts[which], length).SequenceEqual(_text.AsSpan(at, length))) return -1;
                 at += length; p += 2; continue;
             }
@@ -103,7 +107,7 @@ internal sealed class Patterns(ScriptMachine machine)
         int from = p; if (p < _pattern.Length && _pattern[p] == '^') p++;
         do
         {
-            if (p >= _pattern.Length) throw Wrong("a '[' has no ']'");
+            if (p >= _pattern.Length) { _steps += p - from >> 1; throw Wrong("a '[' has no ']'"); }
             if (_pattern[p++] == '%') p++;
         }
         while (p >= _pattern.Length || _pattern[p] != ']');

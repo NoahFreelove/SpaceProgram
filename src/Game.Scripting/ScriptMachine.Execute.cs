@@ -15,9 +15,11 @@ public sealed partial class ScriptMachine
 
     internal void Run(ScriptTask task, long budget, bool goesOn)
     {
-        CheckIsStill(); RuntimeHelpers.EnsureSufficientExecutionStack(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = budget - _debt; long before = Meter.Left; ScriptError? error = null;
+        CheckIsStill(); RuntimeHelpers.EnsureSufficientExecutionStack(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = Math.Max(budget, 0) - _debt; long before = Meter.Left; ScriptError? error = null;
         try
         {
+            // Whoever still owes as much as this does nothing at all: even entering the function could mean going through all of the memory once more.
+            if (Meter.Left < 0) { if (goesOn) return; error = OutOfBudget(); } else try { Meter.Check(); } catch (ScriptError e) { error = e; }
             while (true)
             {
                 try
@@ -81,8 +83,8 @@ public sealed partial class ScriptMachine
                 case Op.SetIndex: SetIndex(co, r[i.A], r[i.B], r[i.C]); goto enter;
                 case Op.Method: { var self = r[i.B]; r[i.A + 1] = self; Index(co, self, k[i.C], frame.Base + i.A); goto enter; }
 
-                case >= Op.Add and <= Op.ShiftRight: if (Numbers.Calculate(i.Op, r[i.B], r[i.C], ref r[i.A])) break; Calculate(co, i.Op, r[i.B], r[i.C], i.A); goto enter;
-                case >= Op.AddK and <= Op.PowerK: { var op = i.Op - Op.AddK + Op.Add; if (Numbers.Calculate(op, r[i.B], k[i.C], ref r[i.A])) break; Calculate(co, op, r[i.B], k[i.C], i.A); goto enter; }
+                case >= Op.Add and <= Op.ShiftRight: if (i.Op == Op.Modulo) ChargeModulo(r[i.B], r[i.C]); if (Numbers.Calculate(i.Op, r[i.B], r[i.C], ref r[i.A])) break; Calculate(co, i.Op, r[i.B], r[i.C], i.A); goto enter;
+                case >= Op.AddK and <= Op.PowerK: { var op = i.Op - Op.AddK + Op.Add; if (op == Op.Modulo) ChargeModulo(r[i.B], k[i.C]); if (Numbers.Calculate(op, r[i.B], k[i.C], ref r[i.A])) break; Calculate(co, op, r[i.B], k[i.C], i.A); goto enter; }
                 case Op.Negate or Op.BitNot or Op.Length: CalculateOne(co, i.Op, r[i.B], i.A); goto enter;
                 case Op.Not: r[i.A] = !r[i.B].IsTrue; break;
                 case Op.Concat: Join(co, i); goto enter;
@@ -164,6 +166,8 @@ public sealed partial class ScriptMachine
             }
         }
     }
+
+    private void ChargeModulo(in ScriptValue a, in ScriptValue b) { if ((a.IsReal || b.IsReal) && a.ToDouble(out double x) && b.ToDouble(out double y)) Meter.Charge(Numbers.ModuloCost(x, y)); }
 
     /// <summary>For tests: everything is done by <see cref="Execute"/>, which has to come to the same.</summary>
     internal bool NoShortWays;
