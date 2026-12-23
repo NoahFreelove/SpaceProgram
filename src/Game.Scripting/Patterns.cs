@@ -60,7 +60,8 @@ internal sealed class Patterns(ScriptMachine machine)
             if (c == '%' && after is >= (byte)'0' and <= (byte)'9')
             {
                 int which = after - '1'; if (which < 0 || which >= _count || _lengths[which] == Unfinished) throw Wrong($"'%{(char)after}' stands for a capture that is not there yet");
-                int length = Math.Max(0, _lengths[which]); Step(1 + length / 32);
+                if (_lengths[which] == Position) return -1; // a place, not a text
+                int length = _lengths[which]; Step(1 + length / 32);
                 if (_text.Length - at < length || !_text.AsSpan(_starts[which], length).SequenceEqual(_text.AsSpan(at, length))) return -1;
                 at += length; p += 2; continue;
             }
