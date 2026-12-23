@@ -102,40 +102,60 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
             Fit(site, session, body, definition, at, time);
             Update(site, session, at, time, dt);
             QuatD orientation = spin * site.Orientation; at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
-            float dark = 1 - EffectLight.Daylight(session, body, at - centre, time);
+            float dark = 1 - EffectLight.Daylight(session, body, at - centre, time); bool field = StartPlan.IsFieldPad(definition); float lamps = dark * (field ? FieldGlow : 1);
             // One shadow map covers every caster, so the campus only joins in when the view is too wide to see its texels.
             double craft = (session.Vessel.AbsolutePosition(time) - at).Length; bool wide = (camera.Position - session.Vessel.AbsolutePosition(time)).Length > 260 && distance < 5000, near = wide || craft < 400;
-            foreach (ref readonly var s in site.Core.AsSpan()) Section(s, place, dark, near);
-            foreach (ref readonly var s in site.Large.AsSpan()) Section(s, place, dark, wide);
-            if (distance < DetailDistance) foreach (ref readonly var s in site.Detail.AsSpan()) Section(s, place, dark, false);
+            foreach (ref readonly var s in site.Core.AsSpan()) Section(s, place, dark, lamps, near);
+            foreach (ref readonly var s in site.Large.AsSpan()) Section(s, place, dark, lamps, wide);
+            if (distance < DetailDistance) foreach (ref readonly var s in site.Detail.AsSpan()) Section(s, place, dark, lamps, false);
             if (distance < DetailDistance * 2) foreach (ref readonly var s in site.Service.AsSpan())
             {
                 var pose = place;
                 if (s.Node > 0) { var (p, q, scale) = site.ServiceModel!.Nodes[s.Node - 1](site.Release); pose = new(at + orientation.Rotate(p), orientation * q, scale); }
-                Section(s, pose, dark, near);
+                Section(s, pose, dark, lamps, near);
             }
-            Lights(site, at, orientation, dark, StartPlan.IsFieldPad(definition) ? .4f : 1, distance, time);
+            if (field) FieldLights(site, at, orientation, dark, distance, camera.Position); else Lights(site, at, orientation, dark, distance);
+            Beacons(site, at, orientation, dark, distance, time);
         }
     }
 
-    private void Section(in GpuSection s, in WorldTransform place, float dark, bool shadow)
+    private void Section(in GpuSection s, in WorldTransform place, float dark, float lamps, bool shadow)
     {
         var material = s.Material with { Albedo = s.Texture, CastsShadow = shadow };
         if (s.Glow == SectionGlow.Window) { if (dark > .05f) material = material with { Emissive = new Vector3(1.5f, 1.05f, .58f) * dark }; }
-        else if (s.Glow == SectionGlow.Lamp) { if (dark > .05f) material = material with { Emissive = new Vector3(9, 8.6f, 7.6f) * dark }; }
+        else if (s.Glow == SectionGlow.Lamp) { if (dark > .05f) material = material with { Emissive = new Vector3(9, 8.6f, 7.6f) * lamps }; }
         services.Renderer.DrawMesh(s.Mesh, material, place);
     }
 
-    private void Lights(Site site, in Vec3d at, in QuatD orientation, float dark, float strength, double distance, double time)
+    private void Lights(Site site, in Vec3d at, in QuatD orientation, float dark, double distance)
     {
         if (dark > .05f)
             for (int i = 0; i < site.Lamps.Length; i++)
             {
                 // The first lamps are the big flood racks; the rest are work lights on the tower.
                 bool flood = i < site.BaseLamps!.Length; var lamp = site.Lamps[i]; Vec3d place = at + orientation.Rotate(new Vec3d(lamp.X, lamp.Y, lamp.Z));
-                services.Renderer.DrawSprite(new Sprite(place, flood ? 5.5f : 1.6f, new Vector4(new Vector3(1.0f, .94f, .82f) * (strength * (flood ? 1.5f : 1.1f)), dark), 3, 0, SpriteShape.Flare), SpriteBlend.Additive);
-                if (distance < 3000) EffectLight.Add(services.Renderer, place, new Vector3(1.0f, .93f, .80f) * (dark * strength * (flood ? .62f : .22f)), flood ? 170 : 26);
+                services.Renderer.DrawSprite(new Sprite(place, flood ? 5.5f : 1.6f, new Vector4(new Vector3(1.0f, .94f, .82f) * (flood ? 1.5f : 1.1f), dark), 3, 0, SpriteShape.Flare), SpriteBlend.Additive);
+                if (distance < 3000) EffectLight.Add(services.Renderer, place, new Vector3(1.0f, .93f, .80f) * (dark * (flood ? .62f : .22f)), flood ? 170 : 26);
             }
+    }
+
+    /// <summary>How bright the glass of a work light on a small pad is, beside a flood rack: bright enough to be a lamp and dim enough to look at.</summary>
+    private const float FieldGlow = .3f;
+    /// <summary>The work lights of a small pad: each makes a pool of light round its foot and leaves the plain beyond in the dark. A glint only for whoever looks into it.</summary>
+    private void FieldLights(Site site, in Vec3d at, in QuatD orientation, float dark, double distance, in Vec3d camera)
+    {
+        if (dark <= .05f || distance > 3000) return;
+        foreach (var lamp in site.Lamps)
+        {
+            Vec3d place = at + orientation.Rotate(new Vec3d(lamp.X, lamp.Y, lamp.Z)), face = orientation.Rotate(new Vec3d(-lamp.X, -.45 * Math.Sqrt(lamp.X * lamp.X + lamp.Z * lamp.Z), -lamp.Z)).Normalized();
+            float into = (float)Math.Clamp(Vec3d.Dot((camera - place).Normalized(), face), 0, 1);
+            if (into > 0) services.Renderer.DrawSprite(new Sprite(place, 1.5f, new Vector4(new Vector3(1.0f, .94f, .82f) * (.5f * into), dark), 3, 0, SpriteShape.Flare), SpriteBlend.Additive);
+            EffectLight.Add(services.Renderer, place, new Vector3(1.0f, .93f, .80f) * (dark * .5f), 42);
+        }
+    }
+
+    private void Beacons(Site site, in Vec3d at, in QuatD orientation, float dark, double distance, double time)
+    {
         // Obstruction beacons blink day and night, slightly out of step.
         for (int i = 0; i < site.Beacons.Length && distance < 40000; i++)
         {

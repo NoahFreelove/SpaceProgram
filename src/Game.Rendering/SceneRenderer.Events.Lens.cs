@@ -29,14 +29,14 @@ public sealed partial class SceneRenderer
         // A reference pixel is 1/1080 of a sixty degree view; a texel at a face centre is 2/size.
         fill.Set("uGain", GalaxyGain); stars.Set("uGain", StarGain); stars.Set("uTexels", (float)(2 * Math.Tan(Math.PI / 6) / 1080 / (2.0 / size)));
         // Only ever drawn into: a driver may take a tenth of a second to turn an image written by a compute shader into a target.
-        _gl.CreateFramebuffers(1, out uint target); _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _galaxy.Bind(1);
+        _gl.CreateFramebuffers(1, out uint target); _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _skyNow.Galaxy.Bind(1);
         for (int face = 0; face < 6; face++)
         {
             _gl.NamedFramebufferTextureLayer(target, FramebufferAttachment.ColorAttachment0, sky.Handle, 0, face);
             _gl.BindFramebuffer(FramebufferTarget.Framebuffer, target); _gl.Viewport(0, 0, (uint)size, (uint)size);
             fill.Set("uFace", face); _gl.Disable(EnableCap.Blend); DrawFullscreen(fill, size, size, 2);
             stars.Set("uFace", face); stars.Use(); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One);
-            _gl.BindVertexArray(_starVao); NextPiece(); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount);
+            _gl.BindVertexArray(_skyNow.Stars); for (int first = 0; first < _skyNow.Count; first += StarsAtOnce) { NextPiece(); _gl.DrawArrays(PrimitiveType.Points, first, (uint)Math.Min(StarsAtOnce, _skyNow.Count - first)); }
         }
         _gl.DeleteFramebuffer(target); NextPiece(); sky.GenerateMipmaps(); _timers.End(); _scene.Bind(); ResetState(); return sky;
     }

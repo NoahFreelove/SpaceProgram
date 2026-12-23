@@ -5,7 +5,7 @@ using Engine.Sim;
 
 namespace Game.Core.Flight;
 
-/// <summary>What there is to do next on the way up to a first orbit or down to a surface without air.</summary>
+/// <summary>What there is to do next on the way up to an orbit or down to a surface without air.</summary>
 public enum GuideStep { Climb, Stage, Cut, Coast, Burn, Fall, Brake, Ease, Settle }
 
 /// <summary>One thing to do, for the instruments to point at.</summary>
@@ -22,7 +22,10 @@ public sealed partial class FlightSession
     private const double TurnStart = 500, TurnShare = .64;
     /// <summary>Last metres of a landing, and the speeds they are flown at, m/s.</summary>
     private const double Doorstep = 100, StepSpeed = 1.2, StepSlowing = .1, SlideSeconds = 6;
-    private bool _circling, _settling;
+    /// <summary>On the way up where there is no air: share of the lowest comfortable orbit that is high enough, seconds the whole burn should last at least so that
+    /// one can follow it, seconds in which the climbing speed is brought to where it belongs, and how much of the orbital speed that is, at the least.</summary>
+    private const double SafeShare = .8, ShortestBurn = 25, ClimbSeconds = 8, ClimbShare = .15;
+    private bool _circling, _settling, _rising;
 
     /// <summary>The next step, or null where the instruments have no advice: on the pad, in orbit, on the way back into air,
     /// or for a craft that can do neither.</summary>
@@ -31,15 +34,16 @@ public sealed partial class FlightSession
         get
         {
             var t = Telemetry; if (t.Mode == VesselMode.Landed || t.Condition == HullCondition.Destroyed || !t.HasControl)
-            { _circling = _settling = false; return null; }
-            if (Vessel.Parent.Atmosphere is { } air) return Up(t, air.TopAltitude);
+            { _circling = _settling = false; _rising = t.Mode == VesselMode.Landed; return null; }
+            if (Vessel.Parent.Atmosphere is { } air) return Up(t, air);
+            if (Rising(t) && UpWithoutAir(t) is { } up) return up;
             _circling = false; return Down(t);
         }
     }
 
-    private GuideCue? Up(FlightTelemetry t, double top)
+    private GuideCue? Up(FlightTelemetry t, AtmosphereModel air)
     {
-        double orbital = Math.Sqrt(Vessel.Parent.GravitationalParameter / t.Position.Length), periapsis = t.Orbit?.PeriapsisAltitude ?? double.NegativeInfinity;
+        double top = air.TopAltitude, orbital = Math.Sqrt(Vessel.Parent.GravitationalParameter / t.Position.Length), periapsis = t.Orbit?.PeriapsisAltitude ?? double.NegativeInfinity;
         bool lit = t.ThrustNewtons > 0; Vec3d level = (t.Velocity - t.Up * Vec3d.Dot(t.Velocity, t.Up)).Normalized();
         if (_circling && periapsis > top + 1500 || Active.ReachedOrbit && !_circling)
         {
@@ -66,7 +70,9 @@ public sealed partial class FlightSession
                 : new(GuideStep.Coast, level, 0, Math.Max(0, eta - burn * .55), $"Burn in {Math.Max(0, eta - burn * .55):0} s");
 
         double height = Math.Min(t.AltitudeDatum, t.AltitudeTerrain), flat = Math.Clamp((height - TurnStart) / (TurnShare * top), 0, 1),
-            pitch = height < TurnStart ? 90 : Math.Max(3, 90 - 87 * Math.Sqrt(flat));
+            pitch = height < TurnStart ? 90 : Math.Max(3, 90 - 87 * Math.Sqrt(flat)), throttle = 1;
+        // Through air much thicker than at home nothing but straight up and gently will do.
+        if (Flight.Climb.Careful(air, Vessel.Parent.GravitationalParameter / (Vessel.Parent.Radius * Vessel.Parent.Radius), Active.Loadout.Slenderness) is { } careful) (pitch, throttle) = (careful.Pitch(t.AltitudeDatum), careful.Throttle(t.DynamicPressure));
         // An upper stage too weak for the plain turn must not sink back while it gathers speed.
         if (t.AltitudeDatum > top * .35 && eta < 45) pitch = Math.Min(60, pitch + (45 - eta) * .7);
         double rad = pitch * Math.PI / 180; Vec3d wanted = t.Up * Math.Sin(rad) + t.East * Math.Cos(rad);
@@ -78,7 +84,45 @@ public sealed partial class FlightSession
             if (off > limit) wanted = (along + (wanted - along) * (limit / off)).Normalized();
         }
         double shown = Math.Asin(Math.Clamp(Vec3d.Dot(wanted, t.Up), -1, 1)) * 180 / Math.PI;
-        return new(GuideStep.Climb, wanted, 1, double.NaN, shown > 88 ? "Straight up" : $"Lean to {shown:0}°");
+        return new(GuideStep.Climb, wanted, throttle, double.NaN, throttle < .7 && !solid ? "Ease off" : shown > 88 ? "Straight up" : $"Lean to {shown:0}°");
+    }
+
+    /// <summary>Whether a craft over a world without air is on its way into orbit. It is from the moment it leaves the ground until it is up there or sinks again.</summary>
+    private bool Rising(FlightTelemetry t)
+    {
+        double orbital = Math.Sqrt(Vessel.Parent.GravitationalParameter / t.Position.Length), top = SafeShare * FlightStart.LowestAltitude(Vessel.Parent); if (t.Orbit is not { } orbit) return _rising = false;
+        // Nobody saw it leave: a flight that was loaded, or marks that were switched on just now.
+        _rising |= t.VerticalSpeed > .05 * orbital && orbit.PeriapsisAltitude < 0 && (t.ThrustNewtons > 0 || orbit.ApoapsisAltitude > top);
+        // Whoever goes much higher has somewhere else in mind.
+        if (!(orbit.ApoapsisAltitude < 5 * top) || !_circling && t.VerticalSpeed < (t.AltitudeTerrain < 4 * Doorstep ? -.5 : -.01 * orbital) || t.TotalDeltaV + t.OrbitalSpeed < orbital) _rising = false;
+        return _rising;
+    }
+
+    /// <summary>With no air in the way speed is best gathered low: hardly higher than the mountains, at a steady climb, leaning over as soon as that is reached.</summary>
+    private GuideCue? UpWithoutAir(FlightTelemetry t)
+    {
+        double radius = t.Position.Length, orbital = Math.Sqrt(Vessel.Parent.GravitationalParameter / radius), top = SafeShare * FlightStart.LowestAltitude(Vessel.Parent), push = t.MaxThrustNewtons / t.MassKg;
+        // East, until there is a way worth following: at the top of a jump on a small world a craft all but stands still.
+        bool lit = t.ThrustNewtons > 0; Vec3d level = t.HorizontalSpeed > .3 * orbital ? (t.Velocity - t.Up * Vec3d.Dot(t.Velocity, t.Up)).Normalized() : t.East; double periapsis = t.Orbit!.PeriapsisAltitude, apoapsis = t.Orbit.ApoapsisAltitude;
+        if (periapsis > top) { if (lit) return new(GuideStep.Cut, level, 0, double.NaN, "Engine off"); _rising = false; return null; }
+        if (Dry) return new(GuideStep.Stage, level, 1, double.NaN, "Next stage");
+
+        double weight = Vessel.Parent.GravitationalParameter / (radius * radius), wanted = Math.Max(2.5 * weight, orbital / ShortestBurn), throttle = push > 0 ? Math.Clamp(wanted / push, .01, 1) : 1;
+        double eta = t.VerticalSpeed > 0 ? t.Orbit.TimeToApoapsis : 0, burn = Vehicles.StageAnalysis.BurnSeconds(StagesForBurn, Math.Max(0, orbital - t.HorizontalSpeed)) / throttle; if (!double.IsFinite(burn)) burn = 60;
+        _circling |= t.AltitudeDatum > top * .85 && apoapsis > top && eta < burn * .55 + 2;
+        if (_circling)
+        {
+            double lift = Math.Clamp(-t.VerticalSpeed / (.06 * orbital), 0, .5); if (t.VerticalSpeed > 0) lift = -Math.Clamp((apoapsis / top - 1.2) * 1.5, 0, .35);
+            return new(GuideStep.Burn, (level + t.Up * lift).Normalized(), throttle, burn, lit ? $"Burn {burn:0} s" : "Burn now");
+        }
+        if (apoapsis > top * 1.15 || !lit && apoapsis > top * 1.03)
+            return lit ? new(GuideStep.Cut, level, 0, double.NaN, "Engine off") : new(GuideStep.Coast, level, 0, Math.Max(0, eta - burn * .55), $"Burn in {Math.Max(0, eta - burn * .55):0} s");
+
+        // Steeper on the smallest worlds, whose hills are high for their size.
+        double climb = orbital * Math.Clamp(1.5 * top / Vessel.Parent.Radius, ClimbShare, .5), carried = t.HorizontalSpeed * t.HorizontalSpeed / radius, up = (weight - carried + (climb - t.VerticalSpeed) / ClimbSeconds) / Math.Max(1e-6, push * throttle);
+        if (t.AltitudeTerrain < Doorstep && t.VerticalSpeed < climb) up = 1;
+        double pitch = Math.Asin(Math.Clamp(up, .05, 1)); Vec3d nose = pitch > 1.5 ? t.Up : t.Up * Math.Sin(pitch) + level * Math.Cos(pitch); pitch *= 180 / Math.PI;
+        return new(GuideStep.Climb, nose, throttle, double.NaN, pitch > 85 ? "Straight up" : $"Lean to {pitch:0}°");
     }
 
     /// <summary>Close to the ground with the engine holding the craft and strength to spare. The landing prediction lets it fall,
