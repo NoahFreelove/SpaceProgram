@@ -83,7 +83,7 @@ internal sealed class ModQuestionOverlay(GameServices services, string what, IRe
     private string Text => $"{what} was saved with {(since.Count, Gone) switch { (1, true) => "a mod that is not in use now", (_, true) => "mods that are not in use now, or not the same", (1, false) => "a mod that has changed since", _ => "mods that have changed since" }}.";
     private string Note => _problem ?? note;
     internal override string Title => Gone ? since.Count == 1 ? "A mod is missing" : "Some mods are missing" : since.Count == 1 ? "A mod has changed" : "Some mods have changed";
-    internal override Vector2 Size => new(Wide, 100 + Fonts.Body.Wrap(Text, Inside).Count * 20 + 16 + Math.Min(since.Count, MostShown + 1) * 46 + 12 + Fonts.Body.Wrap(Note, Inside).Count * 20 + 60);
+    internal override Vector2 Size => new(Wide, 100 + Fonts.Body.Wrap(Text, Inside).Count * 20 + 16 + Math.Min(since.Count, MostShown + 1) * 46 + 20 + Fonts.Body.Wrap(Note, Inside).Count * 20 + 60);
     internal override bool CloseButton => false;
     internal override void Closed() { if (!_done) back?.Invoke(); }
 
@@ -98,7 +98,7 @@ internal sealed class ModQuestionOverlay(GameServices services, string what, IRe
             canvas.Text(Fonts.Strong, new(min.X + 14, y + 20), Fonts.Strong.Fit(d.Title, Math.Max(80, size.X - Fonts.Small.Width(said) - 44)), Theme.Color(Theme.Text), new(0, .5f)); y += 46;
         }
         if (since.Count > MostShown) { canvas.Text(Fonts.Small, new(min.X + 14, y + 20), $"and {since.Count - MostShown:N0} more", Theme.Color(Theme.Dim), new(0, .5f)); y += 46; }
-        y += 6; Say(Note, _problem is not null || goOn is null ? Theme.Warning : Theme.Dim);
+        y += 14; Say(Note, _problem is not null || goOn is null ? Theme.Warning : Theme.Dim);
         float foot = min.Y + size.Y - 36, x = min.X + size.X; string go = !Gone ? "Go on" : since.Count(d => !d.IsInUse) == 1 ? "Go on without it" : "Go on without them";
         ImGui.SetCursorScreenPos(new(min.X, foot)); if (Kit.Button("Choose mods", new(140, 36))) stack.Push(new ModsOverlay(services));
         if (goOn is not null)

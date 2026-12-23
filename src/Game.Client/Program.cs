@@ -15,7 +15,7 @@ internal static class Program
         SpaceProgram [options]
           --mods <dir>                 Also load content packs from this directory.
           --no-mods                    Leave every mod out, this time only.
-          --check-content [dir]        List what is wrong with the mods in this directory (default: your mods folder).
+          --check-content [path]       List what is wrong with one mod, or with a folder of them (default: your mods folder).
           --windowed <W>x<H>           Window size (default 1600x900).
           --list-scenes                Print the names usable with --capture.
           --capture <scene> <out.png>  Render a scripted scene off-screen and exit.

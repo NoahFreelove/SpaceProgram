@@ -3,8 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Game.Client.Screens;
+using Game.Client.Screens.Centre;
 using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Core.Vehicles;
+using Game.Craft;
 
 namespace Game.Client.Capture;
 
@@ -40,8 +45,33 @@ internal static partial class CaptureScenes
     }));
     private static void SwitchOff(ModCare care, string id) => care.Use(care.Found.Packs.Single(p => p.Manifest.Id == id), false);
 
+    /// <summary>The main menu of somebody who played with some mods, did something to them, and started the game again.</summary>
+    private static MainMenuScreen AfterMods(GameServices s, IEnumerable<SampleMod> before, Action<ContentDatabase, SaveStore, CareerStore> play, Action<string, ModCare> then)
+    {
+        string folder = ScratchFolder("mods"), file = Path.Combine(ScratchFolder("choices"), "mods.json"); Directory.CreateDirectory(folder); foreach (var mod in before) Install(folder, mod);
+        var care = new ModCare(FoundMods.In([folder]), [folder], file, earlier: []); care.Save(); var careers = ScratchCareers(); var saves = new SaveStore(ScratchFolder("flights")); play(PlayableContent.Load(care.Found, GameRules.Create(), care.Idle), saves, careers);
+        then(folder, care); care.Save(); var found = FoundMods.In([folder]); care = new(found, [folder], file); var content = PlayableContent.Load(found, GameRules.Create(), care.Idle);
+        return new(new GameServices { App = s.App, Content = content, Settings = s.Settings, Parts = new(content), Mods = care, Renderer = s.Renderer, Ui = s.Ui, Keys = s.Keys, Audio = s.Audio, Input = s.Input, Pad = s.Pad, IsCapture = s.IsCapture }, saves, careers);
+    }
+    /// <summary>The solar system again, under a name of its own.</summary>
+    private static string TeaSystem(GameServices s) { var system = (JsonObject)s.Content.Find("systems", "sol")!.Json.DeepClone(); system["id"] = "tea-sol"; system["name"] = "Sol, with tea"; return system.ToJsonString(); }
+    private static void Days(ContentDatabase content, CareerStore careers) { var career = Career.Begin(content, careers, "Meridian", 7); career.Do("", () => career.Campaign.AdvanceTime(4 * career.Calendar.DaySeconds)); }
+
     private static IEnumerable<CaptureScene> ModScenes()
     {
+        yield return Visit("mods-news", s => AfterMods(s, [Seas], (content, _, careers) => Days(content, careers), (folder, _) => Install(folder, Trolley)), 60, "wait 30");
+        yield return Visit("mods-missing", s => AfterMods(s, [Trolley], (content, _, careers) => Days(content, careers), (_, care) => SwitchOff(care, "tea-trolley")), 90, "click Continue", "wait 30");
+        yield return Visit("mods-missing-some", s => AfterMods(s, [Trolley, Capsules, Moths], (content, _, careers) => Days(content, careers), (folder, care) =>
+        {
+            Directory.Delete(Path.Combine(folder, "tea-trolley"), true); Install(folder, Capsules with { Version = "2.4" }); care.Use(care.Look().Packs.Single(p => p.Manifest.Id == "better-capsules"), true); SwitchOff(care, "moth-lamps");
+        }), 90, "click Continue", "wait 30");
+        yield return Visit("mods-cannot", s => AfterMods(s, [Trolley with { Files = [.. Trolley.Files, ("systems/tea.json", TeaSystem(s))] }], (content, saves, _) =>
+            saves.Write(new(content, content.Get<WorldDefinition>("systems", "tea-sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), LaunchKind.Orbit), "Round the teapot"), (_, care) => SwitchOff(care, "tea-trolley")), 90, "click Continue", "wait 30");
+        yield return Visit("mods-before", s => AfterMods(s, [Seas, Moths], (content, _, careers) =>
+        {
+            Days(content, careers); careers.KeepBefore("meridian", CareerStore.Current, CareerStore.With, ["tea-trolley"]); var career = careers.Read(content, "meridian"); void Later(int days) => career.Do("", () => career.Campaign.AdvanceTime(days * career.Calendar.DaySeconds));
+            Later(9); careers.KeepBefore("meridian", CareerStore.Current, CareerStore.Without, ["moth-lamps"]); Later(6);
+        }, (folder, _) => { File.Delete(Path.Combine(folder, "moth-lamps.zip")); Install(folder, Trolley); }), 120, "click Load game", "wait 10", "click earlier", "wait 30");
         string[] first = ["Copper", "Quiet", "Second", "Paper", "Long", "Little", "Northern", "Slow", "Better", "Wooden"], second = ["Kettles", "Moons", "Lanterns", "Boots", "Winters", "Engines"];
         var many = Enumerable.Range(0, 58).Select(i => new SampleMod($"mod-{i}", $"{first[i % 10]} {second[i * 7 % 6]}{(i >= 30 ? " Again" : "")}", $"1.{i % 7}.0", i % 3 == 0 ? "" : second[i % 6], "One of very many.", ("credits/c.json", $$"""{ "id": "c{{i}}", "title": "C", "lines": ["x"] }"""))).ToArray();
         yield return ModPage("mods-empty", []);
@@ -52,6 +82,6 @@ internal static partial class CaptureScenes
         yield return ModPage("mods-problems", [Trolley with { Needs = ["better-capsules", "sugar"] }, Capsules, Seas], (folder, _) =>
         {
             File.WriteAllText(Path.Combine(folder, "half-fetched.zip"), new string('x', 400)); File.WriteAllText(Path.Combine(folder, "better-capsules", "parts", "typo.json"), """{ "id": "tank-M", "$patch": true, "costs": 5 }""");
-        }, pick: "better-capsules");
+        }, pick: "tea-trolley");
     }
 }

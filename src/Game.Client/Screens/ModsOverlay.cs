@@ -16,7 +16,7 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
     /// <summary>More problems of one mod than anybody reads here; <c>--check-content</c> lists the rest.</summary>
     private const int MostProblems = 30, MostThings = 8;
     private const float ListWidth = 384, RowHeight = 46, SearchFrom = 11;
-    private static readonly string[] Shelves = ["Waiting for you", "In use", "Switched off", "Cannot be used"];
+    private static readonly string[] Shelves = ["Waiting for you", "Switched on", "Switched off", "Cannot be used"];
     /// <param name="Mod">Null for something in the folder that turned out not to be a mod.</param>
     /// <param name="Shelf">Where it was when the page was opened. It stays there, so that nothing runs away from under the pointer.</param>
     private sealed record Entry(LoadedPack? Mod, string Id, string Name, int Shelf, bool Running, IReadOnlyList<ContentIssue> Problems);
@@ -92,7 +92,7 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
     private static void Nothing(Canvas canvas, Vector2 min, Vector2 size)
     {
         float y = min.Y + size.Y / 2 - 88; canvas.Text(Fonts.Number, new(min.X + size.X / 2, y), "No mods yet", Theme.Color(Theme.Text), new(.5f, .5f)); y += 36;
-        foreach (string text in new[] { "A mod is something other players have made for this game: a part, a mission, a sound, sometimes a whole world.",
+        foreach (string text in new[] { "A mod is something other players have made for this game: a part, a mission, a sound, even a world.",
             "It comes as a .zip file or as a folder. Put it into the folder below as it is, and open this page again.", "Nothing you put there is used before you switch it on here." })
         {
             foreach (string line in Fonts.Body.Wrap(text, 580)) { canvas.Text(Fonts.Body, new(min.X + size.X / 2, y), line, Theme.Color(Theme.Dim), new(.5f, .5f)); y += 21; }

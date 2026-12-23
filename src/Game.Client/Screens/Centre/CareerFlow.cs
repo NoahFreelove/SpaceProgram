@@ -49,7 +49,7 @@ internal static class CareerFlow
         var since = SavedMods.Since(entry?.Mods, content, services.Mods); string[] gone = since.Where(d => !d.IsInUse).Select(d => d.Then.Id).ToArray(); void LeaveIt() { if (before is null) store.LetGo(); else store.Take(before); }
         if (since.Count == 0 || ask is null) { if (career is not null) return GoOn(); LeaveIt(); return problem!.Message; }
         ask.Push(new ModQuestionOverlay(services, "This career", since, career is null ? SavedMods.WhyNot(problem!) : gone.Length > 0
-            ? $"Work that belongs to {(gone.Length == 1 ? "it" : "them")} is put aside, and is there again as soon as the {(gone.Length == 1 ? "mod is" : "mods are")}. A copy of the career as it is now goes into its earlier saves." : "A copy of the career as it is now goes into its earlier saves.",
+            ? $"Missions and contracts that belong to {(gone.Length == 1 ? "it wait until it is" : "them wait until they are")} back. The career as it is now is kept among its earlier saves." : "The career as it is now is kept among its earlier saves.",
             career is null ? null : GoOn, LeaveIt));
         return null;
 
