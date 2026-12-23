@@ -50,6 +50,25 @@
       "Good burn. The next thing to do is nothing, for some time.",
       "Engine off, and the path is where you drew it.",
       "That will do. I have read the new numbers twice, the second time for pleasure." ] },
+  // ---- strays, on the way ----
+  { "id": "stray-first", "on": "strayFound", "once": true, "priority": 4, "exchange": [
+    { "speaker": "halloran", "text": "Um, there's something out there. It's {strayAbout}, it's about {straySize} across, and it's just going along by itself. I've called it {stray}." },
+    { "speaker": "okafor", "text": "Is it in our way?" },
+    { "speaker": "halloran", "text": "No! No, nowhere near. We could go by, though, if we turned a bit. About {strayCost}, all told. It'll be more tomorrow." } ] },
+  { "id": "stray-stone", "on": "strayFound", "when": { "subject": "stone" }, "speaker": "halloran", "priority": 2, "say": [ "There's a stone, {straySize} of it. I've put it down as {stray}. Going by would be {strayCost}.",
+      "{stray}, that's its name. Stone, {straySize}, no lights on. {strayCost} if you'd like a look.", "Another one. It's only stone, but it's {straySize} of stone that nobody's ever seen. {stray}. {strayCost}." ] },
+  { "id": "stray-iron", "on": "strayFound", "when": { "subject": "iron" }, "speaker": "varga", "priority": 2, "say": [ "Iron! {straySize} of it, going round loose. The Doctor says it is called {stray}. For {strayCost} we can go and be jealous.",
+      "This one is iron. {straySize}. {stray}, she writes. I write 'spare parts'. It costs {strayCost} to go by." ] },
+  { "id": "stray-ice", "on": "strayFound", "when": { "subject": "ice" }, "speaker": "halloran", "priority": 2, "say": [ "Oh, it's got a tail. It's ice, {straySize}, and it's melting as it goes. {stray}. It's {strayCost} to go by, and it won't be there for ever.",
+      "That smudge is ice. {straySize}. I've called it {stray}, and it would be {strayCost}." ] },
+  { "id": "stray-register", "on": "strayFound", "when": { "min": { "straysFound": 4 } }, "speaker": "pemberton-ash", "priority": 2, "cooldown": 7200, "say": [ "I am asked to enter {stray} in the register of lost property: {strayAbout}, {straySize}, owner unknown. It may be viewed for {strayCost}." ] },
+  { "id": "stray-passed-first", "on": "strayPassed", "once": true, "priority": 4, "exchange": [
+    { "speaker": "halloran", "text": "There it goes! There it, oh, it's gone. Did anybody else see it wobble?" },
+    { "speaker": "okafor", "text": "{stray}, passed. I have started a sheet." },
+    { "speaker": "halloran", "text": "Things don't wobble by themselves, though. Somebody has to have knocked them." } ] },
+  { "id": "stray-passed", "on": "strayPassed", "speaker": "okafor", "priority": 2, "say": [ "That was {stray}. I have ticked it.", "{stray}, seen, and left where it was.", "You are past {stray}. On with what we came for." ] },
+  { "id": "stray-passed-halloran", "on": "strayPassed", "speaker": "halloran", "priority": 2, "cooldown": 1200, "say": [ "It wobbles too. They all wobble. I've got a whole page now that just says 'wobbles'.", "Bye, {stray}." ] },
+  { "id": "stray-passed-cass", "on": "strayPassed", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 3, "say": [ "Big. Quiet. Gone." ] },
   // ---- arriving elsewhere ----
   { "id": "luna-first", "on": "enteredBody", "when": { "subject": "Luna" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "okafor", "text": "You are falling towards Luna now, and no longer towards us. I noticed it on the plot before I felt anything about it." },

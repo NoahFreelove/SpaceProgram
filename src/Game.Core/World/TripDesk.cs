@@ -132,7 +132,7 @@ public sealed class TripDesk : IDisposable
     }
 
     /// <summary>Whether the orbit is another one than the answer was worked out for. The integrator's own small change does not count.</summary>
-    private static bool Moved(OrbitalElements? before, OrbitalElements? after)
+    internal static bool Moved(OrbitalElements? before, OrbitalElements? after)
     {
         if (after is not { } b || before is not { } a) return after is null != before is null;
         if (a == b) return false;

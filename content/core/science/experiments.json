@@ -10,6 +10,9 @@
       { "body": "Luna", "situation": "landed", "text": ["'Dust gets into everything. Smells like a struck match.'", "'No wind. You keep waiting for some.'"] },
       { "body": "Luna", "text": ["'It really is grey. Lots of different greys, though. They grow on you.'"] },
       { "body": "Rust", "situation": "landed", "text": ["'Sunset's blue here. Nobody mentioned that.'"] },
+      { "body": "Stone stray", "text": ["'Went by quick. Waved.'"] },
+      { "body": "Iron stray", "text": ["'Looked like something off a ship.'"] },
+      { "body": "Ice stray", "text": ["'It's got a tail. Little one. Lovely.'"] },
       { "text": ["'Quiet here. Good quiet.'", "'Long way from anything. Would come again.'"] }
     ] },
   { "id": "temperature", "name": "Temperature Reading", "baseValue": 3, "transmit": 0.6,
@@ -22,6 +25,7 @@
       { "body": "Cinder", "text": ["Hot enough to melt lead on this side. Hot enough to melt optimism on both."] },
       { "body": "Forge", "text": ["Highly variable. The variable part is moving towards the probe."] },
       { "body": "Sable", "text": ["Thirty-eight degrees above nothing at all."] },
+      { "body": "Ice stray", "text": ["Warmer on the side with the steam. It is not a large result, but it is a consistent one."] },
       { "text": ["Cold. To two decimal places.", "Consistent with there being very little here to be warm."] }
     ] },
   { "id": "pressure", "name": "Pressure Reading", "baseValue": 3, "transmit": 0.6, "situations": ["landed", "lowAir", "highAir"],
@@ -45,6 +49,9 @@
       { "body": "Rime", "text": ["A white ball crazed with lines, like an old plate."] },
       { "body": "Forge", "text": ["Eleven eruptions in one exposure. One of them is above the horizon and still going up."] },
       { "body": "Murk", "text": ["An orange blur. This is not a fault with the camera."] },
+      { "body": "Stone stray", "text": ["A lump, tumbling, about once every three hours. It has a dent in it nearly as wide as it is. Whatever made the dent is presumably also about.", "Two lumps, leaning on each other. They are not joined. They have simply not been given a reason to part."] },
+      { "body": "Iron stray", "text": ["Dark, smooth, and pitted like an old anchor. It threw back one flash as it turned, and the flash is the best thing on the roll."] },
+      { "body": "Ice stray", "text": ["Dirty snow, letting off steam on the sunny side. In a few thousand laps there will be nothing here but a stripe of grit, still keeping the appointment."] },
       { "text": ["Sharp to the corners. Filed.", "Good contrast. The dark parts are really very dark."] }
     ] },
   { "id": "magnetic-field", "name": "Magnetic Field", "baseValue": 5, "transmit": 0.6, "situations": ["lowSpace", "highSpace"], "perBiome": false,
@@ -54,6 +61,8 @@
       { "body": "Goliath", "text": ["The needle reached the edge of the paper while the probe was still days out. This may be the largest thing in the sky, and nobody can see it."] },
       { "body": "Luna", "text": ["No field. A few patches of ground that remember having one."] },
       { "body": "Rust", "text": ["None now. The old rocks are magnetised, so there was once."] },
+      { "body": "Iron stray", "text": ["It has a north and a south of its own, both of them crooked. It was part of the middle of something, once, and the something was large."] },
+      { "body": "Stone stray", "text": ["Nothing to speak of. It is a stone."] },
       { "text": ["A faint field with a kink in it. Tape labelled and boxed.", "Quiet. The sort of quiet with a lot of small things in it."] }
     ] },
   { "id": "composition", "name": "Composition", "baseValue": 8, "transmit": 0.6, "situations": ["landed", "lowAir", "lowSpace"],
@@ -68,6 +77,9 @@
       { "body": "Forge", "text": ["Sulphur, in nine colours."] },
       { "body": "Murk", "text": ["Methane, in the part normally played by water. Tar, in the part normally played by sand."] },
       { "body": "Goliath", "text": ["Hydrogen, helium, and a smell we are inferring."] },
+      { "body": "Ice stray", "text": ["Water, soot, and a trace of something that Rime also has along its cracks. Halloran has put the two sheets side by side and gone out for a walk."] },
+      { "body": "Iron stray", "text": ["Iron and nickel, nine parts to one. Varga has asked for the figure again, slowly."] },
+      { "body": "Stone stray", "text": ["The same stuff as Luna, give or take. It could have been anybody's."] },
       { "text": ["A clean spectrum with one line nobody recognises. There is always one."] }
     ] },
   { "id": "seismic", "name": "Seismic Recording", "baseValue": 8, "transmit": 0.6, "situations": ["landed"],
@@ -87,6 +99,7 @@
       { "body": "Luna", "text": ["Dense knots under the plains, as if things had fallen in and stayed. Some of them did."] },
       { "body": "Cinder", "text": ["Displaced by six hundred kilometres along its orbit. All of it, together, like a picture hung slightly wrong."] },
       { "body": "Sable", "text": ["A steady pull towards an empty direction. It took nine hours to record and nobody in the room sat down."] },
+      { "body": "Iron stray", "text": ["The needle moved. It is possible that somebody breathed."] },
       { "text": ["A small residual, out of plane. Halloran has asked for the raw tape.", "Agrees with theory to four figures. The fifth figure is leaning on something."] }
     ] },
   { "id": "long-exposure", "name": "Long Exposure", "baseValue": 10, "transmit": 0.6, "situations": ["landed", "highSpace"], "perBiome": false, "instrument": { "is": { "id": "camera" } },

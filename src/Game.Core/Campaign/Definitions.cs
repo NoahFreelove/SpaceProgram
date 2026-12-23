@@ -66,11 +66,13 @@ public interface IStandingEffects
     double Reputation { get; }
     double CraftCost { get; }
     double Recovery { get; }
+    /// <summary>How far off strays are noticed.</summary>
+    double Sight { get; }
 }
 
 /// <summary>A standing policy (category <c>strategies</c>). Multipliers default to 1.</summary>
 public sealed record StrategyDefinition(string Id, string Name, string Description, double ReputationCost = 0, double Funds = 1,
-    double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1, Condition? When = null, string? Speaker = null) : IStandingEffects;
+    double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1, Condition? When = null, string? Speaker = null, double Sight = 1) : IStandingEffects;
 
 /// <summary>Something that has to be kept running, and paid for every month (category <c>facilities</c>).</summary>
 /// <param name="Cost">Price of building it, once.</param>
@@ -82,7 +84,7 @@ public sealed record StrategyDefinition(string Id, string Name, string Descripti
 /// <param name="Binding">Signed for: it cannot be closed, and a bill the account cannot cover takes what is there.</param>
 public sealed record FacilityDefinition(string Id, string Name, string Description, double Cost = 0, double Upkeep = 0, Reward? Yield = null,
     double Funds = 1, double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1,
-    string? Body = null, Condition? When = null, string Locked = "", string? Speaker = null, int Order = 100, bool Binding = false) : IStandingEffects;
+    string? Body = null, Condition? When = null, string Locked = "", string? Speaker = null, int Order = 100, bool Binding = false, double Sight = 1) : IStandingEffects;
 
 /// <summary>One conditional paragraph.</summary>
 public sealed record TextPassage(string Text, Condition? When = null, string? Speaker = null, string? Group = null);

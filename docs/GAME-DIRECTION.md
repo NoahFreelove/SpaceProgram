@@ -40,6 +40,36 @@ Cast: Flight Director **Ines Okafor** (calm, exact, has seen worse); chief engin
 Halloran** (first to see it, last to be believed); pilot **Cass Rendell** (laconic);
 comptroller **Alistair Pemberton-Ash** (money, and eventually courage).
 
+## The way there: strays
+
+A crossing used to be two hundred to fourteen hundred days behind one press of the warp key, the same every time. Now the space
+between worlds has something in it, and what a crossing brings depends on where the craft is and what it carries.
+
+**What it is.** Some fifty thousand small bodies go round the Sun on orbits of their own, dealt from the career's seed by
+`content/core/strays`. They pull at nothing and hit nothing. A craft with a Survey Camera that comes near enough to one notices
+it, Halloran gives it a name off a list of lost things, and the trip panel says what going by would cost. Two or three turn up on
+the way to Rust or Veil, one or two on the way to Goliath, none on some crossings.
+
+**The decision.** Turn now, for a price in fuel that rises while one thinks about it, or keep the fuel for the far end, or hold
+on, because something better may turn up next week, or nothing. The fuel has other uses: arriving at Rust with 3,200 m/s in the tanks
+and at Goliath with 1,000 is paid for, and the ship left at Veil leaves for Cinder the sooner the more it has kept. At Rust one stray
+is free and two cost the extra. A price is honest: it counts the second burn that
+leads back to the destination and whatever stopping there costs more, and leaves out the correction that was due anyway.
+What pays depends on the craft: iron is for a magnetometer, ice for a spectrometer, stone for the camera.
+
+**What it changes.** Readings nobody can get anywhere else. Three passes make Halloran's case (*Lost Property*, open from the first day of
+Act III), and then the long table can be asked both of its questions, for 300 science and 60,000 crowns: the push on Luna and the past of the
+Visitor in one career. The table comes after the voyage to Veil, so whoever wants both has to hurry on the way there, or let it wait.
+
+**What it must not do.** It never stops the clock for a stray the craft cannot spare the fuel for, nor for one that is no better than what
+is on offer already, nor on the way to one. Whoever takes no notice arrives on the same day with the same fuel as before. There is nothing to
+click away. Turned down on the way: solar storms (a tax on flying), a slow and a fast road (that decision is made at the window),
+and swing-bys (the transfer planner would have to become somebody else's game).
+
+**How it stays honest.** Which strays there are follows from seed and content, which are seen from the course alone, so neither warp nor frame
+rate nor a save on the way changes them. Nothing about them is saved but the names and the passes. `Detours` finds the way
+with two Lambert arcs, on another thread, once per course.
+
 ## Where it stands
 
 The career can be played from the first morning to the epilogue on all three endings, by a program so far:
@@ -48,7 +78,7 @@ rendezvous and docking are planned on the map. The game looks after itself when 
 saves* below) and comes as a [package](../tools/package_linux.sh) that needs nothing installed.
 
 What matters most next: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
-something to do on the way between worlds; Intel and AMD graphics.
+Intel and AMD graphics.
 
 ## Code layout
 
