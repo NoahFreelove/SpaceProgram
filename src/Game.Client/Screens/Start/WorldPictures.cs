@@ -17,7 +17,7 @@ internal sealed class WorldPictures
     private static readonly ConditionalWeakTable<UiHost, WorldPictures> Kept = [];
     private readonly GameServices _services; private readonly GlobeView _globe; private readonly Dictionary<(string System, string Body), nint> _images = []; private int _tries;
 
-    private WorldPictures(GameServices services) { _services = services; _globe = new(services) { Turning = false }; }
+    private WorldPictures(GameServices services) { _services = services; _globe = new(services) { Turning = false, Starlight = .05f }; }
     internal static WorldPictures For(GameServices services) => Kept.GetValue(services.Ui, _ => new(services));
 
     /// <summary>For <see cref="Canvas.Image"/>, or 0 while there is none yet.</summary>

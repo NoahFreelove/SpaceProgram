@@ -23,7 +23,7 @@ internal sealed partial class StartScreen
         y += 50; Kit.Caption(canvas, new(at.X, y), size.X, "Start"); y += 22;
         foreach (var way in Ways)
         {
-            if (!Choice.Allows(way)) continue; const float tall = 56, side = 76; bool last = way == Choice.Way;
+            if (!Choice.Allows(way)) continue; const float tall = 56, side = 76; bool last = way == Offered;
             if (last) canvas.Fill(new(at.X - 8, y + 9), new(at.X - 6, y + tall - 9), Theme.Color(Theme.Accent, .55f), 1);
             ImGui.SetCursorScreenPos(new(at.X - 8, y)); if (Kit.MenuItem(StartChoice.Name(way), size.X - side + 4, Choice.About(way), height: tall)) { Go(way); return; }
             ImGui.SetCursorScreenPos(new(right - side + 4, y + 12)); if (Kit.Button((way == StartWay.Orbit ? "Height" : "Where") + "##" + way, new(side, 32), ButtonKind.Quiet, tip: way == StartWay.Orbit ? "How high, and how tilted" : "Which spot, and what time of day")) Open(way);
@@ -120,8 +120,8 @@ internal sealed partial class StartScreen
         foreach (var place in Choice.Places.OrderByDescending(p => p.Radius))
         {
             if (!_globe.TryPlace(place.Latitude, place.Longitude, out var at)) continue; bool near = pointing && Vector2.Distance(ImGui.GetIO().MousePos, at) < 12, sea = place.Kind == "sea";
-            canvas.Disc(at, near ? 4 : 2.6f, Theme.Color(sea ? Theme.Orbit : Theme.Text, near ? 1 : .8f)); float width = Fonts.Small.Width(place.Name); Vector2 min = at + new Vector2(8, -8), max = min + new Vector2(width, 16); if (!near && taken.Any(t => t.Min.X < max.X && t.Max.X > min.X && t.Min.Y < max.Y && t.Max.Y > min.Y)) continue;
-            taken.Add((min, max)); canvas.TextOver(Fonts.Small, at + new Vector2(8, 0), place.Name, Theme.Color(sea ? Theme.Orbit : Theme.Text, near ? 1 : .85f), new(0, .5f));
+            canvas.Disc(at, near ? 4 : 2.6f, Theme.Color(sea ? Theme.Orbit : Theme.Text, near ? 1 : .8f)); float width = Fonts.Small.Width(place.Name); bool left = at.X + width + 12 > ImGui.GetIO().DisplaySize.X - Margin - RightWidth; Vector2 min = at + new Vector2(left ? -8 - width : 8, -8), max = min + new Vector2(width, 16); if (!near && taken.Any(t => t.Min.X < max.X && t.Max.X > min.X && t.Min.Y < max.Y && t.Max.Y > min.Y)) continue;
+            taken.Add((min, max)); canvas.TextOver(Fonts.Small, new(min.X, at.Y), place.Name, Theme.Color(sea ? Theme.Orbit : Theme.Text, near ? 1 : .85f), new(0, .5f));
         }
     }
 }

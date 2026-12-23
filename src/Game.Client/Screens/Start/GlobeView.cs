@@ -25,6 +25,8 @@ internal sealed class GlobeView(GameServices services)
     /// <summary>Middle of the globe and its radius, as shares of the picture's width and height.</summary>
     internal Vector2 Middle { get; set; } = new(.5f, .5f);
     internal double Share { get; set; }
+    /// <summary>How bright a star is shown.</summary>
+    internal float Starlight { get; init; } = .22f;
     private double _wantedShare;
     /// <summary>Sets the size it grows or shrinks to.</summary>
     internal void Come(double share) { _wantedShare = share; if (Share == 0) Share = share; }
@@ -92,7 +94,7 @@ internal sealed class GlobeView(GameServices services)
     {
         if (Body is not { } body || _look is not { } look) return; var renderer = services.Renderer; var turned = Orientation; bool star = body.Parent is null; double radius = body.Radius;
         Vec3d sun = star ? Vec3d.Zero : turned.Rotate(new Vec3d(-.62, .42, .66)).Normalized() * SunDistance; _ground = BodyGround.Of(body, look, _world!, _ground);
-        renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? .3f : 1, 1.6f));
+        renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? Starlight : 1, 1.6f));
         renderer.DrawPlanet(new(body.Name, Vec3d.Zero, QuatD.Identity, radius, look) { Ground = _ground }); renderer.EndFrame();
     }
     private const double SunDistance = 1.496e11, SunRadius = 6.96e8;

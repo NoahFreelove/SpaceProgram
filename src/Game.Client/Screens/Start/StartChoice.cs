@@ -151,7 +151,8 @@ internal sealed class StartChoice
         }
         if (lift <= 0) return ("It has no engine to leave with.", true);
         if (lift < 1.02) return ($"It cannot lift off here. Its engines push with {Math.Min(99, lift * 100):0}% of its weight.", true);
-        double has = CraftFigures.Of(Craft.Assembly, here, true).DeltaV, takes = StartPlan.WayUp(Body);
+        // The first engines burn in whatever air there is, the others above it.
+        var above = CraftFigures.Of(Craft.Assembly, here, true).Stages; int first = Enumerable.Range(0, above.Count).FirstOrDefault(i => above[i].DeltaV > 0); double has = above.Sum(s => s.DeltaV) - above[first].DeltaV + figures.Stages[first].DeltaV, takes = StartPlan.WayUp(Body);
         return has < takes ? ($"It can lift off, but not reach orbit. That takes about {Round(takes):N0} m/s, and it has {Round(has):N0}.", false) : null;
     }
     private static double Round(double speed) => Math.Round(speed / 50) * 50;

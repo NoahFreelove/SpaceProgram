@@ -43,7 +43,7 @@ public sealed record CoachHint(string Id, string Title, string Text, CoachCue Wh
 public sealed class FlightCoach(ContentDatabase content, ICollection<string> learned)
 {
     private readonly CoachHint[] _hints = content.All<CoachHint>("hints").OrderBy(h => h.Order).ThenBy(h => h.Id, StringComparer.Ordinal).ToArray();
-    private const string TurnHeight = "{TurnHeight}";
+    private const string TurnHeight = "[TurnHeight]";
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private bool _staged, _measured;
 

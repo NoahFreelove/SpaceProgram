@@ -65,7 +65,7 @@ internal sealed partial class StartScreen : IScreen
     public void DrawUi(double frameSeconds)
     {
         var screen = ImGui.GetIO().DisplaySize; Focus.Scope("start"); Kit.KeyboardNavigation(!Overlays.Any);
-        if (!_wanted) { _wanted = true; Focus.Want(StartChoice.Name(Choice.Way)); }
+        if (!_wanted) { _wanted = true; Focus.Want(StartChoice.Name(Offered)); }
         // One window for all of it, so that arrow keys walk across.
         var canvas = Kit.BeginArea("start", Vector2.Zero, screen); DrawGlobeArea(canvas, screen);
         DrawWorlds(canvas, new(Margin, Margin), new(LeftWidth, screen.Y - Margin * 2));
@@ -107,8 +107,9 @@ internal sealed partial class StartScreen : IScreen
 
     private void DrawWorld(Canvas canvas, SystemWorlds system, CelestialBody body, Vector2 at, Vector2 size, bool small)
     {
-        ImGui.PushID(system.Definition.Id); bool on = ReferenceEquals(body, Choice.Body), clicked = Kit.Pick(body.Name, at, size, out float glow); ImGui.PopID();
-        if (clicked && !on) { Choice.Pick(system, body); Meet(); on = true; }
+        ImGui.PushID(system.Definition.Id); bool on = ReferenceEquals(body, Choice.Body), clicked = Kit.Hit(body.Name, at, size, out bool over, out float glow); ImGui.PopID();
+        // A pad picks by moving, and its button goes on to the ways.
+        if (clicked && Focus.On) Focus.Want(StartChoice.Name(Offered)); if ((clicked || over && Focus.On) && !on) { Choice.Pick(system, body); Meet(); on = true; }
         if (on) { canvas.Fill(at + new Vector2(1, 0), at + size - new Vector2(1, 0), Theme.Color(new Vector4(.15f, .205f, .28f, 1)), 6); canvas.Outline(at + new Vector2(1, 0), at + size - new Vector2(1, 0), Theme.Color(Theme.Accent, .8f), 6); }
         else if (glow > 0) canvas.Fill(at + new Vector2(1, 0), at + size - new Vector2(1, 0), Theme.Color(new Vector4(.5f, .7f, .9f, .1f), glow), 6);
         float half = small ? 21 : 28; Vector2 middle = at + new Vector2(size.X / 2, 36); nint picture = _services.Ui is { } && _services.Renderer is not null ? WorldPictures.For(_services)[system.Definition.Id, body.Name] : 0;
@@ -147,6 +148,8 @@ internal sealed partial class StartScreen : IScreen
         if (!FlightStart.HasGround(Choice.Body) || Current == Page.Orbit) return; Choice.PointAt(latitude, longitude); if (Current == Page.Ways) Open(Choice.Way == StartWay.Orbit ? StartWay.Ground : Choice.Way);
     }
 
+    /// <summary>The last way that was flown, if this world allows it.</summary>
+    private StartWay Offered => Choice.Allows(Choice.Way) ? Choice.Way : StartWay.Orbit;
     private StartWay _opened = StartWay.Ground;
     /// <summary>The page behind one of the ways.</summary>
     internal void Open(StartWay way) { _opened = way; Current = way == StartWay.Orbit ? Page.Orbit : Page.Spot; if (Current == Page.Spot) { var spot = Choice.SpotFor(way); _globe.GoTo(spot.Latitude, spot.Longitude); } }
@@ -182,7 +185,7 @@ internal sealed partial class StartScreen : IScreen
     {
         if (Overlays.PadDown(press)) return;
         if (press is { Tap: false, Repeat: false, Button: PadButton.Start }) { Overlays.Push(new StartMenuOverlay(this)); return; }
-        if (!Focus.Take(press) && press is { Tap: false, Repeat: false, Button: PadButton.East }) { Focus.WantMain(); Back(); }
+        if (!Focus.Take(press) && press is { Tap: false, Repeat: false, Button: PadButton.East }) { Focus.Want(StartChoice.Name(Offered)); Back(); }
     }
     private void DrawPadHints(Vector2 screen)
     {
