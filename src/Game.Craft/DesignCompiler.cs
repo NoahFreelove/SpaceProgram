@@ -182,7 +182,8 @@ public static class DesignCompiler
     }
 
     /// <summary>A sensible firing order: light the bottom, drop side boosters as they run dry, separate and light
-    /// the next stage up, shed the fairing before its payload is let go, parachutes last.</summary>
+    /// the next stage up, shed the fairing before its payload is let go, parachutes last. A side booster with stages or boosters
+    /// of its own goes through them by the same rules while the middle burns.</summary>
     private static IReadOnlyList<IReadOnlyList<string>> AutoStage(IReadOnlyList<DesignPart> tree, IReadOnlyDictionary<string, PartDefinition> definitions)
     {
         var segment = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -192,20 +193,47 @@ public static class DesignCompiler
         IEnumerable<DesignPart> Below(string s) => tree.Where(p => p.Parent is not null && definitions[p.Id].IsSeparator && segment[p.Parent] == s);
         bool Drives(string s) => In(s).Any(p => definitions[p.Id].HasEngine) || Below(s).Any(b => Drives(b.Id));
         double BurnTime(string s) { double fuel = 0, flow = 0; foreach (var p in In(s)) { var d = definitions[p.Id]; fuel += d.FuelKg; if (d.HasEngine) flow += d.ThrustNewtons / d.ExhaustVelocity; } return flow > 0 ? fuel / flow : double.PositiveInfinity; }
-        IEnumerable<string> Engines(string s) => In(s).Where(p => definitions[p.Id].HasEngine).Select(p => p.Id).Concat(Below(s).Where(b => b.At == DesignSocket.Side).SelectMany(b => Engines(b.Id)));
+        IEnumerable<string> Engines(string s) => In(s).Where(p => definitions[p.Id].HasEngine).Select(p => p.Id);
+        IEnumerable<string> Shrouds(string s, DesignPart[] stacked) => stacked.SelectMany(b => In(b.Id)).Concat(stacked.Length > 0 ? In(s) : []).Where(p => definitions[p.Id].Fairing is not null).Select(p => p.Id);
+        // Pieces without engines, from the outside in.
+        IEnumerable<string> Carried(string s) => Below(s).Where(b => !Drives(b.Id)).SelectMany(b => Carried(b.Id).Append(b.Id));
 
         var stages = new List<List<string>>(); var late = new List<string>(); bool Listed(string id) => stages.Any(x => x.Contains(id));
+
+        // The side boosters of a segment that lights now: what burns at once joins that stage, the rest follows in the order in which things run dry.
+        double Boosters(string s, double lit, List<string> fire, List<(double At, List<string> Stage)> then)
+        {
+            var found = new List<(double Dry, string Id, List<(double, List<string>)> Then)>();
+            foreach (var b in Below(s).Where(b => b.At == DesignSocket.Side && Drives(b.Id)))
+            {
+                var own = new List<(double, List<string>)>(); double dry = Burn(b.Id, lit, fire, own); own.Add((dry, [.. Carried(b.Id).Prepend(b.Id)])); found.Add((dry, b.Id, own));
+            }
+            foreach (var b in found.OrderBy(b => b.Dry).ThenBy(b => b.Id, StringComparer.Ordinal)) then.AddRange(b.Then);
+            return found.Select(b => b.Dry).Append(lit).Max();
+        }
+        // One booster from the moment it lights; the answer is when nothing on it burns anymore.
+        double Burn(string s, double lit, List<string> fire, List<(double At, List<string> Stage)> then)
+        {
+            var stacked = Below(s).Where(b => b.At != DesignSocket.Side && Drives(b.Id)).ToArray();
+            if (stacked.Length > 0)
+            {
+                double start = lit; foreach (var b in stacked) lit = Math.Max(lit, Burn(b.Id, start, fire, then));
+                var shrouds = Shrouds(s, stacked).Where(id => !then.Any(t => t.Stage.Contains(id))).ToList(); if (shrouds.Count > 0) then.Add((lit, shrouds));
+                fire = [.. stacked.SelectMany(b => Carried(b.Id).Prepend(b.Id))]; then.Add((lit, fire));
+            }
+            fire.AddRange(Engines(s)); double dry = Boosters(s, lit, fire, then);
+            return Engines(s).Any() ? Math.Max(dry, lit + BurnTime(s)) : dry;
+        }
         void Emit(string s)
         {
             var below = Below(s).ToArray(); var stacked = below.Where(b => b.At != DesignSocket.Side && Drives(b.Id)).ToArray();
             foreach (var b in stacked) Emit(b.Id);
-            var fire = new List<string>(stacked.Select(b => b.Id)); fire.AddRange(Engines(s));
+            var fire = new List<string>(stacked.Select(b => b.Id)); fire.AddRange(Engines(s)); var then = new List<(double At, List<string> Stage)>(); Boosters(s, 0, fire, then);
             // Carried pieces without engines (a lander's descent module, a heat shield) are let go by hand order at the end.
-            late.AddRange(below.Where(b => !Drives(b.Id)).Select(b => b.Id));
-            var shrouds = stacked.SelectMany(b => In(b.Id)).Concat(stacked.Length > 0 ? In(s) : []).Where(p => definitions[p.Id].Fairing is not null && !Listed(p.Id)).Select(p => p.Id).ToList();
-            if (shrouds.Count > 0) stages.Add(shrouds);
+            late.AddRange(Carried(s));
+            var shrouds = Shrouds(s, stacked).Where(id => !Listed(id)).ToList(); if (shrouds.Count > 0) stages.Add(shrouds);
             if (fire.Count > 0) stages.Add(fire);
-            foreach (var b in below.Where(b => b.At == DesignSocket.Side && Drives(b.Id)).OrderBy(b => BurnTime(b.Id)).ThenBy(b => b.Id, StringComparer.Ordinal)) stages.Add([b.Id]);
+            stages.AddRange(then.OrderBy(t => t.At).Select(t => t.Stage));
         }
         string root = tree.First(p => p.Parent is null).Id; Emit(root);
         var fairings = tree.Where(p => definitions[p.Id].Fairing is not null && !Listed(p.Id)).Select(p => p.Id).ToList(); if (fairings.Count > 0) stages.Add(fairings);
