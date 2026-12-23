@@ -37,11 +37,13 @@ public sealed class WorldsMeetTests(ITestOutputHelper output)
     public void WhoStandsOnTerraWhenLunaComesDownIsWarnedAndThenThereIsNoGroundLeft()
     {
         var (f, log) = Sit("luna-falls", "Terra", StartWay.Pad); long fastest = Wait(f, log); var hit = Assert.Single(f.Bodies.Collisions); double struck = hit.Tick * FlightSession.TickSeconds;
-        Assert.InRange(fastest, 50, 1000000); Assert.Equal(hit.Tick, f.Clock.TickCount); Assert.Equal(1, f.RequestedWarp); Assert.InRange(struck, 14500, 14540);
+        Assert.InRange(fastest, 50, 1000000); Assert.Equal(hit.Tick, f.Clock.TickCount); Assert.Equal(1, f.RequestedWarp); Assert.InRange(struck, 96150, 96260);
         var alarm = Assert.Single(log, e => e.Kind == FlightEventKind.WorldsClosing); Assert.InRange(struck - alarm.TimeSeconds, 85, FlightSession.Alarm + 1);
         var told = Assert.Single(log, e => e.Kind == FlightEventKind.WorldsCollided); Assert.Contains("Terra melts", told.Message); Assert.DoesNotContain(f.System.Bodies, b => b.Name == "Luna");
         for (int i = 0; i < 50 * 400 && f.Telemetry.Condition != HullCondition.Destroyed; i++) f.Tick(); Print(f, log); Assert.Equal(HullCondition.Destroyed, f.Telemetry.Condition);
         Assert.InRange(f.Clock.CurrentSeconds - struck, 0, Math.PI * 604000 / MoltenGround.Front + 1); output.WriteLine(FlightSummary.Of(f).Cause + " " + FlightSummary.Of(f).Advice); Assert.Contains("from where it came down", FlightSummary.Of(f).Cause);
+        // The day is shorter now, but the calendar on the wall is the one people have always used, also after loading.
+        Assert.Equal(Calendar.For(f.World.Build(), f.World), Calendar.For(f.System, f.World)); Assert.True(f.System["Terra"].Rotation!.Value.SiderealPeriodSeconds < 15000);
         // No name on the map is true any more, and the ground is new to science.
         var terra = f.System["Terra"]; Assert.Empty(Place.On(f.Content, terra)); Assert.Equal("New Ground", Biomes.At(f.Content, terra, 0, 0).Name);
     }

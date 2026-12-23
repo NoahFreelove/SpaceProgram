@@ -74,7 +74,7 @@ internal static partial class CaptureScenes
             {
                 var screen = new FlightScreen(s, At(s, LaunchKind.Pad, set, age)); screen.Hud.Visible = Number("MEET_HUD", 0) > 0; screen.Camera.Yaw = -Number("MEET_HEADING", 90) * Math.PI / 180; screen.Camera.Pitch = Number("MEET_PITCH", -12) * Math.PI / 180; screen.Camera.Distance = Number("MEET_FAR", 60); return screen;
             }, null, WorldFrames);
-            yield return new($"meet-{name}-watch", s => { var screen = new FlightScreen(s, At(s, Number("MEET_PAD", 0) > 0 ? LaunchKind.Pad : LaunchKind.Orbit, set, age)); if (Number("MEET_HUD", 0) == 0) screen.WatchEvent(); return screen; }, (screen, _) => { if (age < 300) ((FlightScreen)screen).FixedTick(); }, frames);
+            yield return new($"meet-{name}-watch", s => { var screen = new FlightScreen(s, At(s, Number("MEET_PAD", 0) > 0 ? LaunchKind.Pad : LaunchKind.Orbit, set, age)); if (Number("MEET_HUD", 0) == 0) screen.WatchEvent(); return screen; }, (screen, _) => { if (age < 300 && Number("MEET_STILL", 0) == 0) ((FlightScreen)screen).FixedTick(); }, frames);
         }
     }
 }

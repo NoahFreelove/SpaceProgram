@@ -37,7 +37,7 @@ public sealed partial class FlightSession
         ArgumentNullException.ThrowIfNull(c);
         if (c.LargerIsGone) return $"{c.Smaller} and {c.Larger} have broken each other to pieces";
         if (!c.SmallerIsGone) return $"{c.Smaller} and {c.Larger} have grazed each other. Both go on, each on another way";
-        string rubble = c.RingKg > 0 ? $". There is a ring round it now" : c.Kind == CollisionKind.Erosion && c.LostKg > 0 ? $", and the pieces go round {c.Around}" : "";
+        string rubble = c.RingKg > 0 ? ". What flew up will be a ring" : c.Kind == CollisionKind.Erosion && c.LostKg > 0 ? $", and the pieces go round {c.Around}" : "";
         return c.NewGround ? $"{c.Smaller} has come down on {c.Larger}. {c.Larger} melts from end to end{rubble}" : $"{c.Smaller} has come down on {c.Larger} and leaves a basin {2 * c.CraterRadius / 1000:N0} km across{rubble}";
     }
 
