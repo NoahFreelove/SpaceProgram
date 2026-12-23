@@ -118,7 +118,8 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
         var flight = Orbiting(); using var desk = new TripDesk(); var failures = new System.Collections.Generic.List<Exception>(); desk.Failed += failures.Add;
         var planner = desk.Planner; desk.Planner = (_, _, _, _, _) => throw new DivideByZeroException();
         desk.Go("Rust"); desk.Update(flight); Assert.True(desk.Searching);
-        for (int i = 0; i < 1000 && desk.Searching; i++) { System.Threading.Thread.Sleep(5); desk.Update(flight); }
+        // Its thread may have to wait for the searches of the other tests.
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 120 && desk.Searching;) { System.Threading.Thread.Sleep(5); desk.Update(flight); }
         Assert.False(desk.Searching); Assert.Null(desk.Plan); Assert.NotNull(desk.Problem); Assert.IsType<DivideByZeroException>(Assert.Single(failures));
         desk.Update(flight); desk.Update(flight); Assert.False(desk.Searching); Assert.Single(failures);
         desk.Planner = planner; desk.Go("Luna"); desk.Finish(flight); Assert.NotNull(desk.Plan); Assert.Null(desk.Problem);
