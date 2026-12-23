@@ -85,7 +85,7 @@
             ],
             "mountains": { "beltScaleMeters": 560000, "coverage": 0.22, "scaleMeters": 38000, "heightMeters": 4700, "smallestMeters": 20 },
             "hills": { "scaleMeters": 15000, "heightMeters": 270, "smallestMeters": 1.5, "plains": 0.2, "gain": 0.5, "erosion": 10 },
-            "dunes": { "spacingMeters": 1500, "heightMeters": 70, "regionMeters": 260000, "coverage": 0.35, "minLatitude": 12, "maxLatitude": 38 },
+            "dunes": { "spacingMeters": 1500, "heightMeters": 70, "regionMeters": 260000, "coverage": 0.35, "minLatitude": 12, "maxLatitude": 38, "ragged": 1 },
             "canyons": { "scaleMeters": 170000, "widthMeters": 5000, "depthMeters": 900, "coverage": 0.12 },
             "polarCaps": { "latitude": 72, "thicknessMeters": 350 },
             "plateaus": [
@@ -147,7 +147,7 @@
             ],
             "canyons": { "scaleMeters": 210000, "widthMeters": 16000, "depthMeters": 3800, "coverage": 0.24 },
             "craters": { "largestMeters": 16000, "smallestMeters": 6, "density": 0.5, "depthRatio": 0.09, "complexMeters": 4000, "floodedDensity": 0.5 },
-            "dunes": { "spacingMeters": 1100, "heightMeters": 55, "regionMeters": 160000, "coverage": 0.42, "minLatitude": 0, "maxLatitude": 78 },
+            "dunes": { "spacingMeters": 1100, "heightMeters": 55, "regionMeters": 160000, "coverage": 0.42, "minLatitude": 0, "maxLatitude": 78, "ragged": 1 },
             "hills": { "scaleMeters": 13000, "heightMeters": 210, "smallestMeters": 1.5, "plains": 0.16, "gain": 0.5, "erosion": 10 },
             "polarCaps": { "latitude": 78, "thicknessMeters": 900 }
           }
@@ -319,7 +319,7 @@
                   { "kind": "volcano", "direction": [-0.342220152, -0.406736643, 0.847024599], "radiusMeters": 70000, "height": 1900 }
                 ],
                 "mountains": { "beltScaleMeters": 480000, "coverage": 0.1, "scaleMeters": 26000, "heightMeters": 2300, "smallestMeters": 25 },
-                "dunes": { "spacingMeters": 2600, "heightMeters": 130, "regionMeters": 300000, "coverage": 0.72, "minLatitude": 0, "maxLatitude": 27 },
+                "dunes": { "spacingMeters": 2600, "heightMeters": 130, "regionMeters": 300000, "coverage": 0.72, "minLatitude": 0, "maxLatitude": 27, "ragged": 1 },
                 "canyons": { "scaleMeters": 140000, "widthMeters": 3600, "depthMeters": 420, "coverage": 0.2 },
                 "hills": { "scaleMeters": 14000, "heightMeters": 150, "smallestMeters": 1.5, "plains": 0.16, "gain": 0.5, "erosion": 12 }
               }

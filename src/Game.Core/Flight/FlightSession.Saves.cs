@@ -47,10 +47,18 @@ public sealed partial class FlightSession
             : version > SaveVersion ? "This flight was saved by a newer version of the game." : "This is not a flight save.");
         var s = JsonSerializer.Deserialize<Snapshot>(json, GameJson.Options) ?? throw new InvalidDataException("Empty save.");
         if (s.Crafts is not { Length: > 0 }) throw new InvalidDataException("The save has no craft in it.");
-        return new(content, content.Get<WorldDefinition>("systems", s.WorldId), SaveGame.Load(s.Simulation), s);
+        var world = content.Get<WorldDefinition>("systems", s.WorldId); var loaded = SaveGame.Load(s.Simulation);
+        if (NewGround.Of(world, loaded, s.Simulation) is { } drawn)
+        {
+            var moved = new FlightSession(content, world, SaveGame.Load(drawn), s, loaded.System); if (moved._allStand) return moved;
+            // Somebody would have fallen over or into the sea. They keep the ground they stand on; what was tried is forgotten.
+            s = JsonSerializer.Deserialize<Snapshot>(json, GameJson.Options)!;
+        }
+        return new(content, world, loaded, s);
     }
 
-    private FlightSession(ContentDatabase content, WorldDefinition world, SaveGame.LoadResult loaded, Snapshot s)
+    /// <param name="before">The system with its old ground, if the craft have to be set down on new ground.</param>
+    private FlightSession(ContentDatabase content, WorldDefinition world, SaveGame.LoadResult loaded, Snapshot s, StarSystem? before = null)
     {
         Content = content; World = WithPad(world, s.Start); Start = s.Start; EventSetId = s.EventSetId;
         System = loaded.System; Clock = loaded.Clock; Controller = loaded.Controller; Bodies = loaded.BodyController; Bodies.GivesUpHopelessWindows = true;
@@ -69,6 +77,7 @@ public sealed partial class FlightSession
             _crafts.Add(craft);
         }
         Active = _crafts.SingleOrDefault(c => c.VesselName == s.Active) ?? throw new InvalidDataException("Save has no active craft.");
+        if (before is not null) _allStand = StandOnNewGround(before);
         StartTick = s.StartTick; RequestedWarp = _autoWarp = s.RequestedWarp; WarpTarget = s.WarpTarget; Paused = s.Paused;
         Controls.Throttle = s.Throttle; Controls.Sas = s.Sas; Controls.Frame = s.Frame; Controls.Rcs = s.Rcs; Controls.Lights = s.Lights; Controls.Gear = Active.GearDeployed;
         if (s.Course is [var pitch, var heading]) (Controls.CoursePitch, Controls.CourseHeading) = (pitch, heading);
