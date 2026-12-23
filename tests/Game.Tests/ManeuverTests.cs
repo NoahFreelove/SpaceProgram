@@ -125,6 +125,17 @@ public class ManeuverTests
     }
 
     [Fact]
+    public void AFlightSavedOnTheWayToATimeStillStopsThere()
+    {
+        var flight = TestWorld.Flight(LaunchKind.Orbit); double goal = flight.Clock.CurrentSeconds + 6 * 3600; Assert.True(flight.WarpTo(goal)); for (int i = 0; i < 10; i++) flight.Tick();
+        Assert.True(flight.RequestedWarp >= 1000); string saved = flight.Save(); var loaded = FlightSession.Load(TestWorld.Content, saved); Assert.Equal(saved, loaded.Save());
+        for (int i = 0; i < 2000 && loaded.WarpTarget is not null; i++) loaded.Tick(); Assert.Equal(goal, loaded.Clock.CurrentSeconds, 6); Assert.Equal(1, loaded.RequestedWarp);
+        // A pilot who took over the clock keeps it, and a flight that is going nowhere says nothing about it.
+        flight.ChangeWarp(-1); loaded = FlightSession.Load(TestWorld.Content, flight.Save()); Assert.Null(loaded.WarpTarget); Assert.Equal(flight.RequestedWarp, loaded.RequestedWarp);
+        Assert.DoesNotContain("warpTarget", TestWorld.Flight().Save());
+    }
+
+    [Fact]
     public void WarpLimitNamesItsReason()
     {
         var pad = TestWorld.Flight(); Assert.Null(pad.WarpLimit.Reason); pad.Controls.Throttle = 1; for (int i = 0; i < 100; i++) pad.Tick();
