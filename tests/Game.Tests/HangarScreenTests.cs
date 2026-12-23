@@ -106,6 +106,18 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
         Assert.True(hangar.Bench.Editor.SetSymmetry("booster", 2).Ok); Assert.Equal(2, hangar.Design.Find("side")!.Symmetry);
     }
 
+    /// <summary>Whatever world was chosen to lift off from, its air was taken for Terra's. On Rust there is hardly any to push a nose aside, and on Veil more than enough.</summary>
+    [Fact]
+    public void SteadinessIsJudgedInTheAirOfTheWorldThatWasChosen()
+    {
+        using var probe = new ScreenProbe(); using var hangar = Open(probe, Rocket); string InTheAir(string world)
+        {
+            hangar.Panel.Dismiss(); probe.Step(hangar); Assert.True(probe.Click(hangar, "place")); probe.Frame(hangar, 2); Assert.True(probe.Click(hangar, world), world); probe.Step(hangar, 2); Assert.Equal(world, hangar.Panel.Ground.Name);
+            var said = probe.Said.ToList(); int at = said.IndexOf("In the air"); output.WriteLine($"{world}: {(at < 0 ? "not in the air" : said[at + 1])}"); return at < 0 ? "" : said[at + 1];
+        }
+        Assert.Equal("Unstable", InTheAir("Terra")); Assert.Equal("Steady", InTheAir("Rust")); Assert.Equal("", InTheAir("Luna")); Assert.Equal("Unstable", InTheAir("Veil"));
+    }
+
     // ---- what is on the floor ------------------------------------------------
 
     /// <summary>The work was kept a moment before it was saved, and from then on it was said to be unsaved.</summary>

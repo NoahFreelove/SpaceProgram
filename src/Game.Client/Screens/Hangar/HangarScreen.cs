@@ -38,11 +38,11 @@ internal sealed partial class HangarScreen : IScreen
         _services = services; Request = request ?? new();
         Library = library ?? CraftLibrary.For(services);
         work ??= Request.Design is { } asked ? new(asked) : Library.LoadDraft(Request.Workspace) ?? new(CraftDesign.Empty());
-        Bench = new(services.Parts, work.Design); Remember(work); Overlays = new(services); _view = new(services);
+        var world = services.Content.Get<WorldDefinition>("systems", "sol"); var grounds = Ground.Of(world.Build(), world.Site().Body);
+        Bench = new(services.Parts, work.Design, grounds[0]); Remember(work); Overlays = new(services); _view = new(services);
         _pictures = new(services.Ui, services.Parts.Parts, services.IsCapture); Shelf = new(services, _pictures, Request);
         if (work.Design.Parts.Count > 0) Shelf.Query = Shelf.Query with { Category = null };
-        var world = services.Content.Get<WorldDefinition>("systems", "sol");
-        Panel = new(Bench, _pictures, services.Parts, Ground.Of(world.Build(), world.Site().Body)) { Show = Show, Request = Request };
+        Panel = new(Bench, _pictures, services.Parts, grounds) { Show = Show, Request = Request };
         Bench.Cue += Play; Bench.Said += (text, complaint) => _toasts.Add(text, complaint ? Theme.Warning : Theme.Accent); Bench.MenuRequested += OpenMenu;
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
         if (_mouse is not null) { _mouse.MouseDown += OnMouseDown; _mouse.Scroll += OnScroll; }

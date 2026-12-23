@@ -142,7 +142,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         float right = x + width;
         canvas.Text(Fonts.Number, new(right, y + 13), twr.ToString("0.00", CultureInfo.InvariantCulture), Theme.Color(TwrColor(twr)), new(1, .5f));
         canvas.Text(Fonts.Small, new(right - 46, y + 13), "Thrust to weight", Theme.Color(Theme.Dim), new(1, .5f)); y += 28;
-        var flown = bench.Editor.Ascent?.Manner; var wouldFly = next is null ? flown : bench.ForeseenAscent?.Manner;
+        var flown = figures?.Manner; var wouldFly = next is null ? flown : Would?.Manner;
         if (Ground.HasAir && (flown ?? wouldFly) is { } manner)
         {
             canvas.Text(Fonts.Small, new(x, y + 7), "In the air", Theme.Color(Theme.Dim), new(0, .5f));

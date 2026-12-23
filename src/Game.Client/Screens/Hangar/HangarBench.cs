@@ -30,15 +30,17 @@ internal sealed partial class HangarBench
     private const float DragStart = 5;
     private enum Grip { None, Pressed, Turning, Sliding }
 
-    private readonly IPartSource _parts;
+    private readonly IPartSource _parts; private readonly Ground? _home;
     private HangarPointer _last; private Grip _left, _right; private Vector2 _pressedAt; private string? _pressedOn;
     private bool _carriedByDrag, _startedOverBin; private (Placement Where, string? Instance, Vector2 At)? _pinned;
     private readonly Dictionary<DesignSocket, HeldModel> _models = [];
 
-    internal HangarBench(IPartSource parts, CraftDesign? design = null)
+    /// <param name="home">Where craft are launched from; ordinary Terra when not given.</param>
+    internal HangarBench(IPartSource parts, CraftDesign? design = null, Ground? home = null)
     {
-        _parts = parts; Editor = new(parts, design); Rebuild(); FrameAll();
+        _parts = parts; _home = home; Editor = Edits(design); Rebuild(); FrameAll();
     }
+    private CraftEditor Edits(CraftDesign? design) => _home is { } home ? new(_parts, design, home.Gravity, home.Air) : new(_parts, design);
 
     internal CraftEditor Editor { get; private set; }
     internal HangarCamera Camera { get; } = new();
@@ -237,7 +239,7 @@ internal sealed partial class HangarBench
     }
 
     /// <summary>Starts work on another design, with a fresh history.</summary>
-    internal void Load(CraftDesign design) { if (Held is not null) Release(); Editor = new(_parts, design); Placed = []; Lift = 0; Rebuild(); FrameAll(); }
+    internal void Load(CraftDesign design) { if (Held is not null) Release(); Editor = Edits(design); Placed = []; Lift = 0; Rebuild(); FrameAll(); }
 
     // ---- finding a place -------------------------------------------------
 

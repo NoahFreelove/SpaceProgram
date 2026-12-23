@@ -13,7 +13,16 @@ public enum AscentManner
     Unstable,
 }
 
-/// <summary>Whether a craft keeps its nose forward on the way up from Terra, judged at the worst moment of the climb.</summary>
+/// <summary>What there is to fly through on the way up.</summary>
+/// <param name="Top">Height at which it ends, metres.</param>
+public readonly record struct AscentAir(double SeaLevelDensity, double ScaleHeight, double Top)
+{
+    public static readonly AscentAir Terra = new(1.225, 5000, 70000);
+    /// <summary>On the scale of the engines: 1 is Terra at sea level.</summary>
+    internal double Pressure => SeaLevelDensity / Terra.SeaLevelDensity;
+}
+
+/// <summary>Whether a craft keeps its nose forward on the way up from Terra or another world, judged at the worst moment of the climb.</summary>
 /// <remarks>
 /// The balance on the pad says little: there is no wind there yet, and tanks drain and boosters leave before the air is
 /// thickest. So the craft is flown on paper, full throttle along an ordinary gravity turn, and at every step the moment that
@@ -27,8 +36,7 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
 {
     /// <summary>Largest deflection of a steerable engine, as in flight.</summary>
     internal const double GimbalRadians = .06;
-    private const double SeaLevelDensity = 1.225, ScaleHeight = 5000, SpeedOfSound = 340, SpaceHeight = 80000, StepSeconds = .5, MostSlip = .08,
-        ThinAir = 2000, Slack = .01;
+    private const double SpeedOfSound = 340, StepSeconds = .5, MostSlip = .08, ThinAir = 2000, Slack = .01;
     /// <summary>Full-throttle figures. Craft that hold less than some twenty degrees swap ends as soon as the pilot throttles
     /// back or a stage separates untidily.</summary>
     private const double NeedsAtLeast = 25, NeedsNoHelp = 60;
@@ -43,8 +51,10 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
     internal static double LiftRise(double mach) => mach < .8 ? 1 : mach < 1 ? 1 + (mach - .8) : 1.2 / (1 + .35 * (mach - 1));
 
     /// <summary>Null for a craft that does not leave the pad.</summary>
-    public static AscentStability? Of(CraftAssembly craft, double gravity = 9.80665)
+    /// <param name="over">The air it climbs through; Terra's when not given.</param>
+    public static AscentStability? Of(CraftAssembly craft, double gravity = 9.80665, AscentAir? over = null)
     {
+        var sky = over ?? AscentAir.Terra; double space = sky.Top * 8 / 7;
         int parts = craft.Blueprint.Parts.Count;
         var stages = craft.Blueprint.Stages;
         var dry = new double[parts];
@@ -62,8 +72,8 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
 
         for (int step = 0; step < 1200; step++)
         {
-            double speed = Math.Sqrt(along * along + rise * rise), air = Math.Exp(-height / ScaleHeight);
-            double q = .5 * SeaLevelDensity * air * speed * speed, mach = speed / SpeedOfSound;
+            double speed = Math.Sqrt(along * along + rise * rise), air = Math.Exp(-height / sky.ScaleHeight);
+            double q = .5 * sky.SeaLevelDensity * air * speed * speed, mach = speed / SpeedOfSound;
             if (thick && q < ThinAir) break;
             thick |= q >= ThinAir;
 
@@ -81,7 +91,7 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
             {
                 if (!Runs(e)) continue;
                 var engine = craft.DefinitionAt(e.Part);
-                var (force, exhaust) = CraftAssembly.Performance(engine, air);
+                var (force, exhaust) = CraftAssembly.Performance(engine, air * sky.Pressure);
                 thrust += force;
                 if (!engine.IsSolid) steering += force * Math.Abs(middle - craft.Poses[e.Part].Position.Y) * GimbalRadians;
                 double available = Available(e);
@@ -101,14 +111,14 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
             }
 
             // Straight up at first, then over towards the horizon as the air thins, never far from the airflow.
-            double wanted = height < 500 ? Math.PI / 2 : (90 - 87 * Math.Sqrt(Math.Min(1, (height - 500) / 45000))) * Math.PI / 180;
+            double wanted = height < sky.ScaleHeight * .1 ? Math.PI / 2 : (90 - 87 * Math.Sqrt(Math.Min(1, (height - sky.ScaleHeight * .1) / (sky.ScaleHeight * 9)))) * Math.PI / 180;
             double course = speed < 1 ? Math.PI / 2 : Math.Atan2(rise, along), nose = course + Math.Clamp(wanted - course, -MostSlip, MostSlip);
             double drag = q * DragRise(mach) * aero.ForwardArea;
             along += (thrust * Math.Cos(nose) - drag * Math.Cos(course)) / mass * StepSeconds;
             rise += ((thrust * Math.Sin(nose) - drag * Math.Sin(course)) / mass - gravity) * StepSeconds;
             height += rise * StepSeconds;
             // From here it coasts out of the air, and nobody lights the next stage before that.
-            if (height < 0 || height + rise * Math.Max(0, rise) / (2 * gravity) > SpaceHeight) break;
+            if (height < 0 || height + rise * Math.Max(0, rise) / (2 * gravity) > space) break;
             for (int t = 0; t < fuel.Length; t++) fuel[t] = Math.Max(0, fuel[t] - flows[t] * StepSeconds);
         }
         var manner = worst >= NeedsNoHelp ? AscentManner.Steady : worst >= NeedsAtLeast ? AscentManner.Steered : AscentManner.Unstable;

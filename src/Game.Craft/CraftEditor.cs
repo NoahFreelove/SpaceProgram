@@ -29,15 +29,17 @@ public sealed partial class CraftEditor
     private readonly IPartSource _parts; private readonly List<CraftDesign> _undo = [], _redo = [];
     private CompiledDesign? _compiled; private CraftStats? _stats; private AscentStability? _ascent;
 
-    public CraftEditor(IPartSource parts, CraftDesign? design = null, double surfaceGravity = 9.80665)
-    { _parts = parts; Design = design ?? CraftDesign.Empty(); SurfaceGravity = surfaceGravity; }
+    /// <param name="air">What there is to fly through where it is launched; Terra's when not given.</param>
+    public CraftEditor(IPartSource parts, CraftDesign? design = null, double surfaceGravity = 9.80665, AscentAir? air = null)
+    { _parts = parts; Design = design ?? CraftDesign.Empty(); SurfaceGravity = surfaceGravity; Air = air; }
 
     public CraftDesign Design { get; private set; }
     public double SurfaceGravity { get; }
+    public AscentAir? Air { get; }
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
     /// <summary>Checked and expanded form of the current design, computed when first asked for.</summary>
-    public CompiledDesign Compiled => _compiled ??= DesignCompiler.Compile(Design, _parts, SurfaceGravity);
+    public CompiledDesign Compiled => _compiled ??= DesignCompiler.Compile(Design, _parts, SurfaceGravity, Air);
     public IReadOnlyList<DesignIssue> Issues => Compiled.Issues;
     /// <summary>Null until there is something that can be measured.</summary>
     public CraftStats? Stats => _stats ??= Compiled.Assembly is { } a ? Measure(a, SurfaceGravity) : null;
@@ -46,7 +48,7 @@ public sealed partial class CraftEditor
     public int? StageNumber(int index) => Stages[index].Count == 0 ? null : Stages.Skip(index + 1).Count(s => s.Count > 0);
 
     /// <summary>How it keeps its nose forward in the air; null when it does not get that far.</summary>
-    public AscentStability? Ascent => _ascent ??= Compiled.Assembly is { } a ? AscentStability.Of(a, SurfaceGravity) : null;
+    public AscentStability? Ascent => _ascent ??= Compiled.Assembly is { } a ? AscentStability.Of(a, SurfaceGravity, Air) : null;
 
     private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; _ascent = null; }
     /// <summary>What changes nothing is no step to undo, and leaves what can be redone alone.</summary>

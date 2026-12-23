@@ -9,7 +9,7 @@ namespace Game.Craft;
 /// Ordinary mistakes become <see cref="DesignIssue"/>s; nothing here throws for bad player input.</summary>
 public static class DesignCompiler
 {
-    public static CompiledDesign Compile(CraftDesign design, IPartSource parts, double surfaceGravity = 9.80665)
+    public static CompiledDesign Compile(CraftDesign design, IPartSource parts, double surfaceGravity = 9.80665, AscentAir? air = null)
     {
         var issues = new List<DesignIssue>();
         void Error(string code, string message, string? id = null) => issues.Add(new(IssueSeverity.Error, code, message, id));
@@ -80,7 +80,7 @@ public static class DesignCompiler
         CraftAssembly assembly; var blueprint = new CraftBlueprint(3, tree.Select(p => definitions[p.Id]).DistinctBy(d => d.Id).ToArray(), instances, groups, definitionsOfStages);
         try { assembly = CraftAssembly.Compile(blueprint); }
         catch (InvalidDataException ex) { Error("invalid", "This craft cannot be built: " + ex.Message); return Result(null, null, stages, nodeOf); }
-        Review(assembly, tree, definitions, nodeOf, stages, surfaceGravity, issues);
+        Review(assembly, tree, definitions, nodeOf, stages, surfaceGravity, air, issues);
         return Result(assembly.Blueprint, assembly, stages, nodeOf);
     }
 
@@ -216,7 +216,7 @@ public static class DesignCompiler
 
     /// <summary>Advice that needs the finished geometry.</summary>
     private static void Review(CraftAssembly a, DesignPart[] tree, Dictionary<string, PartDefinition> definitions, Dictionary<string, string> nodeOf,
-        IReadOnlyList<IReadOnlyList<string>> stages, double gravity, List<DesignIssue> issues)
+        IReadOnlyList<IReadOnlyList<string>> stages, double gravity, AscentAir? air, List<DesignIssue> issues)
     {
         void Add(IssueSeverity s, string code, string message, string? id = null) => issues.Add(new(s, code, message, id));
         var defs = tree.Select(p => definitions[p.Id]).ToArray();
@@ -250,7 +250,7 @@ public static class DesignCompiler
             if (a.Blueprint.Stages[i].SeparatorInstanceIds.Count > 0 && a.Blueprint.Stages[i].ArmEngineGroupIds.Count == 0 &&
                 a.Blueprint.Stages.Skip(i + 1).SelectMany(s => s.ArmEngineGroupIds).Any(e => a.Blueprint.Stages[i].SeparatorInstanceIds.Any(c => IsUnder(a, e, c))))
                 Add(IssueSeverity.Warning, "stage-order", $"Stage {a.Blueprint.Stages.Count - 1 - i} drops an engine that a later stage is meant to light.");
-        if (AscentStability.Of(a, gravity) is { Manner: not AscentManner.Steady } nose) Balance(a, nose, nodeOf, Add);
+        if (AscentStability.Of(a, gravity, air) is { Manner: not AscentManner.Steady } nose) Balance(a, nose, nodeOf, Add);
         var aero = new AeroGeometry(a);
         foreach (var (x, y) in Overlaps(a).Select(o => (nodeOf[a.Blueprint.Parts[o.A].Id], nodeOf[a.Blueprint.Parts[o.B].Id])).Distinct().Take(4))
             Add(IssueSeverity.Warning, "overlap", $"{definitions[x].Name} overlaps {definitions[y].Name}.", x);
