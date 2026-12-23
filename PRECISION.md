@@ -3902,3 +3902,10 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
   **A save carries its ground with it.** On loading, a world whose saved ground is today's in everything but the dunes gets the new ones. What stands there is seated anew and turned with the slope under it, then settles by the usual rules.
   The save keeps its old ground, and is asked again next time, if somebody flies lower than 5 km over it, or if anybody would fall over, lean more than 20° or change between land and water. The tests use saves written by the game before the change.
 - **Night in the clouds.** Clouds are reckoned in sunlight and multiplied by it at the end. Moonlight and starlight went in without being divided by it first, and came out eight times too bright. By day it was little: the clouds over the pad are now darker by at most 7 of 255.
+
+## §94 — Looking for the tick at which something begins (2026-12-23)
+
+- **Back in strides that double.** `TrajectoryPredictor` finds an entry roughly and then steps back to its first tick. It did so by 256 ticks at a time. The rough hit can be late by a good part of the time a craft takes through
+  the sphere, and the reach of a pair of suns is weeks wide: 347,667 looks for a hint 90 million ticks late, each of them Kepler's equation twice, some hundred times for one trip. A plan for a craft from outside did not come back within minutes.
+  The strides now double (`TickSearch`), so a hint of any age costs fewer than 100 looks, and a plan from outside takes some 25 ms. The answer is the same tick as before; only where the first tick of all is already inside, it is 0 and no longer 1.
+- **A path from outside** (`OpenPath`) is written down as place and velocity at a distance, from the direction and speed it had between the stars. Its speed, lowest point and direction come out right to 1e-9.
