@@ -54,6 +54,14 @@ public sealed class ScreenWordsTests(ITestOutputHelper output)
         Assert.Equal("0.0", Format.Fixed(-.03, 1)); Assert.Equal("−0.1", Format.Fixed(-.06, 1)); Assert.Equal("0.0°", Format.Degrees(-1e-5)); Assert.Equal("0.0 m", Format.Distance(-.02)); Assert.Equal("−3.0 m", Format.Distance(-3));
     }
 
+    /// <summary>The instruments and the goals beside them write one number one way.</summary>
+    [Fact]
+    public void AGoalWritesNumbersAsTheInstrumentsDo()
+    {
+        Assert.Equal("−598.4 km", Game.Core.Campaigns.Units.Distance(-598_400)); Assert.Equal("0 m", Game.Core.Campaigns.Units.Distance(-.3)); Assert.Equal("−12.5 m/s", Game.Core.Campaigns.Units.Speed(-12.5));
+        Assert.Equal("−20", Game.Core.Campaigns.Units.Count(-20)); Assert.Equal("0", Game.Core.Campaigns.Units.Count(-.001)); Assert.Equal("1,234 m", Game.Core.Campaigns.Units.Distance(1234));
+    }
+
     [Theory, InlineData(900, "Approaching Luna"), InlineData(-900, "Leaving Luna")]
     public void ACraftOnItsWayInIsNotLeaving(double down, string expected)
     {
