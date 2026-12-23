@@ -61,6 +61,7 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
                 Row("Camera shake", "When something large strikes nearby; zero keeps the picture still", () => { float v = s.CameraShake; if (Kit.Slider("shake", ref v, 0, 1, control, x => $"{x * 100:0}%")) s.CameraShake = v; });
                 Row("Bright flashes", "Turn down if sudden light is hard on your eyes", () => { float v = s.BrightFlashes; if (Kit.Slider("flashes", ref v, 0, 1, control, x => $"{x * 100:0}%")) s.BrightFlashes = v; });
                 Switch("Flight coaching", "Short hints that appear until you have done what they teach", s.ShowHints, v => s.ShowHints = v);
+                Switch("Guide marks", "Pink marks on the ball and the throttle that lead to orbit and down to a landing", s.GuideMarks, v => s.GuideMarks = v);
                 Row("Start coaching over", s.LearnedHints.Count == 0 ? "No hints learned yet" : $"{s.LearnedHints.Count} learned so far", () => { ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(control - 100, 0)); if (Kit.Button("Reset", new(100, 32), enabled: s.LearnedHints.Count > 0)) s.LearnedHints.Clear(); }); break;
         }
     }

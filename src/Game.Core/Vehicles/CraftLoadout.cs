@@ -177,6 +177,8 @@ public sealed class CraftLoadout
         for (int t = 0; t < Fuel.Length; t++) if (Assembly.TankParts[t] == part) Fuel[t] = 0;
         _state = null; LayoutChanged();
     }
+    /// <summary>Whether a craft of a docked group can still be flown, i.e. has a command part that works.</summary>
+    internal bool Works(CraftSection section) => section.Parts.Any(i => Parts[i].Definition.IsCommand && !Status[i].Broken);
     /// <summary>Stages not fired yet, next first.</summary>
     public IReadOnlyList<StageDefinition> RemainingStages => Assembly.Blueprint.Stages.Skip(_nextStage).ToArray();
 

@@ -99,6 +99,28 @@ public sealed class CampaignDockingTests
         Assert.All(c.State.Log.TakeLast(2), l => Assert.Equal(FlightOutcome.Destroyed, l.Outcome));
     }
 
+    /// <summary>The pod of one of the two burns away. Its crew goes with it; the other one's flight goes on, in the books as well.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void LosingOneOfAPairCostsThatOneOnly(bool flown)
+    {
+        var (c, s, other) = Docked(); string lost = flown ? "Caller" : "Home Two", left = flown ? "Home Two" : "Caller", gone = flown ? other : "rendell", alive = flown ? "rendell" : other;
+        int wrecks = (int)(c.State.Statistics.TryGetValue("vesselsLost", out double before) ? before : 0); var l = s.Active.Loadout; DockedLossTests.Burn(s, l.Assembly.Sections[flown ? 0 : 1].Parts.First(i => l.Parts[i].Definition.IsCommand)); c.Observe(s); Run(c, s, .1);
+        Assert.Equal(left, s.Active.VesselName); Assert.Equal(left, c.State.Flight!.Vessel); Assert.Equal([alive], c.State.Flight.Crew); Assert.Equal(CrewStatus.Flying, c.State.Crew[alive].Status); Assert.Empty(c.State.Vessels);
+        Assert.Contains(c.State.Crew[gone].Status, new[] { CrewStatus.Lost, CrewStatus.Injured }); Assert.Null(c.State.Crew[gone].Vessel); Assert.Equal(wrecks + 1, (int)c.State.Statistics["vesselsLost"]);
+        var entry = Assert.Single(c.State.Log, x => x.Outcome == FlightOutcome.Destroyed); Assert.Equal(lost, entry.Vessel); Assert.Equal([gone], entry.Crew);
+        Assert.Equal([(left, alive)], c.Berths(s).Select(b => (b.Vessel, b.Crew.Single().Id)));
+        string save = c.Save(s); c = Campaign.Load(Content, save, out var back); s = back!; Assert.Equal(save, c.Save(s)); Run(c, s, 1); c.EndFlight(s);
+        Assert.Equal([left], c.State.Vessels.Keys); Assert.Equal([alive], c.State.Vessels[left].Crew); Assert.Equal(CrewStatus.Away, c.State.Crew[alive].Status); s = c.ResumeFlight(left); Assert.Equal(left, s.Active.VesselName);
+    }
+
+    [Fact]
+    public void ABurnedPortSetsTheGuestFreeInTheBooks()
+    {
+        var (c, s, other) = Docked(); var l = s.Active.Loadout; var port = l.Assembly.Sections[1].Parts.First(i => l.Parts[i].Definition.Docking is not null);
+        DockedLossTests.Burn(s, port); c.Observe(s); Run(c, s, .1); Assert.Null(c.State.Vessels["Home Two"].DockedTo); Assert.Equal(["Caller"], c.Berths(s).Select(b => b.Vessel)); Assert.Equal([other], c.State.Flight!.Crew);
+        c.EndFlight(s); Assert.Equal(["Caller", "Home Two"], c.State.Vessels.Keys.Order()); Assert.Equal(CrewStatus.Away, c.State.Crew["rendell"].Status);
+    }
+
     [Fact]
     public void ACampaignFromBeforeDockingReadsAsBefore()
     {

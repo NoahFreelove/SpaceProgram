@@ -286,6 +286,7 @@ public sealed partial class BodyStateController
         // nothing here. The MID-STEP sibling below deliberately does NOT do
         // this; see its own remarks.
         _vessels.RepredictDebrisEntries();
+        _vessels.RearmGroundEntries(body);
         Generation++;
     }
 
@@ -333,13 +334,11 @@ public sealed partial class BodyStateController
     /// crater changes it exactly as much as a game-side one does. Skipping the
     /// bump to save a step's worth of work would trade one integer increment
     /// for a stale-surface bug. <see cref="SimulationModeController.RepredictForBodyChange"/>
-    /// is deliberately NOT called, and that is not an omission: a crater moves
-    /// the SURFACE, and every input to a rails prediction — μ, elements, SOI
-    /// radius, <see cref="CelestialBody.AtmosphereTopRadius"/>,
-    /// <see cref="CelestialBody.PhysicsEntryRadius"/> — is computed from
-    /// <see cref="CelestialBody.Radius"/> and the atmosphere, none of which a
-    /// crater touches. <see cref="AddCrater"/> makes the same call for the
-    /// same reason; the two paths agree.
+    /// is deliberately NOT called: a crater moves the SURFACE, and the only
+    /// input to a vessel's prediction that depends on it is the highest ground
+    /// an orbit must clear (§80), which
+    /// <see cref="SimulationModeController.RearmGroundEntries"/> sees to.
+    /// <see cref="AddCrater"/> makes the same call; the two paths agree.
     /// </para>
     /// <para>
     /// <b>When it runs.</b> <see cref="SimulationModeController"/> stages these
@@ -375,6 +374,7 @@ public sealed partial class BodyStateController
             return;
         body.AddCraterInternal(legal);
         _vessels.ReseatLandedVessels(body);
+        _vessels.RearmGroundEntries(body);
         Generation++;
     }
 

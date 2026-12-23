@@ -18,10 +18,10 @@ internal sealed partial class FlightHud
     private static Vector2 Polar(float degrees) => new(MathF.Cos(Rad(degrees)), MathF.Sin(Rad(degrees)));
 
     /// <summary>Attitude ball with speed on its left and altitude on its right. Returns its top edge and how far
-    /// right warnings above it may reach.</summary>
-    private (float Top, float Limit) DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
+    /// right warnings above it may reach, and the landing panel if there is one.</summary>
+    private (float Top, float Limit, (Vector2 Min, Vector2 Max)? Landing) DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
     {
-        float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8, limit = float.PositiveInfinity;
+        float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8, limit = float.PositiveInfinity; (Vector2, Vector2)? landing = null;
         Vector2 center = new(_screen.X / 2, _screen.Y - radius - 28), wing = new(204, 172);
         var back = Canvas.Background; back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .86f)));
         back.Ring(center, shell, Theme.Color(Theme.Line), 1);
@@ -30,21 +30,22 @@ internal sealed partial class FlightHud
             var right = new Vector2(center.X + reach, bottom - wing.Y);
             DrawSpeed(session, t, target, new(center.X - reach - wing.X, bottom - wing.Y), wing);
             DrawAltitude(session, t, right, wing);
-            if (DrawLanding(session, t, right - new Vector2(0, 8), wing.X)) limit = right.X - 8;
+            if (DrawLanding(session, t, right - new Vector2(0, 8), wing.X) is { } top) { limit = right.X - 8; landing = (new(right.X, top), right + new Vector2(wing.X, -8)); }
         }
         var min = center - new Vector2(shell); var canvas = Kit.BeginArea("ball", min, new(shell * 2, Math.Min(shell * 2, _screen.Y - min.Y)));
-        DrawBall(canvas, session, t, target, center, radius); DrawDials(canvas, t, center, radius + 13);
+        var guide = services.Settings.GuideMarks ? session.Guide : null;
+        DrawBall(canvas, session, t, target, center, radius, guide); DrawDials(canvas, t, center, radius + 13, guide);
         DrawModes(canvas, session, t, target, center, radius + 39);
-        Kit.EndPanel(); return (min.Y, limit);
+        Kit.EndPanel(); return (min.Y, limit, landing);
     }
 
-    private void DrawBall(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius)
+    private void DrawBall(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius, GuideCue? guide)
     {
         var frame = NavballFrame.From(t.Orientation, t.East, t.North, t.Up);
-        canvas.Disc(center, radius + 5, Theme.Color(Well)); services.Ui.Navball.Draw(canvas, frame, center, radius);
+        canvas.Disc(center, radius + 5, Theme.Color(Well)); services.Ui?.Navball.Draw(canvas, frame, center, radius);
         canvas.Ring(center, radius + 2.5f, Theme.Color(new Vector4(.33f, .4f, .48f, 1)), 3);
         canvas.Ring(center, radius + 4.5f, Theme.Color(new Vector4(.1f, .13f, .17f, 1)), 1.5f);
-        DrawBallMarks(canvas, frame, session, t, target, center, radius);
+        DrawBallMarks(canvas, frame, session, t, target, center, radius, guide);
         // Fixed craft symbol: wings and nose. Line it up with a mark to point there.
         CraftSymbol(canvas, center, Theme.Color(new Vector4(0, 0, 0, .6f)), 4.6f); CraftSymbol(canvas, center, Theme.Color(Theme.Accent), 2.4f);
         // Level index: the small pointer reads bank against the rim and meets the notch with wings level.
@@ -58,6 +59,11 @@ internal sealed partial class FlightHud
         var plate = new Vector2(27, 9); var top = center - new Vector2(0, radius + 26);
         canvas.Fill(top - plate, top + plate, Theme.Color(Well, .95f), 3); canvas.Outline(top - plate, top + plate, Theme.Color(Theme.Line), 3);
         canvas.Text(Fonts.Strong, top, $"{Math.Round(t.HeadingDegrees) % 360:000}°", Theme.Color(Theme.Text), new(.5f, .5f));
+        if (guide is null) return;
+        // What to do now, over the heading and in the colour of its marks.
+        var line = top - new Vector2(0, 19);
+        float half = Fonts.Strong.Width(guide.Text) / 2; Icons.Draw(canvas, Icon.Guide, line - new Vector2(half + 4, 0), 5, Theme.Color(Theme.Guide));
+        canvas.Text(Fonts.Strong, line + new Vector2(8, 0), guide.Text, Theme.Color(Theme.Guide), new(.5f, .5f));
     }
 
     private static void CraftSymbol(Canvas canvas, Vector2 center, uint color, float weight)
@@ -69,7 +75,7 @@ internal sealed partial class FlightHud
     }
 
     private static void DrawBallMarks(Canvas canvas, NavballFrame frame, FlightSession session, FlightTelemetry t, TargetReadout? target,
-        Vector2 center, float radius)
+        Vector2 center, float radius, GuideCue? cue)
     {
         void Mark(Icon icon, Vec3d direction, float size = 11, bool guide = false)
         {
@@ -100,12 +106,19 @@ internal sealed partial class FlightHud
         if (target is not null) { Mark(Icon.Target, target.Offset, 11, true); Mark(Icon.AntiTarget, -target.Offset, 10); }
         if (moving && velocity.Length > .2) { Mark(Icon.Retrograde, -velocity); Mark(Icon.Prograde, velocity); }
         if (session.Maneuver is { } m) Mark(Icon.Maneuver, m.Remaining, 13, true);
+        if (cue is not null) Mark(Icon.Guide, cue.Direction, 15, true);
     }
 
-    private static void DrawDials(Canvas canvas, FlightTelemetry t, Vector2 center, float radius)
+    private static void DrawDials(Canvas canvas, FlightTelemetry t, Vector2 center, float radius, GuideCue? guide)
     {
         const float from = 134, to = 226; double g = t.GForce; var color = g > 8 ? Theme.Danger : g > 4.5 ? Theme.Warning : Theme.Good;
         Kit.Gauge(canvas, center, radius, Rad(from), Rad(to), t.Throttle, t.ThrustNewtons > 0 || t.Throttle == 0 ? Theme.Accent : Theme.Faint, 7, 4);
+        if (guide is not null)
+        {
+            // Where the throttle belongs, pointing in from outside the gauge.
+            var d = Polar(from + (to - from) * (float)guide.Throttle); var side = new Vector2(-d.Y, d.X) * 5; var tip = center + d * (radius + 3);
+            canvas.Triangle(tip, tip + d * 10 + side, tip + d * 10 - side, Theme.Color(Theme.Guide));
+        }
         Kit.Gauge(canvas, center, radius, Rad(180 - from), Rad(180 - to), g / 10, color, 7, 4);
         canvas.Text(Fonts.Strong, center + Polar(125) * (radius + 5), $"{t.Throttle * 100:0}%", Theme.Color(Theme.Text), new(.5f, .5f));
         canvas.Text(Fonts.Strong, center + Polar(55) * (radius + 5), $"{g:0.0}g", Theme.Color(g > 4.5 ? color : Theme.Text), new(.5f, .5f));

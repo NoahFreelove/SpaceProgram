@@ -11,10 +11,10 @@ internal sealed partial class FlightHud
 {
     private const double GentleSlope = 8, SteepSlope = 15;
 
-    /// <summary>Sits on top of the altitude panel while the craft is on its way to the ground.</summary>
-    private bool DrawLanding(FlightSession session, FlightTelemetry t, Vector2 bottomLeft, float width)
+    /// <summary>Sits on top of the altitude panel while the craft is on its way to the ground. Returns its top edge.</summary>
+    private float? DrawLanding(FlightSession session, FlightTelemetry t, Vector2 bottomLeft, float width)
     {
-        if (t.Mode == VesselMode.Landed || t.Condition == HullCondition.Destroyed || session.Landing is not { SecondsToGround: < 300 } landing) return false;
+        if (t.Mode == VesselMode.Landed || t.Condition == HullCondition.Destroyed || session.Landing is not { SecondsToGround: < 300 } landing) return null;
         var chutes = t.AirDensity > 0 ? session.Parachutes : null; bool engines = t.AirDensity <= 0 || t.AltitudeTerrain < FlightAdvisor.AirBrakes;
         var burn = engines && landing.ImpactSpeed > 3 && chutes is not { Open: > 0 } ? landing.Burn : null;
         float height = 108 + (burn is null ? 0 : 36) + (chutes is null ? 0 : 24); var min = bottomLeft - new Vector2(0, height);
@@ -26,8 +26,13 @@ internal sealed partial class FlightHud
         y = Kit.Row(canvas, new(right, y), rw, "Ground", $"{landing.SecondsToGround:0} s", landing.SecondsToGround < 10 ? Theme.Warning : null);
         Kit.Row(canvas, new(right, y), rw, "Slope", landing.Water ? "Water" : $"{landing.SlopeDegrees:0}°", SlopeColor(landing)); y = min.Y + 104;
         if (chutes is not null) { DrawChuteLight(canvas, chutes, t, new(x, y)); y += 24; }
-        if (burn is not null) DrawBrakingCue(canvas, t, burn, new(x, y), w);
-        Kit.EndPanel(); return true;
+        if (burn is not null && services.Settings.GuideMarks && session.Guide is { Step: GuideStep.Settle } cue)
+        {
+            canvas.Text(Fonts.Strong, new(x, y + 8), cue.Text, Theme.Color(Theme.Guide), new(0, .5f));
+            Kit.SegmentedBar(canvas, new(x, y + 20), new(w, 6), 1 - Math.Clamp(t.AltitudeTerrain / 100, 0, 1), Theme.Guide);
+        }
+        else if (burn is not null) DrawBrakingCue(canvas, t, burn, new(x, y), w, session.ComesDownWell);
+        Kit.EndPanel(); return min.Y;
     }
     private static Vector4 SlopeColor(LandingReadout l) =>
         l.Water ? Propellant : l.SlopeDegrees < GentleSlope ? Theme.Good : l.SlopeDegrees < SteepSlope ? Theme.Warning : Theme.Danger;
@@ -49,11 +54,11 @@ internal sealed partial class FlightHud
         canvas.Triangle(tip, tip - d * 8 + side, tip - d * 8 - side, color);
     }
 
-    private void DrawBrakingCue(Canvas canvas, FlightTelemetry t, BrakingBurn burn, Vector2 at, float width)
+    private void DrawBrakingCue(Canvas canvas, FlightTelemetry t, BrakingBurn burn, Vector2 at, float width, bool held)
     {
-        bool braking = t.ThrustNewtons > .5 * t.MaxThrustNewtons, now = burn.SecondsToIgnition < .5; string text; Vector4 color;
+        bool now = burn.SecondsToIgnition < .5, braking = t.ThrustNewtons > .5 * t.MaxThrustNewtons || held && now; string text; Vector4 color;
         if (!burn.Enough) (text, color) = ("Too fast to stop", Theme.Danger);
-        else if (braking) (text, color) = burn.SecondsToIgnition > 3 ? ("Early; ease off", Theme.Good) : ("Braking, hold it", Theme.Good);
+        else if (braking) (text, color) = burn.SecondsToIgnition > 1.5 ? ("Early; ease off", Theme.Good) : ("Braking, hold it", Theme.Good);
         else (text, color) = now ? ("Brake now", Theme.Danger)
             : ($"Brake in {burn.SecondsToIgnition:0} s", burn.SecondsToIgnition < 5 ? Theme.Warning : Theme.Accent);
         canvas.Text(Fonts.Strong, at + new Vector2(0, 8), text, Theme.Color(color), new(0, .5f));

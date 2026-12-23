@@ -298,6 +298,38 @@ public sealed class CelestialBody
         Radius + (Atmosphere?.TopAltitude ?? 0.0);
 
     /// <summary>
+    /// A sound UPPER bound on <see cref="SurfaceRadiusAt"/> over the whole
+    /// body — the highest ground anything could hit.
+    /// </summary>
+    /// <remarks>
+    /// Term by term against that method's own composition: solid ground is
+    /// <c>Radius + Terrain.HeightAt</c>, and <see cref="TerrainModel"/>'s
+    /// amplitude is a documented HARD bound on <c>|height|</c>; each crater
+    /// adds <see cref="CraterProfile.Evaluate"/>, whose maximum over any
+    /// direction is that crater's own <see cref="Crater.RimHeightMeters"/>
+    /// (the bowl branch peaks at the rim, the outer branch decays from it); an
+    /// ocean is a <c>Math.Max</c> against <c>Radius + SeaLevelAltitude</c>, so
+    /// it is taken the same way here. Summing the rims is conservative for
+    /// overlapping craters and exact for the overwhelmingly common case of
+    /// none at all, where this is simply <see cref="Radius"/>.
+    /// </remarks>
+    public double HighestSurfaceRadius
+    {
+        get
+        {
+            double solid = Radius + (Terrain?.AmplitudeMeters ?? 0.0);
+            for (int i = 0; i < _craters.Count; i++)
+                solid += _craters[i].RimHeightMeters;
+            return SeaLevelAltitude is { } sea ? Math.Max(solid, Radius + sea) : solid;
+        }
+    }
+
+    /// <summary>The radius above which nothing of this body is in the way of
+    /// an orbit: the top of its air or <see cref="HighestSurfaceRadius"/>,
+    /// whichever is higher (§80).</summary>
+    public double ClearRadius => Math.Max(AtmosphereTopRadius, HighestSurfaceRadius);
+
+    /// <summary>
     /// Fraction of the radius used as the physics altitude when a body has
     /// neither air nor an explicit value: 2%, scale-free so it means the same
     /// thing for a 10 km asteroid and a 70 000 km gas giant. Terra's 2% is

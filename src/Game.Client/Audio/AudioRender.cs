@@ -29,7 +29,7 @@ internal sealed class AudioRender : IDisposable
 
     private static readonly SortedDictionary<string, Action<AudioRender>> Scenarios = new(StringComparer.Ordinal)
     {
-        ["launch"] = Launch, ["vacuum"] = Vacuum, ["reentry"] = Reentry, ["landing"] = Landing, ["comms"] = Comms, ["ui"] = Interface, ["events"] = Events,
+        ["launch"] = Launch, ["vacuum"] = Vacuum, ["reentry"] = Reentry, ["landing"] = Landing, ["comms"] = Comms, ["ui"] = Interface, ["events"] = Events, ["docking"] = Docking,
     };
 
     internal static IEnumerable<string> Names(ContentDatabase content) => Scenarios.Keys.Concat(content.Entries("music").Select(e => "mood:" + e.Id)).Concat(content.Entries("sounds").Select(e => e.Id));
@@ -167,12 +167,23 @@ internal sealed class AudioRender : IDisposable
         foreach (string id in new[] { "switch.on", "switch.off", "switch.mode", "ui.warp", "ui.printer", "ui.complete", "ui.crossing", "alarm.fuel", "alarm.heat", "alarm.master" }) { r.Audio.Play(id); r.Idle(id.StartsWith("switch", StringComparison.Ordinal) ? .5 : 2.6); }
     }
 
+    /// <summary>A visit in vacuum: a bump, the catch, the latches, twelve seconds of pumping, and away again.</summary>
+    private static void Docking(AudioRender r)
+    {
+        var still = Craft(0, 0, 25); void Quiet(double seconds) => r.Fly(seconds, _ => still);
+        r.Fly(3, t => still with { RcsFiring = t % 1 < .3 }, rcs: true);
+        r.Happen(FlightEventKind.Collision, .4); Quiet(3); r.Happen(FlightEventKind.PortsCaught); Quiet(4);
+        r.Happen(FlightEventKind.Docked); Quiet(5); r.Fly(12, _ => still with { Pumping = true }); r.Happen(FlightEventKind.StoresMoved); Quiet(4);
+        r.Happen(FlightEventKind.Undocked); Quiet(2); r.Fly(3, t => still with { RcsFiring = t % 1 < .3 }, rcs: true); r.Audio.StopFlight(); r.Idle(1);
+    }
+
     /// <summary>Every one-shot at sea level, then the same list in vacuum.</summary>
     private static void Events(AudioRender r)
     {
         (FlightEventKind, double)[] list = [(FlightEventKind.StageSeparated, 4000), (FlightEventKind.GearDeployed, 0), (FlightEventKind.ParachuteDeployed, 0), (FlightEventKind.Touchdown, 1), (FlightEventKind.Touchdown, 6), (FlightEventKind.PartFailed, 0), (FlightEventKind.Splashdown, 7),
             (FlightEventKind.StructuralFailure, 2), (FlightEventKind.ChuteTorn, 300), (FlightEventKind.Overstressed, 1), (FlightEventKind.PowerLost, 0), (FlightEventKind.PowerRestored, 0), (FlightEventKind.TippedOver, 0),
-            (FlightEventKind.FairingJettisoned, 100), (FlightEventKind.PanelsDeployed, 0), (FlightEventKind.OrbitReached, 0), (FlightEventKind.PropellantLow, 0), (FlightEventKind.Destroyed, 0)];
+            (FlightEventKind.FairingJettisoned, 100), (FlightEventKind.Collision, 1), (FlightEventKind.Collision, 6),
+            (FlightEventKind.PortsCaught, 0), (FlightEventKind.Docked, 0), (FlightEventKind.StoresMoved, 0), (FlightEventKind.Undocked, 0), (FlightEventKind.PanelsDeployed, 0), (FlightEventKind.OrbitReached, 0), (FlightEventKind.PropellantLow, 0), (FlightEventKind.Destroyed, 0)];
         foreach (double density in new[] { 1.225, 0 }) foreach (var (kind, magnitude) in list) { r.Fly(.1, _ => Craft(0, density)); r.Happen(kind, magnitude); r.Fly(kind == FlightEventKind.Destroyed ? 11 : 2.5, _ => Craft(0, density)); }
     }
 }

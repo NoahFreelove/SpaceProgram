@@ -157,6 +157,7 @@ public sealed record FlightTelemetry
     public double DynamicPressure { get; init; }
     public double HeatFlux { get; init; }
     public double PitchDegrees { get; init; }
+    /// <summary>Compass bearing of the nose, 90 is east. For a craft standing upright, the bearing it leans to when it is steered right.</summary>
     public double HeadingDegrees { get; init; }
     public double RollDegrees { get; init; }
     public double StageFuelKg { get; init; }

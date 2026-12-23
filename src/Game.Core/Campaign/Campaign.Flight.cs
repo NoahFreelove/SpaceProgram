@@ -177,6 +177,10 @@ public sealed partial class Campaign
         {
             if (e is { Kind: FlightEventKind.ScienceCollected, Data: { } experiment } && e.Subject == session.Active.VesselName) Measure(session, experiment);
             if (e.Kind is FlightEventKind.Docked or FlightEventKind.Undocked or FlightEventKind.StageSeparated or FlightEventKind.StructuralFailure or FlightEventKind.PartFailed) Regroup(session);
+            if (e is { Kind: FlightEventKind.Undocked, Data: { } parted } && !State.Vessels.ContainsKey(parted) && session.Crafts.FirstOrDefault(c => c.VesselName == parted) is { IsDebris: false } lander) Enter(session, lander);
+            // One of a docked group is gone while the rest flies on.
+            if (e.Kind == FlightEventKind.Destroyed && e.Subject != record.Vessel)
+            { if (CarrierOf(session, e.Subject) is null && State.Vessels.TryGetValue(e.Subject, out var lost)) Close(lost, FlightOutcome.Destroyed, e.Magnitude, _wasAt); continue; }
             if (!SignalNames.TryGetValue(e.Kind, out var name) || session.Crafts.Any(c => c != session.Active && c.VesselName == e.Subject)) continue;
             if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown) record.TouchdownSpeed = e.Magnitude;
             if (e.Kind == FlightEventKind.Destroyed) record.DestroyedAt = Math.Max(e.Magnitude, record.TouchdownSpeed);
@@ -465,8 +469,11 @@ public sealed partial class Campaign
     /// <summary>The player has switched to another of our craft in the same world: its flight goes on, the other one waits.</summary>
     private bool TakeOver(FlightSession session)
     {
+        // A stage with a seat of its own is only worth a line once somebody takes it.
+        if (!State.Vessels.ContainsKey(session.Active.VesselName) && session.Crafts.Any(c => c.VesselName == Record.Vessel)) Enter(session, session.Active);
         if (!State.Vessels.Remove(session.Active.VesselName, out var next)) return false;
-        var last = Record; AdvanceTo(last.StartedAt + session.Clock.CurrentSeconds - last.ClockAtStart);
+        var last = Record; AdvanceTo(last.StartedAt + session.Clock.CurrentSeconds - last.ClockAtStart); Regroup(session);
+        if (_incoming.LastOrDefault(e => e.Kind == FlightEventKind.Destroyed && e.Subject == last.Vessel) is { } end) last.DestroyedAt = Math.Max(end.Magnitude, last.TouchdownSpeed);
         if (CarrierOf(session, last.Vessel) is { } carrier && carrier.Condition != HullCondition.Destroyed) Leave(session, last);
         else
         {
@@ -474,7 +481,6 @@ public sealed partial class Campaign
             State.Count("vesselsLost"); State.Log.Add(new(last.Vessel, last.LaunchedAt, State.TimeSeconds, FlightOutcome.Destroyed, _wasAt, last.Crew, last.Cost, 0, last.ScienceSent, last.MaxAltitude, last.MaxSpeed, last.Completed.ToArray()));
             SettleAttached(last.Vessel, FlightOutcome.Destroyed, last.DestroyedAt, _wasAt);
         }
-        Regroup(session);
         State.Flight = next.Flight with { Crew = next.Crew, StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
         foreach (string id in next.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;
         foreach (string id in last.Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Flying && !next.Crew.Contains(id)) c.Status = CrewStatus.Away;

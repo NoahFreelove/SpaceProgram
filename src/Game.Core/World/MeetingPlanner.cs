@@ -61,7 +61,7 @@ public static class MeetingPlanner
         if (other.Body != here.Name) return trip with { Problem = $"{other.Name} is at {other.Body}. Travel there first; the rest is easier from close by." };
         if (other.Orbit is not { } away) return trip with { Problem = $"{other.Name} is on the ground. Land next to it: there is no meeting it from orbit." };
         if (away.IsHyperbolic) return trip with { Problem = $"{other.Name} is on its way out and will not be back." };
-        if (away.PeriapsisRadius < here.PhysicsEntryRadius) return trip with
+        if (away.PeriapsisRadius < here.ClearRadius) return trip with
         { Problem = $"{other.Name} dips into {(here.Atmosphere is null ? "the ground" : "the air")} once a turn. There is no time to meet it." };
         if (start.Orbit is not { } orbit) return FromTheGround(start, trip, away);
         var self = OrbitalMechanics.ToStateVectors(orbit, now); var them = other.StateAt(now);
@@ -178,7 +178,9 @@ public static class MeetingPlanner
         bool through = leg.Turns > 0 || Vec3d.Dot(s.Position, path.Departure) < 0 && Vec3d.Dot(goal, path.Arrival) > 0 || energy < 0
             && leg.Flight > Math.PI * Math.Sqrt(Math.Pow(-mu / (2 * energy), 3) / mu)
             && Vec3d.Dot(s.Position, path.Departure) * Vec3d.Dot(goal, path.Arrival) > 0;
-        double floor = here.PhysicsEntryRadius + (here.Atmosphere is null ? 4000 : 2000);
+        // Well clear of the ground, unless one of the two already goes lower than that and is clear all the same.
+        double floor = here.PhysicsEntryRadius + (here.Atmosphere is null ? 4000 : 2000), lowest = other.Orbit is { } its ? Math.Min(orbit.PeriapsisRadius, its.PeriapsisRadius) : orbit.PeriapsisRadius;
+        floor = Math.Max(here.ClearRadius + 500, Math.Min(floor, lowest - 200));
         if (through && low < floor || energy >= 0 || h * h / (mu * (1 - e)) > .9 * here.SoiRadius) return null;
         return (path.Departure - s.Velocity, path.Arrival - there.Velocity);
     }

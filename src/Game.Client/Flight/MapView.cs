@@ -87,7 +87,7 @@ internal sealed partial class MapView(GameServices services)
         DrawObjects(canvas, view, session, now);
 
         bool free = !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) && !ImGui.IsAnyItemActive() && !ImGui.IsMouseDown(ImGuiMouseButton.Right); bool busy = DrawNodes(canvas, view, session, now, free); PlaceTags(canvas);
-        Interact(canvas, view, session, now, free && !busy); DrawCard(session, hud, now); if (_node >= 0) DrawNodeEditor(session, hud); else DrawTargetPanel(session, hud, now); DrawTrip(session, hud, now); DrawHeader(session, size);
+        Interact(canvas, view, session, now, free && !busy); DrawCard(session, hud, now); hud.MapStackTop = null; if (_node >= 0) DrawNodeEditor(session, hud); else DrawTargetPanel(session, hud, now); DrawTrip(session, hud, now); DrawHeader(session, size);
     }
 
     private void Refresh(FlightSession session)

@@ -52,6 +52,15 @@
     ]
   },
   {
+    "id": "pump.run", "description": "Propellant pump on the far side of a bulkhead, and what it moves",
+    "seconds": 6, "loop": true, "stereo": true, "seed": 58, "lufs": -25, "peakDb": -8,
+    "layers": [
+      { "source": "Saw", "hz": 92, "drift": 0.006, "driftHz": 2, "flutter": 0.22, "flutterHz": 7, "filters": [ { "type": "Lowpass", "hz": 620 } ] },
+      { "source": "Sine", "hz": 368, "partials": [ [ 1, 1 ], [ 2, 0.35 ] ], "drift": 0.008, "driftHz": 2, "gainDb": -11 },
+      { "source": "Pink", "width": 0.6, "gainDb": -7, "flutter": 0.5, "flutterHz": 5, "filters": [ { "type": "Bandpass", "hz": 760, "q": 0.9 } ] }
+    ]
+  },
+  {
     "id": "gear.lock", "description": "Down and locked",
     "seconds": 0.8, "seed": 47, "variants": 2, "lufs": -22, "peakDb": -2,
     "layers": [

@@ -11,12 +11,17 @@ namespace Game.Client.Flight;
 // The right-hand column: objectives under the systems, the target and the orbit at the bottom.
 internal sealed partial class FlightHud
 {
-    private void DrawObjectives(Vector2 topRight)
+    private const float GoalsWidth = 280;
+
+    /// <param name="floor">Nothing may reach further down: goals already met make room first, then the last ones.</param>
+    private void DrawObjectives(Vector2 topRight, float floor, float width)
     {
         if (Objectives.Count == 0 && Programme is null) return;
-        const float width = 280, foot = 34;
-        var lines = Objectives.Select(o => (Text: Fonts.Small.Wrap(o.Text, width - 56), o.Done)).ToArray();
-        float height = 42 + lines.Sum(l => l.Text.Count * 16 + 8) + (Programme is null ? 0 : foot);
+        const float foot = 34;
+        var lines = Objectives.Select(o => (Text: Fonts.Small.Wrap(o.Text, width - 56), o.Done)).ToList(); int hidden = 0;
+        float Height() => 42 + lines.Sum(l => l.Text.Count * 16 + 8) + (hidden > 0 ? 20 : 0) + (Programme is null ? 0 : foot);
+        while (lines.Count > 1 && topRight.Y + Height() > floor) { int met = lines.FindIndex(l => l.Done); lines.RemoveAt(met < 0 ? lines.Count - 1 : met); hidden++; }
+        float height = Height();
         var min = new Vector2(topRight.X - width, topRight.Y);
         var canvas = Kit.BeginPanel("objectives", min, new(width, height), ObjectivesTitle); float y = min.Y + 36;
         bool first = true;
@@ -33,6 +38,7 @@ internal sealed partial class FlightHud
             }
             y += 8;
         }
+        if (hidden > 0) canvas.Text(Fonts.Small, new(min.X + 40, y + 4), $"and {hidden} more", Theme.Color(Theme.Faint), new(0, .5f));
         if (Programme is { } page)
         {
             // The only way in used to be a key that nothing on the screen named.
@@ -76,9 +82,10 @@ internal sealed partial class FlightHud
     internal static string Position(FlightTelemetry t) =>
         $"{Math.Abs(t.LatitudeDegrees):0.0}° {(t.LatitudeDegrees < 0 ? 'S' : 'N')}, {Math.Abs(t.LongitudeDegrees):0.0}° {(t.LongitudeDegrees < 0 ? 'W' : 'E')}";
 
-    private void DrawTarget(FlightSession session, TargetReadout? target, float bottom)
+    /// <summary>Returns the top edge.</summary>
+    private float DrawTarget(FlightSession session, TargetReadout? target, float bottom)
     {
-        if (target is null) return;
+        if (target is null) return bottom + 10;
         var approach = session.Telemetry.Target;
         bool meets = approach is { ClosestApproachSeconds: > 1 } && approach.ClosestApproachDistance < 1e6;
         bool far = target.Vessel is not null && target.Distance > DockingRange && MeetWith is not null && session.TargetCraft is { IsDebris: false };
@@ -97,6 +104,6 @@ internal sealed partial class FlightHud
                 $"{Format.Distance(approach!.ClosestApproachDistance)} in {CalendarOf(session).Duration(approach.ClosestApproachSeconds)}");
         ImGuiNET.ImGui.SetCursorScreenPos(new(x, y + 5));
         if (far && Kit.Button("Plan how to meet it", new(w, 27), tip: "Works out the burns that bring you next to it")) MeetWith!(target.Name);
-        Kit.EndPanel();
+        Kit.EndPanel(); return min.Y;
     }
 }

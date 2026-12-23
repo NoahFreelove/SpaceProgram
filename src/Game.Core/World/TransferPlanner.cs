@@ -10,7 +10,8 @@ namespace Game.Core.World;
 /// <summary>One good moment to leave for another world.</summary>
 /// <param name="DepartureSeconds">When to burn.</param>
 /// <param name="EjectionDeltaV">Burn that leaves the parking orbit, m/s.</param>
-/// <param name="CaptureDeltaV">Burn into a low orbit on arrival, m/s. Much of it can be left to the air where there is any.</param>
+/// <param name="CaptureDeltaV">Burn into a low orbit on arrival, m/s. Much of it can be left to the air where there is any. Zero for
+/// something that only comes by (<see cref="Passage"/>), where nobody stops.</param>
 /// <param name="EjectionAngle">Where on the parking orbit to burn, degrees round from the direction in which the home world
 /// itself is travelling, counted the way the craft goes. A burn started there climbs away along the right line.</param>
 /// <param name="PhaseAngle">How far the target is ahead of the home world at departure, degrees; negative when it is behind.</param>
@@ -47,7 +48,7 @@ public static partial class TransferPlanner
         if (from == to || from.Parent is not { } centre || to.Parent != centre || from.Orbit is not { } home || to.Orbit is not { } away) return null;
         double parking = parkingRadius ?? TransferEstimates.LowOrbitRadius(from), mu = centre.GravitationalParameter; Vec3d up = parkingNormal ?? Vec3d.UnitY;
         // A visitor on a long orbit comes by once: look over the time until it does, not over its whole year.
-        bool comet = away.Eccentricity > .6; double span = horizonSeconds ?? (comet ? home.Period : 1 / Math.Abs(1 / home.Period - 1 / away.Period));
+        bool comet = Passage.IsPassing(to); double span = horizonSeconds ?? (comet ? home.Period : 1 / Math.Abs(1 / home.Period - 1 / away.Period));
         // Far worlds line up about once a year and lie in other planes, so the year after may be a better one.
         int cycles = comet || horizonSeconds is not null || span > 1.5 * home.Period ? 1 : 2; double r1 = home.SemiMajorAxis, r2 = comet ? r1 : away.SemiMajorAxis, hohmann = Math.PI * Math.Sqrt(Math.Pow((r1 + r2) / 2, 3) / mu);
         double shortest = comet ? .01 * hohmann : .35 * hohmann, longest = (comet ? 2.4 : 1.6) * hohmann, latest = arriveBy ?? double.PositiveInfinity, weight = to.Atmosphere is null ? 1 : .4;
@@ -82,7 +83,7 @@ public static partial class TransferPlanner
         // The craft leaves along the asymptote; the burn is made this far before it, going round eastwards.
         double turn = Math.Acos(-1 / (1 + parking * v * v / mu));
         double heading = Angle(home.Velocity, x.Out, normal);
-        return new(from.Name, to.Name, departure, flight, Leaving(from, parking, x.Out, parkingNormal ?? Vec3d.UnitY), Stopping(to, x.In.Length),
+        return new(from.Name, to.Name, departure, flight, Leaving(from, parking, x.Out, parkingNormal ?? Vec3d.UnitY), Passage.IsPassing(to) ? 0 : Stopping(to, x.In.Length),
             Wrap((heading - turn) * 180 / Math.PI), Wrap(Angle(home.Position, away, normal) * 180 / Math.PI), x.In.Length, x.Out);
         static double Wrap(double degrees) => Math.IEEERemainder(degrees, 360);
     }
@@ -166,7 +167,9 @@ public static partial class TransferPlanner
     /// <param name="atSeconds">When to burn. Early is cheap; late is accurate.</param>
     /// <param name="arrivalSeconds">When to arrive; the cheapest time near the present one unless given.</param>
     /// <param name="speedMatters">How much a slow arrival is worth, as a share of the push: 0 for a pass, 1 for a craft that has to stop there.</param>
-    public static PlannedBurn? Correct(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arrivalSeconds = null, double speedMatters = 0)
+    /// <param name="arriveBy">Latest useful arrival. Also how far ahead to look, for something that comes by once.</param>
+    public static PlannedBurn? Correct(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arrivalSeconds = null,
+        double speedMatters = 0, double? arriveBy = null)
     {
         ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target);
         if (target.Parent != parent || target.Orbit is not { } away) return null;
@@ -178,10 +181,10 @@ public static partial class TransferPlanner
         double pass = passAltitude ?? PassingAltitude(target), when = arrivalSeconds ?? 0;
         if (arrivalSeconds is null)
         {
-            double cycle = TimeAhead(orbit, away, at), best = double.PositiveInfinity;
+            double cycle = arriveBy is { } last && Passage.IsPassing(target) ? last - at : TimeAhead(orbit, away, at), best = double.PositiveInfinity; if (cycle < 60) return null;
             var near = TrajectoryPlan.Closest(parent, path, t => target.ParentRelativeState(t), at, at + cycle);
             double reach = near.TimeSeconds - at is > 600 and var ahead ? ahead : .02 * cycle; // already drifting apart: any time soon
-            double Price(double t) => Reach(t, pass) is { } way ? way.Push.Length + speedMatters * way.Meeting : double.PositiveInfinity;
+            double Price(double t) => !(t > arriveBy) && Reach(t, pass) is { } way ? way.Push.Length + speedMatters * way.Meeting : double.PositiveInfinity;
             for (int i = -60; i <= 60; i++) if (Price(at + reach * (1 + i * .008)) is var c && c < best) { best = c; when = at + reach * (1 + i * .008); }
             if (!double.IsFinite(best)) return null;
             for (double step = reach * .008; step > 1; step /= 2) foreach (double t in (double[])[when - step, when + step]) if (Price(t) is var c && c < best) { best = c; when = t; }
@@ -203,9 +206,9 @@ public static partial class TransferPlanner
     /// means past its lowest point if that is still to come, and otherwise a few turns of the target.</summary>
     internal static double TimeAhead(in OrbitalElements orbit, in OrbitalElements away, double at)
     {
-        double n = orbit.MeanMotion, mean = orbit.MeanAnomalyAt(at); if (orbit.IsHyperbolic) return Math.Max(away.Period, 2.2 * -mean / n);
-        double period = orbit.Period, low = (2 * Math.PI - OrbitalMechanics.Wrap2Pi(mean)) / n; if (period <= 6 * away.Period) return period;
-        return low < period / 2 ? Math.Max(away.Period, 2.2 * low) : 3 * away.Period;
+        double n = orbit.MeanMotion, mean = orbit.MeanAnomalyAt(at), turn = 2 * Math.PI / away.MeanMotion; if (orbit.IsHyperbolic) return Math.Max(turn, 2.2 * -mean / n);
+        double period = orbit.Period, low = (2 * Math.PI - OrbitalMechanics.Wrap2Pi(mean)) / n; if (period <= 6 * turn) return period;
+        return low < period / 2 ? Math.Max(turn, 2.2 * low) : 3 * turn;
     }
 
     /// <summary>From orbit round a planet to one of its moons: the cheapest departure in the next few turns.</summary>

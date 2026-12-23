@@ -279,7 +279,7 @@ public class AutoModeSwitchingTests
         Assert.Equal(100_000.0, aeris.Atmosphere!.Value.TopAltitude);
 
         double apoapsis = aeris.Radius + 2.0e6;
-        double periapsis = aeris.Radius + 2.0e5;      // inside the threshold, ABOVE the air
+        double periapsis = aeris.Radius + 5.0e4;      // in the air; an orbit that meets nothing is left alone (§80)
         var vessel = new Vessel("Probe", aeris, new OrbitalElements(
             (apoapsis + periapsis) / 2.0, (apoapsis - periapsis) / (apoapsis + periapsis),
             0.0, 0.0, 0.0, Math.PI, 0.0, aeris.GravitationalParameter),
@@ -520,9 +520,8 @@ public class AutoModeSwitchingTests
     {
         (StarSystem system, _, SimulationModeController controller) = Setup();
         CelestialBody luna = system["Luna"];
-        var vessel = new Vessel("Lander", luna, new OrbitalElements(
-            luna.Radius + 20_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-            luna.GravitationalParameter), massKg: 1000.0, exhaustVelocity: 3000.0);
+        var vessel = new Vessel("Lander", luna, Between(luna, 20_000.0, -15_000.0),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
         controller.Register(vessel);
         controller.SwitchToPhysics(vessel);
 
@@ -558,21 +557,120 @@ public class AutoModeSwitchingTests
     }
 
     /// <summary>Airless bodies get the same treatment: Luna's default
-    /// threshold is 34.7 km, and a 10 km orbit is inside it.</summary>
+    /// threshold is 34.7 km, and an orbit that comes down to the ground from
+    /// 20 km is inside it.</summary>
     [Fact]
     public void AirlessBody_ForcesPhysicsFromItsDefaultThreshold()
     {
         (StarSystem system, _, SimulationModeController controller) = Setup();
         CelestialBody luna = system["Luna"];
-        var vessel = new Vessel("LowOrbit", luna, new OrbitalElements(
-            luna.Radius + 10_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-            luna.GravitationalParameter), massKg: 1000.0, exhaustVelocity: 3000.0);
+        var vessel = new Vessel("Falling", luna, Between(luna, 20_000.0, -15_000.0),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
         controller.Register(vessel);
 
         controller.Advance(1);
 
         Assert.Equal(VesselMode.Physics, vessel.Mode);
         Assert.True(vessel.ModeIsEngineManaged);
+    }
+
+    // ---- low orbits that meet nothing (§80) --------------------------------
+
+    private static OrbitalElements Between(CelestialBody body, double apoapsis, double periapsis)
+    {
+        double high = body.Radius + apoapsis, low = body.Radius + periapsis;
+        return new OrbitalElements((high + low) / 2.0, (high - low) / (high + low),
+            0.0, 0.0, 0.0, Math.PI, 0.0, body.GravitationalParameter);
+    }
+
+    /// <summary>A craft left circling below the physics altitude of an
+    /// airless body used to be integrated for ever, and everybody's time was
+    /// held at 100x for as long. It meets nothing, so it stays on rails.</summary>
+    [Theory]
+    [InlineData(10_000.0, 10_000.0)]
+    [InlineData(200_000.0, 500.0)]
+    public void ALowOrbitThatMeetsNothing_StaysOnRailsAndHoldsNoTime(double apoapsis, double periapsis)
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        CelestialBody luna = system["Luna"];
+        OrbitalElements orbit = Between(luna, apoapsis, periapsis);
+        var vessel = new Vessel("Parked", luna, orbit, massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+
+        for (int i = 0; i < 200; i++)
+            Assert.Equal(1_000_000, controller.Advance(1_000_000));
+
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+        Assert.Equal(orbit, vessel.Orbit);
+        Assert.Equal(200_000_000, clock.TickCount);
+    }
+
+    /// <summary>One that is integrated down there, because it burned or
+    /// because an older save says so, comes home once it coasts.</summary>
+    [Fact]
+    public void ALowOrbitThatMeetsNothing_ComesHomeAfterABurn()
+    {
+        (StarSystem system, _, SimulationModeController controller) = Setup();
+        CelestialBody luna = system["Luna"];
+        var vessel = new Vessel("Parked", luna, Between(luna, 10_000.0, 10_000.0),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+        vessel.ThrustDirection = Vec3d.UnitX;
+        vessel.ThrustNewtons = 100.0;
+        controller.Advance(50);
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+
+        vessel.ThrustNewtons = 0.0;
+        controller.Advance(1);
+
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+        Assert.Equal(1_000_000, controller.Advance(1_000_000));
+    }
+
+    /// <summary>The ground that counts is the highest there could be, with
+    /// the craft's own reach: an orbit that scrapes a mountain is integrated.</summary>
+    [Theory]
+    [InlineData(-100.0, VesselMode.Physics)]
+    [InlineData(100.0, VesselMode.Rails)]
+    public void TheHighestGroundDecides(double aboveTheHighestGround, VesselMode expected)
+    {
+        CelestialBody rock = StarSystem.LoadFromJson("""
+            { "name": "Rock", "mu": 1e12, "radius": 400000, "physicsAltitude": 20000,
+              "terrain": { "seed": 1, "amplitude": 9000, "featureScale": 0.4, "octaves": 6 } }
+            """).Root;
+        var controller = new SimulationModeController(new SimClock(0.02));
+        double low = rock.Terrain!.Value.AmplitudeMeters + aboveTheHighestGround;
+        var vessel = new Vessel("Scraping", rock, Between(rock, low + 1_000.0, low),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+
+        controller.Advance(1);
+
+        Assert.Equal(expected, vessel.Mode);
+    }
+
+    /// <summary>A crater's rim raises the highest ground there could be. The
+    /// craft that skims just above it is armed at once, as a loaded save would.</summary>
+    [Fact]
+    public void ACraterRaisesTheGroundThatDecides()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        var bodies = new BodyStateController(system, clock, controller, masterSeed: 1);
+        CelestialBody luna = system["Luna"];
+        var skimming = new Vessel("Skimming", luna, Between(luna, 900.0, 200.0), massKg: 1000.0, exhaustVelocity: 3000.0);
+        var higher = new Vessel("Higher", luna, Between(luna, 900.0, 800.0), massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(skimming);
+        controller.Register(higher);
+        controller.Advance(1000);
+        Assert.Equal(VesselMode.Rails, skimming.Mode);
+
+        bodies.AddCrater(luna, new Crater(Vec3d.UnitX, 20_000.0, 2_000.0, 500.0));
+        controller.Advance(1);
+
+        Assert.Equal(VesselMode.Physics, skimming.Mode);
+        Assert.Equal(VesselMode.Rails, higher.Mode);
+        Assert.False(controller.CoastsClear(skimming));
+        Assert.True(controller.CoastsClear(higher));
     }
 
     // ---- (f) determinism and persistence -----------------------------------

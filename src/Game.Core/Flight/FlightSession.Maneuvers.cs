@@ -114,7 +114,7 @@ public sealed partial class FlightSession
             if (Active.Engines.Count > 0) return (PhysicsWarpLimit, "engines running");
             double radius = Vessel.ParentRelativeState(Clock.CurrentSeconds).Position.Length;
             if (radius < Vessel.Parent.AtmosphereTopRadius) return (PhysicsWarpLimit, "inside the atmosphere");
-            if (radius < Vessel.Parent.PhysicsEntryRadius) return (PhysicsWarpLimit, "too close to the surface");
+            if (radius < Vessel.Parent.PhysicsEntryRadius && !Controller.CoastsClear(Vessel)) return (PhysicsWarpLimit, "too close to the surface");
             if (Controls.HasRotationInput) return (PhysicsWarpLimit, "turning");
             return Controller.Vessels.Any(v => v != Vessel && v.Mode == VesselMode.Physics) ? (SimulationModeController.MaxPhysicsWarpFactor, "debris in the air") : (WarpSteps[^1], null);
         }

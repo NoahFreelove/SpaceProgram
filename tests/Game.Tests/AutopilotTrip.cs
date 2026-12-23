@@ -19,7 +19,7 @@ internal sealed partial class Autopilot
             {
                 case TripStep.Arrived: return true;
                 case TripStep.Launch: return false;
-                case TripStep.Coast when plan.Route.Count == 0: return true;
+                case TripStep.Coast when plan.Route.Count == 0 && plan.Arrival != TripArrival.Pass: return true;
                 case TripStep.Coast:
                     string here = T.BodyName; if (plan.NextSeconds is not { } next || !flight.WarpTo(next + .1)) return false;
                     while (flight.WarpTarget is not null && !Dead) Tick(); for (int i = 0; i < 100 && T.BodyName == here; i++) Tick();

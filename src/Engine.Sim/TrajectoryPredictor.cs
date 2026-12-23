@@ -333,11 +333,10 @@ public static class TrajectoryPredictor
         bool childOnRails = child.WindowInternal is null;
         var childPositions = childOnRails
             ? new OrbitalMechanics.PositionEvaluator(child.Orbit!.Value) : default;
-        bool boundSamples = CanBoundScan(child, elements, start, end, out double allowance);
         double relativeSpeedBound = (vVesselMax + childOrbitSpeed) * (1.0 + 1e-12);
 
         foreach ((double from, double to) in PassesWithinReach(child, elements, start, end))
-        for (double t = from; t <= to; t += step)
+        for ((double t, bool boundSamples) = (from, CanBoundScan(child, elements, from, to, out double allowance)); t <= to; t += step)
         {
             double distance = (vesselPositions.At(t)
                                - (childOnRails ? childPositions.At(t) : child.ParentRelativeState(t).Position)).Length;
@@ -409,22 +408,28 @@ public static class TrajectoryPredictor
 
     private const double OpenChildSearchSeconds = 1e9;
 
-    // Restrict the speed proof to well-conditioned bounded rails conics.
-    // Live n-body states, near-parabolic/open orbits, huge phase arguments
+    // Restrict the speed proof to well-conditioned rails conics over a finite
+    // time. Live n-body states, near-parabolic orbits, huge phase arguments
     // and extreme numeric scales retain the original position evaluations.
+    // An error in the mean anomaly grows by up to 1 / |1 - e| on its way into
+    // the position, so the allowance does as well (PRECISION.md §82).
     private static bool CanBoundScan(CelestialBody child, in OrbitalElements elements,
         double start, double end, out double allowance)
     {
         allowance = 0;
         if (child.WindowInternal is not null || child.Orbit is not { } orbit ||
-            elements.Eccentricity > .9 || orbit.Eccentricity > .9 ||
+            Math.Abs(elements.Eccentricity - 1) < .01 || orbit.Eccentricity > .99 ||
             !double.IsFinite(start) || !double.IsFinite(end))
             return false;
-        double scale = elements.SemiMajorAxis + orbit.SemiMajorAxis + child.SoiRadius;
+        // An open orbit is furthest out at one end of the time looked at.
+        double size = !elements.IsHyperbolic ? elements.SemiMajorAxis : Math.Max(
+            OrbitalMechanics.ToStateVectors(elements, start).Position.Length,
+            OrbitalMechanics.ToStateVectors(elements, end).Position.Length) - elements.SemiMajorAxis * elements.Eccentricity;
+        double scale = size + orbit.SemiMajorAxis + child.SoiRadius;
         if (!double.IsFinite(scale) || scale < 1e-100 || scale > 1e100 ||
             !BoundedPhase(elements, start, end) || !BoundedPhase(orbit, start, end))
             return false;
-        allowance = 1e-9 * scale;
+        allowance = 1e-9 * scale * Math.Max(1, .1 / Math.Min(Math.Abs(1 - elements.Eccentricity), 1 - orbit.Eccentricity));
         return true;
 
         static bool BoundedPhase(in OrbitalElements el, double start, double end) =>

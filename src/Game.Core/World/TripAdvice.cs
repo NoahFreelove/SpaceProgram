@@ -36,7 +36,7 @@ public static class TripAdvice
         ArgumentNullException.ThrowIfNull(plan); ArgumentNullException.ThrowIfNull(option);
         // Between worlds something is kept back for steering; a meeting is close enough that the thrusters do that.
         double reserve = plan.Meeting is null && plan.Step is (TripStep.Leave or TripStep.Launch) ? TripPlanner.Reserve : 0, go = option.LeaveDeltaV + reserve + plan.AscentDeltaV;
-        double stop = go + (plan.Arrival == TripArrival.Air ? 0 : option.StopDeltaV); return (go, stop, stop + option.HomeDeltaV + (option.HomeDeltaV > 0 ? TripPlanner.Reserve : 0));
+        double stop = go + (plan.Arrival == TripArrival.Orbit ? option.StopDeltaV : 0); return (go, stop, stop + option.HomeDeltaV + (option.HomeDeltaV > 0 ? TripPlanner.Reserve : 0));
     }
 
     public static TripReach Reach(TripPlan plan, TripOption option, double deltaV)
@@ -55,6 +55,7 @@ public static class TripAdvice
         {
             TripReach.ThereAndBack when homeward => $"Enough to get there, with {Speed(spare)} to spare.",
             TripReach.ThereAndBack => $"Enough to go there and come home, with {Speed(spare)} to spare.",
+            TripReach.OneWay when plan.Arrival == TripArrival.Pass => $"Enough to be there when it goes by, with {Speed(spare)} to spare. Nobody has worked out a way home.",
             TripReach.OneWay when double.IsNaN(both) => $"Enough to get there and stay, with {Speed(spare)} to spare.",
             TripReach.OneWay => $"Enough to get there and stay. Coming home as well takes {Speed(missing)} more.",
             TripReach.PassBy => $"Enough to fly past. Stopping there takes {Speed(missing)} more.",

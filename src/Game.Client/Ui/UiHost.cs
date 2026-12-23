@@ -80,7 +80,8 @@ internal sealed class UiHost : IDisposable
         Listen(); Measure(); Theme.Apply();
     }
 
-    private static unsafe nint CreateContext()
+    /// <summary>A context that leaves no settings file behind, made current.</summary>
+    internal static unsafe nint CreateContext()
     {
         nint context = ImGui.CreateContext(); ImGui.SetCurrentContext(context); var io = ImGui.GetIO(); io.NativePtr->IniFilename = null;
         io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset | ImGuiBackendFlags.HasMouseCursors; return context;
