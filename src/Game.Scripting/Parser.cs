@@ -162,7 +162,7 @@ internal sealed class Parser
             isMethod = Is(Word.Colon); Next(); var field = NeedName("the name of a field"); target = new Indexed(line, nameStart, target, new Literal(line, nameStart, ScriptValue.Of(ScriptString.Constant(field)))) { End = _lastEnd };
             if (isMethod) break;
         }
-        CheckAssignable(target); var body = ReadFunction(line, start, isMethod); body.Body.Name = Source(nameStart, target.End); return new Assignment(line, new List<Expression> { target }, new List<Expression> { body });
+        CheckAssignable(target); var body = ReadFunction(line, start, isMethod); body.Body.Name = Short(nameStart, target.End); return new Assignment(line, new List<Expression> { target }, new List<Expression> { body });
     }
     private string Source(int start, int end) => _lexer.Text(start, end);
     private string Short(int start, int end) => end - start > 60 ? Source(start, start + 57) + "..." : Source(start, end);
@@ -211,7 +211,7 @@ internal sealed class Parser
         }
         var targets = new List<Expression> { first }; CheckAssignable(first);
         while (Take(Word.Comma)) { var target = ReadTarget(); CheckAssignable(target); targets.Add(target); }
-        Need(Word.Assign, "'='"); var values = ReadList(); if (values.Exists(v => v is FunctionValue)) NameFunctions(targets.ConvertAll(t => Source(t.Start, t.End)), values); return new Assignment(line, targets, values);
+        Need(Word.Assign, "'='"); var values = ReadList(); if (values.Exists(v => v is FunctionValue)) NameFunctions(targets.ConvertAll(t => Short(t.Start, t.End)), values); return new Assignment(line, targets, values);
     }
     /// <summary>Something that may turn out to be given a value. That does not work in brackets: '(a) = 1'.</summary>
     private Expression ReadTarget()
@@ -279,7 +279,8 @@ internal sealed class Parser
         if (e is Unary { Op: Op.Negate, Value: Literal { Value: { IsReal: true } real } } m) return new Literal(m.Line, m.Start, -real.Double);
         if (e is not Binary { Op: <= Op.Power, Left: Literal { Value: { Kind: ScriptKind.Number } a }, Right: Literal { Value: { Kind: ScriptKind.Number } b } } sum) return e;
         if (sum.Op is Op.FloorDivide or Op.Modulo && b.IsWhole && b.Bits == 0) return e;
-        ScriptValue result = default; return Numbers.Calculate(sum.Op, a, b, ref result) ? new Literal(sum.Line, sum.Start, result) : e;
+        // Not nan: its bits depend on the processor, and the constants are part of what a save knows the program by.
+        ScriptValue result = default; return Numbers.Calculate(sum.Op, a, b, ref result) && !(result.IsReal && double.IsNaN(result.Double)) ? new Literal(sum.Line, sum.Start, result) : e;
     }
 
     private Expression ReadSimple()

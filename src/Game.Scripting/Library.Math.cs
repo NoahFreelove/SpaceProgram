@@ -20,7 +20,7 @@ internal static partial class Library
         Add("math.abs", c => { if (c[0].IsWhole) c.Return(unchecked(c[0].Bits < 0 ? -c[0].Bits : c[0].Bits)); else c.Return(Math.Abs(Number(c, 0))); }, one: Math.Abs);
         Add("math.fmod", c =>
         {
-            if (!c[0].IsWhole || !c[1].IsWhole) { c.Return(Number(c, 0) % Number(c, 1)); return; }
+            if (!c[0].IsWhole || !c[1].IsWhole) { double x = Number(c, 0), y = Number(c, 1); c.Meter.Charge(Numbers.ModuloCost(x, y)); c.Return(x % y); return; }
             if (c[1].Bits == 0) throw Bad(c, 1, "a number other than zero"); c.Return(c[1].Bits == -1 ? 0 : c[0].Bits % c[1].Bits);
         });
         Add("math.modf", c => { if (c[0].IsWhole) { c.Return(c[0]); c.Return(0.0); return; } double x = Number(c, 0), whole = Math.Truncate(x); if (Numbers.ToWhole(whole, out long exact)) c.Return(exact); else c.Return(whole); c.Return(double.IsInfinity(x) ? 0.0 : x - whole); });
@@ -33,7 +33,7 @@ internal static partial class Library
         {
             ulong bits = c.Machine.NextRandom(); if (c.Count == 0) { c.Return((bits >> 11) * (1.0 / (1L << 53))); return; }
             long low = c.Count > 1 ? Whole(c, 0) : 1, high = Whole(c, c.Count > 1 ? 1 : 0); if (c.Count == 1 && high == 0) { c.Return((long)bits); return; }
-            if (low > high) throw new ScriptError($"math.random: there is no number from {low} to {high}");
+            if (low > high) throw new ScriptError($"math.random: there is no number from {Shown(low)} to {Shown(high)}");
             // Numbers beyond the last full round are thrown away, or some results would come more often than others.
             ulong count = unchecked((ulong)high - (ulong)low) + 1; if (count != 0) { ulong rest = unchecked(0 - count) % count; while (bits < rest) bits = c.Machine.NextRandom(); bits %= count; }
             c.Return(unchecked((long)((ulong)low + bits)));

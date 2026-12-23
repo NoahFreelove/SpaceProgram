@@ -116,7 +116,7 @@ Everything is counted. The count depends on the script alone, never on the speed
 
 Work is counted in instructions. `x = a + b * 2` is two of them. Calling a function is one, and one more for the
 function and for each value it is given; what `math.sin` does is eight. What takes longer counts as more: joining, searching and sorting are charged by the length of what they work on, tables by how much they grow,
-an error by five hundred.
+an error by five hundred. An error that you do not catch costs a little more, for finding good words and the right line.
 
 Memory is what your variables hold: an entry of a list takes 16 bytes, any other entry of a table 44, a text 72 and its length, an empty
 table 120. Tables keep some room to grow. What you no longer use costs nothing in the long run, and you never have to clean up.
@@ -196,19 +196,23 @@ about 300 KB at worst, and at every level they ask .NET whether enough is left. 
 near that. The first run of a piece of code needs far more stack than later ones, so tests of this have to pass alone, in a process of their own.
 
 **It cannot run for ever.** `Meter` counts every instruction, and everything longer than one is charged by its size, before it is done or in small portions. One operation may go
-beyond the budget, but its size is bounded by the limits, and what it took too much is paid first in the next run. No budget error can be caught, because `Unwind` does not
+beyond the budget, but its size is bounded by the limits, and what it took too much is paid first in the next run. A run that
+begins with more debt than budget does nothing at all. What happens after the script has stopped is charged too: the words for its mistake, and the look through its memory that found it too large. A script can cause
+those at every event. No budget error can be caught, because `Unwind` does not
 offer it to `pcall`. With `goesOn` the script stands still instead and the next run begins with the very next instruction.
 
 **It cannot fill the memory.** The bytes of every object are added up before the object is made, and nothing is ever subtracted. When the sum has grown by enough
 (a quarter of the limit, or what was there), the engine goes through everything the script can still reach and starts again from that sum. This follows exactly the references that
-.NET follows, so garbage is forgotten, and nothing that is still held is. Between two looks the sum can reach twice the limit, never more. It does not ask .NET how much memory is in use: the answer
+.NET follows, so garbage is forgotten, and nothing that is still held is. Between two looks the sum can reach twice the limit, never more. What the game makes for a script
+in between is never refused; the script finds out at its next step. It does not ask .NET how much memory is in use: the answer
 would be different every time. `EverythingIsCountedInFull` holds the count against what .NET really handed out, for every kind of thing a script can make.
 
 **It cannot be made slow by collisions.** The hash of a text is the same everywhere, so somebody can look for texts that collide. After eight steps through a row of them every further step is
 charged, and the order of `pairs` does not depend on the hash.
 
 **Saves are not trusted.** `Save` writes objects, never instructions: the program is compiled from the mod's text again and compared by a fingerprint. `Restore` checks every number
-against what is there, counts what it makes like the script's own memory, and throws `ScriptSaveException` for whatever does not fit. What fits and still makes no sense
+against what is there, counts what it makes like the script's own memory, and throws `ScriptSaveException` for whatever does not fit.
+A save longer than four times the memory limit is not even begun. What fits and still makes no sense
 ends the script with an error later.
 
 **The short way.** `RunSimple` does sums, jumps and fields that are there; it leaves everything else to `Execute`. A test runs programs with and without it and compares
@@ -220,16 +224,26 @@ results, counts and saves byte for byte.
 - Register functions with `ScriptHost.Function(name, cost, body, parameters)`. Arguments are checked before the body runs, numbers are never nan or infinite, and a wrong one gives a message that names the parameter. Give a cost that fits the work.
 - A `WaitingFunction` may call `Wait(note)`. The task stands still until `Answer`; the note, such as the tick at which to go on, is in the save.
 - An exception in a body of ours is our mistake: it comes out of `Run`, and the script is stopped. To refuse something, throw `call.Fail("...")`.
-- A machine belongs to one thread at a time.
+- A machine belongs to one thread at a time. Several machines may run on several threads with one `ScriptHost`, if the bodies of its functions can bear that.
+- Never give a value of one machine to another. Both would count it, each with the other's marks, and one of them may leave it out.
+- An error costs at least 500 of the budget, so give an event some thousands even if it does little. A task that fails with `ScriptErrorKind.Memory` will most likely fail at every event from then on: after a few times, switch the mod off and say so.
+- `print` may come 20,000 times in a million instructions, and `require` asks `findModule` again every time the module was not there. Keep only the last lines of the first, and answer the second from a list rather than from the disk.
+- Restoring can take a tenth of a second, and a save of a full script has some ten megabytes. Neither counts against a budget, and neither does `Load`.
 
 **How it was checked.** Seven programs in `tests/Game.Tests/Scripts` print the same as Lua 5.4.8 does. During development 18,000 random programs and some 100,000 random expressions were compared with
 Lua 5.4.8; what differed was one of the differences above, the sign of a nan, or Lua giving up earlier because `pcall` and coroutines inside each other fill its stack at 200. That comparison is
 not part of the tests, because it needs Lua. `ScriptTricks` holds about 150 hostile scripts and source texts. `ScriptFuzzTests` damages source texts, compiled instructions and saves;
 `SCRIPT_FUZZ=50` makes it fifty times as thorough.
 
+On 23 December 2026 the engine was attacked on purpose. `ScriptAttackTests` holds what was found, all of it repaired: no way out and no crash, but about twenty kinds of work that were
+charged too little, the worst 165,000 ns for one unit, memory that was not counted, and made-up saves that caused exceptions in the game. Beside them
+about 240,000 random programs were run whole, in pieces and through saves, 1.3 million damaged source texts and almost four million made-up saves were loaded, and 56,000 random patterns, formats and numbers were compared with Lua 5.3.
+
 **Speed**, on one core of a Core i7-11700K: 100 to 500 million instructions a second, sums and loops at the upper end, function calls and new tables at the lower. An empty call from the game
 takes about 45 ns and makes no garbage; neither does a script that only calculates. Five scripts of 3,200 instructions each, 50 times a simulated second at 10x warp, take 0.45 ms of a frame
 at 60 frames a second; with 140 instructions each it is 0.03 ms.
 
 **What is still weak.** The first second of a script is slower, until .NET has compiled the interpreter thoroughly. The list used while going through the memory is not counted itself; it is bounded by the number of
-objects. A budget says how much work a call may do, not how many milliseconds: one unit takes between one and some thirty nanoseconds.
+objects. A budget says how much work a call may do, not how many milliseconds: one unit takes between one and some
+fifty nanoseconds, six in the middle of 194 kinds of work that were measured. The slowest known are powers with unlucky numbers and writing out numbers of three hundred digits. So a million units are up to a twentieth of a second, and more on a slower or
+busy computer. Uncounted, but small: 0.04 ms for each event of a task that once returned 49,000 values.
