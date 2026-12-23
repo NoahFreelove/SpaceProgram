@@ -64,7 +64,7 @@ public enum FlightEventKind
     PartFailed, Message,
     Splashdown, ChuteTorn, WarpLimited, PowerLost, PowerRestored, StageActivated, CraftSwitched, DebrisRemoved,
     TippedOver, StructuralFailure, FairingJettisoned, PanelsDeployed, PanelsRetracted, PropellantLow, CraftRemoved, Overstressed,
-    Collision, PortsCaught, Docked, Undocked, StoresMoved
+    Collision, PortsCaught, Docked, Undocked, StoresMoved, Blast
 }
 
 /// <param name="Magnitude">Kind-specific strength, e.g. touchdown m/s, stage mass in kg, or the m/s at which a craft was lost.</param>

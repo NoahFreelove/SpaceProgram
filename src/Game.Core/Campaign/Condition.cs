@@ -88,7 +88,7 @@ public static class Triggers
       "parachuteDeployed", "overheating", "maneuverComplete", "partFailed", "supersonic", "space", "orbit", "escape", "reentry", "enteredBody", "landed",
       "worldEvent", "impact", "bodyLost", "eventsOver", "science", "objectiveMet", "objectiveFailed", "objectivesComplete", "highG", "lowFuel", "tumbling", "waiting", "quiet",
       "splashdown", "chuteTorn", "powerLost", "powerRestored", "stageActivated", "tippedOver", "structuralFailure", "fairingJettisoned", "panelsDeployed", "panelsRetracted", "overstressed",
-      "collision", "portsCaught", "docked", "undocked", "storesMoved", "strayFound", "strayPassed" };
+      "collision", "portsCaught", "docked", "undocked", "storesMoved", "blast", "strayFound", "strayPassed" };
 
     public static bool IsKnown(string name) => Office.Contains(name) || Flight.Contains(name);
 }

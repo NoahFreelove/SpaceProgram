@@ -288,6 +288,7 @@ public sealed partial class BodyStateController
         _vessels.RepredictDebrisEntries();
         _vessels.RearmGroundEntries(body);
         Generation++;
+        PublishCrater(body, crater);
     }
 
     /// <summary>
@@ -376,6 +377,7 @@ public sealed partial class BodyStateController
         _vessels.ReseatLandedVessels(body);
         _vessels.RearmGroundEntries(body);
         Generation++;
+        PublishCrater(body, legal);
     }
 
     /// <summary>
@@ -2175,6 +2177,8 @@ public sealed partial class BodyStateController
         _vessels.RepredictDebrisEntries();
 
         // §8.2 step 9: events, in the pinned deterministic order.
+        foreach ((CelestialBody body, Crater crater) in transaction.Craters)
+            PublishCrater(body, crater);
         foreach (StagedHierarchy.RemovedBody removed in staged.Removed)
             PublishBodyNotification(() => BodyDestroyed?.Invoke(new BodyDestroyedEventArgs(
                 removed.Body, removed.FormerParentName, removed.FinalParentRelativeState)));

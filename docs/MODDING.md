@@ -1110,7 +1110,8 @@ In flight, and for `event` objectives:
 - Company: `portsCaught`, `docked`, `undocked`, `collision` (the other craft), `storesMoved`
   (`propellant` or `monopropellant`; one per pumping, when it stops)
 - Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
-  `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
+  `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`,
+  `blast` (an impact reached the craft; the magnitude is how many parts it cost, 0 for a fright)
 - The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
 - On the way: `strayFound` (kind; the magnitude is the price in m/s), `strayPassed` (kind; the magnitude
   is how close, in metres). The body is the `name` of the kind. `strayFound` comes only for those that stop the clock

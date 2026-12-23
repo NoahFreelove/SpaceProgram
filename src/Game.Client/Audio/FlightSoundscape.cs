@@ -108,6 +108,7 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
             case FlightEventKind.PortsCaught when own: Own("gear.lock", .5, 1.4); break;
             case FlightEventKind.Docked when own: Own("stage.clunk", .8, .8); Own("gear.lock", 1, .8, .35); Interface("ui.complete", .8); break;
             case FlightEventKind.Undocked when own: Own("gear.lock", .8, 1.1); Own("stage.clunk", .5, 1.3, .12); break;
+            case FlightEventKind.Blast when own: Own("hull.creak", e.Magnitude > 0 ? 1.1 : .5, .8); break;
             case FlightEventKind.StoresMoved when own: Interface("ui.complete", .6, 1.1); break;
             case FlightEventKind.ParachuteDeployed when own: Own("chute.snap"); _canopy = true; break;
             case FlightEventKind.Overheating when own: Alarm("alarm.heat"); break;
