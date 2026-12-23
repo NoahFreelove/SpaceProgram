@@ -66,7 +66,7 @@ internal static partial class CaptureScenes
     [CaptureGroup]
     private static IEnumerable<CaptureScene> WorldScenes()
     {
-        CaptureScene Globe(string body, double latitude, double longitude, double sun = 38) => new($"globe-{body.ToLowerInvariant()}", s =>
+        CaptureScene Globe(string body, double latitude, double longitude, double sun = 38, string side = "") => new($"globe-{body.ToLowerInvariant()}{side}", s =>
         {
             var screen = new SurveyScreen(s, body, latitude, longitude, 1, 0, 89.9, sun);
             double radius = s.Content.Get<WorldDefinition>("systems", "sol").Build()[body].Radius; screen.Camera.Distance = radius * 1.6; return screen;
@@ -78,6 +78,7 @@ internal static partial class CaptureScenes
         yield return Globe("Rust", 5, -95); yield return Globe("Pebble", 0, -90); yield return Globe("Dray", 0, 0); yield return Globe("Anvil", -15, 40);
         yield return Globe("Morsel", 0, 20); yield return Globe("Forge", 10, 40); yield return Globe("Rime", 10, 10); yield return Globe("Murk", 35, -20);
         yield return Globe("Waif", -10, 150); yield return Globe("Hush", 10, -170);
+        yield return Globe("Terra", 5, -55, 55, "-far-side"); yield return Globe("Terra", 48, 30, 40, "-north"); yield return Globe("Terra", -48, -120, 40, "-south"); yield return Globe("Terra", 0, 60, 4, "-dawn");
         yield return Ground("cape", "Terra", 0, 136.6, 9000, 60, 14);
         yield return Ground("cape-pad", "Terra", 0, 136.6, 120, 90, 4);
         yield return Ground("cape-coast", "Terra", 0, 136.6, 3500, -90, 12);

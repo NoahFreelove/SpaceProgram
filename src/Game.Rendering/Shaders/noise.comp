@@ -7,7 +7,8 @@ layout(rgba8, binding = 0) writeonly uniform image3D uTarget;
 layout(rgba16f, binding = 0) writeonly uniform image3D uTarget;
 #endif
 
-vec3 cellHash(ivec3 p, int period, int salt) { return hash3(((p % period) + period) % period + ivec3(salt * 131, salt * 57, salt * 211)); }
+// Neighbours reach one cell below zero, and % of a negative number is undefined: some GPUs then cut the volume at its edge.
+vec3 cellHash(ivec3 p, int period, int salt) { return hash3((p + period) % period + ivec3(salt * 131, salt * 57, salt * 211)); }
 
 float gradientAt(ivec3 cell, vec3 f, int period, int salt) { return dot(normalize(cellHash(cell, period, salt) * 2.0 - 1.0 + 1e-4), f); }
 float perlin(vec3 p, int period, int salt) {
