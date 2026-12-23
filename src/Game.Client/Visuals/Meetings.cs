@@ -114,7 +114,7 @@ internal sealed class Meetings
         // At first exactly the air there was, as it lies over ground that stands a little higher now: nobody sees the one take the place of the other.
         double thinner = Math.Exp(-grown / air.ScaleHeightMeters); var first = air with { Rayleigh = Times(air.Rayleigh, thinner), Mie = (float)(air.Mie * Math.Exp(-grown / air.MieScaleHeightMeters)), HeightMeters = (float)Math.Max(1000, air.HeightMeters - grown) };
         if (old.Atmosphere is { } was && !ReferenceEquals(was, air)) first = was;
-        var thick = air with { Mie = Math.Max(air.Mie * 9, 4.5e-5f), MieColor = [1, .77f, .56f], MieScaleHeightMeters = air.ScaleHeightMeters * .62f, MieAnisotropy = .68f, Evenness = .5f, GroundHaze = .55f, Absorption = [0, 0, 0], SunsetDepth = 1 };
+        var thick = air with { Rayleigh = Times(air.Rayleigh, .7), Mie = Math.Max(air.Mie * 4, 2.2e-5f), MieColor = [.52f, .27f, .15f], MieScaleHeightMeters = air.ScaleHeightMeters * .62f, MieAnisotropy = .68f, Evenness = .3f, GroundHaze = .35f, Absorption = [0, 0, 0], SunsetDepth = 1 };
         var clear = air with { Mie = Math.Max(air.Mie * 2.6f, 1.2e-5f), MieColor = [1, .84f, .68f], MieScaleHeightMeters = air.ScaleHeightMeters * .4f, GroundHaze = .5f, Absorption = [0, 0, 0] };
         return Chain(ground, first, thick, clear);
     }

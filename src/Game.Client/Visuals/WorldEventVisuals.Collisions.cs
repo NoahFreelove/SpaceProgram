@@ -58,13 +58,46 @@ internal sealed partial class WorldEventVisuals
         services.Renderer.DrawMolten(m.Film.Lesser(age, m.Smaller.Site)); services.Renderer.DrawTidalStress(new(was.Name, m.Film.Over(age), 0, (float)-squash));
     }
 
-    /// <summary>What flies up from between them.</summary>
-    private void DrawMeetings(FlightSession session, double now)
+    /// <summary>What flies up from between them, and the flash before anything flies.</summary>
+    private void DrawMeetings(FlightSession session, double now, bool map)
     {
+        if (session.ComingCollision is { } next && next.TimeSeconds - now is > 0 and < 60) DrawSqueezed(next, now);
         foreach (var m in Meetings.Of(session))
         {
-            double age = now - m.Contact; if (age < 0 || age > m.Film.Settled || !m.Film.Sinks || _chronicle.Find(m.Larger.Name) is null) continue;
-            services.Renderer.DrawCurtain(m.Film.Curtain(age), m.Film.Sheets);
+            double age = now - m.Contact; if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);
+            if (m.Film.Sinks) services.Renderer.DrawCurtain(m.Film.Curtain(age), m.Film.Sheets); double size = Math.Min(m.Film.FarRadius, m.Film.Radius);
+            // It comes on in half a second and is gone in a minute; by then the ground itself shines.
+            double strength = Smooth((age + .15) / .6) * (.7 * Math.Exp(-age / (m.Film.Sinking * .06)) + .3 * Math.Exp(-age / (m.Film.Sinking * .22)));
+            Line(centre, m.Film.Over(age), m.Film.Radius, m.Film.Rim(age), size * (.13 + .27 * Smooth(age / (.3 * m.Film.Sinking))), strength);
         }
+    }
+
+    /// <summary>Air that is caught between two worlds has nowhere to go. It is as hot as in front of a falling rock, a few seconds before they touch.</summary>
+    private void DrawSqueezed(in ComingCollision next, double now)
+    {
+        if (next.Larger.Atmosphere is not { } air) return; Vec3d one = next.Larger.AbsolutePosition(now), to = next.Smaller.AbsolutePosition(now) - one; double distance = to.Length, gap = distance - next.Larger.Radius - next.Smaller.Radius; if (gap > air.TopAltitude * .5) return;
+        double strength = Math.Pow(1 - Math.Max(0, gap) / (air.TopAltitude * .5), 5); Flash(one + to * ((next.Larger.Radius + gap / 2) / distance), next.Smaller.Radius * .10, strength * .35 * Smooth(next.Speed / 1500));
+    }
+
+    /// <summary>Light along the line on which two worlds touch, or as much of it as faces the eye.</summary>
+    private void Line(in Vec3d centre, in Vec3d over, double radius, double rim, double size, double strength)
+    {
+        if (strength < .002) return; Vec3d to = (_eye - centre).Normalized(), here = to - over * Vec3d.Dot(to, over); here = here.LengthSquared < 1e-6 ? Vec3d.Cross(over, Vec3d.UnitY).Normalized() : here.Normalized(); Vec3d side = Vec3d.Cross(over, here);
+        const int points = 9; double wide = Math.Min(1, rim * radius / Math.Max(1, size)); Flash(centre + (over * Math.Cos(rim) + here * Math.Sin(rim)) * (radius * 1.004), size, strength, true);
+        for (int i = 0; i < points; i++)
+        {
+            double a = (i - (points - 1) / 2) * (Math.PI / points); if (a == 0) continue; Vec3d out_ = here * Math.Cos(a) + side * Math.Sin(a);
+            Flash(centre + (over * Math.Cos(rim) + out_ * Math.Sin(rim)) * (radius * 1.004), size * (.7 + .3 * Math.Cos(a)), strength * wide * .5 * Math.Cos(a), false);
+        }
+    }
+
+    private void Flash(in Vec3d at, double size, double strength, bool first = true)
+    {
+        if (strength < .002) return; var renderer = services.Renderer; Vec3d toEye = _eye - at; double away = toEye.Length; Vec3d front = at + toEye * Math.Min(.5, size * 1.6 / Math.Max(1, away));
+        // Bright in the middle and wide at the edge, like any light that is too strong for the eye.
+        Halo(1, 16, new(1, .96f, .88f)); Halo(2.6, 3.2, new(1, .86f, .64f)); Halo(7, .55, new(1, .70f, .40f)); if (!first) return;
+        renderer.DrawSprite(new(front, (float)(size * 14), new System.Numerics.Vector4(1, .86f, .66f, 1) * (float)(2.2 * strength), (float)(90 * Math.Sqrt(strength)), 0, SpriteShape.Flare), SpriteBlend.Additive);
+        renderer.DrawGlare(front, new System.Numerics.Vector3(1, .88f, .72f) * (float)(14 * strength), (float)(size * 22)); renderer.DrawFlash(front, new System.Numerics.Vector3(1, .93f, .82f) * (float)(strength * 40 * Math.Pow(size / 1000, 2)), size * .5);
+        void Halo(double wide, double bright, System.Numerics.Vector3 tint) => renderer.DrawSprite(new(front, (float)(size * wide), new System.Numerics.Vector4(tint, 1) * (float)(bright * strength)), SpriteBlend.Additive);
     }
 }

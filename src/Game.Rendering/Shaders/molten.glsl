@@ -27,6 +27,9 @@ vec3 plateAt(vec3 p) {
     return vec3((b - a) / (2.0 * length(next - near)), hash3(whose + 57).xy);
 }
 
+// Deeper in colour than a single coal: so much of it is seen at once.
+vec3 lava(float kelvin) { return blackbody(kelvin) * vec3(0.60, 0.25, 0.070); }
+
 struct Melt { vec3 light, albedo, slope; float share; };
 Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
     Melt m = Melt(vec3(0.0), vec3(0.04), vec3(0.0), 0.0); float kelvin = uMelt.x, angle = acos(clamp(dot(d, uMeltSite.xyz), -1.0, 1.0)), behind = uMeltSite.w - angle;
@@ -45,7 +48,10 @@ Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
         float grit = smoothstep(2600.0, 500.0, footprint); vec4 s1 = current(q, 1.3, footprint), s2 = current(q.zxy, 4.3, footprint), s3 = current(q.yzx + 0.0040 * push(q, 6.0), 14.0, footprint), s4 = current(q + 0.0014 * push(q.zxy, 19.0), 47.0, footprint);
         // Bright where it wells up, darker where it has lain in the open for a while; fine bright threads where two currents part.
         float swirl = 1.3 * wide.w + 1.9 * s1.w + 1.2 * s2.w + 0.60 * s3.w + 0.40 * grit * s4.w, thread = pow(saturate(1.0 - abs(s2.w + 0.45 * s3.w + 0.2 * grit * s4.w) * 5.0), 2.0) + 0.7 * grit * pow(saturate(1.0 - abs(s3.w + 0.6 * s4.w) * 5.0), 2.0);
-        float open = kelvin * (0.83 + 0.30 * clamp(swirl, -0.9, 0.9)) + kelvin * 0.13 * thread, hot = max(open, kelvin * mix(1.0, 1.42, cool)), solid = 0.0, crack = 0.0, tone = 0.0;
+        // For the first hours everything still runs away from where it was struck, and it is hottest there.
+        vec3 outward = normalize(d - uMeltSite.xyz * dot(d, uMeltSite.xyz) + 1e-5); vec4 ray = textureLod(uGroundNoise, outward * 0.83 + uMeltSite.xyz * angle * 0.10 + 0.04 * far + uMelt.z, max(0.0, log2(footprint * 0.11 / (uCenter.w * max(0.08, sin(angle)))) + 1.3)), finer = textureLod(uGroundNoise, outward * 2.9 + uMeltSite.xyz * angle * 0.23 + 0.10 * far + uMelt.z, max(0.0, log2(footprint * 0.37 / (uCenter.w * max(0.08, sin(angle)))) + 1.3));
+        float rush = (1.0 - smoothstep(0.15, 0.6, cool)) * (uMelt.y > 3.0 ? 1.0 : 0.3), from = (0.11 * exp(-angle / 0.8) - 0.05) * rush; swirl = swirl * (1.0 - 0.35 * rush) + (1.5 * ray.w + 1.0 * finer.w) * rush; swirl = swirl * 0.9 - 0.25; swirl /= 0.55 + abs(swirl);
+        float open = kelvin * (0.80 + from + 0.36 * swirl) + kelvin * 0.12 * thread, hot = max(open, kelvin * mix(1.0, 1.42, cool)), solid = 0.0, crack = 0.0, tone = 0.0;
         Grain rough = grain(lie, CRUST, 22.0, 12.0, 3, 0); float cell = 6.2, edge = 1.0; vec3 warped = q + 0.010 * push(q, 4.0);
         for (int i = 0; i < PLATE_SIZES; i++) {
             vec3 plate = plateAt(warped * cell + uMelt.z); float size = i == 0 ? 1.0 : 0.62, pixel = footprint * cell * 0.001 / uCenter.w, width = max(mix(0.20, 0.030, cool) * size, pixel * 0.9);
@@ -55,7 +61,7 @@ Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
         }
         float close = smoothstep(900.0, 60.0, footprint), seam = rough.mark * rough.mark * close, skin = kelvin * mix(0.76, 0.50, cool) * (1.0 + 0.10 * swirl + 0.07 * (tone - 0.5)) + kelvin * 0.26 * exp(-edge / mix(0.16, 0.05, cool)) * (1.0 - 0.4 * cool);
         skin += kelvin * seam * mix(0.22, 0.30, cool) * smoothstep(-0.15, 0.4, swirl); open += kelvin * 0.10 * (seam - 0.3 * close); float fading = smoothstep(640.0, 800.0, kelvin);
-        m.light = mix(embers(mix(open, hot, crack * cool)), embers(skin), solid) * mix(1.0, fading, solid * cool) * mix(fading, 1.0, step(800.0, kelvin));
+        m.light = mix(lava(mix(open, hot, crack * cool)), lava(skin), solid) * mix(1.0, fading, solid * cool) * mix(fading, 1.0, step(800.0, kelvin)) * mix(1.05, 1.5, smoothstep(2250.0, 1500.0, kelvin));   // the eye gets used to a sea of light
         m.light += vec3(1.0, 0.50, 0.17) * (2.6 * exp(-max(behind, 0.0) / 0.035) + 0.7 * exp(-max(behind, 0.0) / 0.16)) * young * step(uMeltSite.w, 4.0);
         m.albedo = mix(vec3(0.050, 0.042, 0.038), vec3(0.082, 0.070, 0.062), tone) * (0.72 + 0.5 * rough.height) * (1.0 + 0.7 * s3.w); m.slope = rough.slope * solid * close;
     }

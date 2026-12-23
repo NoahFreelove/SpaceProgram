@@ -203,7 +203,9 @@ void main() {
         crust += melt.albedo * vSun2 * saturate(dot(face, uToSun2.xyz));
 #endif
     }
-    if (melt.share > 0.995) { oColor = vec4(min((crust + melt.light) * vThrough + vHaze, vec3(400.0)), 1.0); return; }
+    // Over the fire the air is full of soot, not blue.
+    vec3 sooty = mix(vHaze, dot(vHaze, vec3(0.45, 0.35, 0.20)) * vec3(1.0, 0.66, 0.44) * 0.55, melt.share * smoothstep(900.0, 1700.0, uMelt.x));
+    if (melt.share > 0.995) { oColor = vec4(min((crust + melt.light) * vThrough + sooty, vec3(400.0)), 1.0); return; }
 #endif
     Grain earth = grain(lie, SOIL, 3.2, 10.0, 0, 1); Soil soil = Soil(earth.slope, (earth.height - 0.5) * 3.0, earth.mark, 0.0);
 #ifndef LOW
@@ -325,6 +327,8 @@ void main() {
     }
 #ifdef MOLTEN
     color = mix(color, crust, melt.share) + melt.light;
-#endif
+    oColor = vec4(min(color * vThrough + sooty, vec3(400.0)), 1.0);
+#else
     oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), 1.0);
+#endif
 }
