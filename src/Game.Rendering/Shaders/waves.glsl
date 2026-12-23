@@ -37,7 +37,8 @@ Swell swellAt(vec3 base[GROUPS], vec3 local, vec3 d, vec3 dx, vec3 dy, float foo
         // Many repeats of a square in one picture would be seen. From further off half of the water is therefore the same square turned by
         // an angle whose sides are 5, 12 and 13: the two together only repeat after 13 squares.
         float from = g == 0 ? 0.10 : g == 1 ? 0.035 : 0.010, other = 0.5 * (g < 3 ? smoothstep(from, from * 3.0, footprint) : 1.0);
-        for (int k = 0; k < (lie.second > 0.002 ? 2 : 1); k++) {
+        for (int k = 0; k < 2; k++) {
+            if (k == 1 && lie.second <= 0.002) break;
             vec3 e, n; seaAxes(d, k == 0 ? lie.first : lie.next, e, n); vec3 at = base[g] + local * per; vec2 uv = vec2(dot(e, at), dot(n, at)), ux = vec2(dot(e, dx), dot(n, dx)) * per, uy = vec2(dot(e, dy), dot(n, dy)) * per; float share = k == 0 ? 1.0 - lie.second : lie.second;
             vec4 s = textureGrad(uWaveSlope, vec3(uv, float(g)), ux, uy); if (other > 0.0) { vec4 t = textureGrad(uWaveSlope, vec3(TURN * uv + vec2(0.37, 0.54), float(g)), TURN * ux, TURN * uy); t.xy = t.xy * TURN; s = mix(s, t, other) / sqrt(other * other + (1.0 - other) * (1.0 - other)); }
             w.slope += (e * s.x / max(0.4, 1.0 + s.z) + n * s.y / max(0.4, 1.0 + s.w)) * share; w.crest -= g < 3 ? (s.z + s.w) / STRETCH * share * (g == 2 ? CAP : 1.0) : 0.0;
@@ -57,7 +58,8 @@ vec3 shiftAt(vec3 local, vec3 d, float cell, float radius) {
     vec3 sum = vec3(0.0); Laid lie = laid(d, radius);
     for (int g = 0; g < 3; g++) {
         float per = uSeaPer[g], halved = log2(max(1.0, cell * per * WAVE_TEXELS)); if (halved > 7.0) continue;
-        for (int k = 0; k < (lie.second > 0.002 ? 2 : 1); k++) {
+        for (int k = 0; k < 2; k++) {
+            if (k == 1 && lie.second <= 0.002) break;
             vec3 e, n; seaAxes(d, k == 0 ? lie.first : lie.next, e, n); vec3 at = uSeaBase[g].xyz + local * per, s = textureLod(uWaveShift, vec3(dot(e, at), dot(n, at), float(g)), halved).xyz, along = e * s.x + n * s.y, over = cross(e, n);
             sum += (d * s.z + along - over * (dot(along, d) / dot(over, d))) * (k == 0 ? 1.0 - lie.second : lie.second);
         }
