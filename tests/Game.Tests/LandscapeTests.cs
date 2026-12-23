@@ -281,4 +281,35 @@ public sealed class LandscapeTests
             double row = .5 + .5 * y / (z * tan); if (row is >= 0 and <= 1) Assert.InRange(row, low - 1e-9, high + 1e-9);
         }
     }
+
+    /// <summary>The inverse of how OpenGL picks a face and a place on it for a direction, from the table in its specification.</summary>
+    [Fact]
+    public void Cube_map_texels_point_where_the_card_will_look_for_them()
+    {
+        for (int face = 0; face < 6; face++)
+            foreach (double x in new[] { -.97, -.4, 0, .31, .97 })
+                foreach (double y in new[] { -.97, -.2, 0, .55, .97 })
+                {
+                    var d = SceneRenderer.CubeDirection(face, x, y); Assert.Equal(1, d.Length, 12); double ax = Math.Abs(d.X), ay = Math.Abs(d.Y), az = Math.Abs(d.Z);
+                    var (found, s, t, m) = ax > ay && ax > az ? (d.X > 0 ? (0, -d.Z, -d.Y, ax) : (1, d.Z, -d.Y, ax)) : ay > az ? (d.Y > 0 ? (2, d.X, d.Z, ay) : (3, d.X, -d.Z, ay)) : d.Z > 0 ? (4, d.X, -d.Y, az) : (5, -d.X, -d.Y, az);
+                    Assert.Equal(face, found); Assert.Equal(x, s / m, 12); Assert.Equal(y, t / m, 12);
+                }
+    }
+
+    private sealed class HalfSea : IGround
+    {
+        public double Amplitude => 1000;
+        public GroundSample Sample(in Vec3d direction, double smallestMeters) => new(direction.X > 0 ? 400 : -400) { Moisture = direction.Y > 0 ? 1 : .2f };
+    }
+
+    [Fact]
+    public void Clouds_know_the_land_and_the_moisture_below_them()
+    {
+        const int Size = 8; byte[] wet = SceneRenderer.LandBelow(new SurfaceShape(600000, new HalfSea(), 0), Size), dry = SceneRenderer.LandBelow(new SurfaceShape(600000, new HalfSea(), null), Size); Assert.Equal(Size * Size * 6 * 2, wet.Length);
+        for (int face = 0; face < 6; face++) for (int y = 0; y < Size; y++) for (int x = 0; x < Size; x++)
+        {
+            var d = SceneRenderer.CubeDirection(face, (x + .5) / Size * 2 - 1, (y + .5) / Size * 2 - 1); int at = ((face * Size + y) * Size + x) * 2;
+            Assert.Equal(d.X > 0 ? 255 : 0, wet[at]); Assert.Equal(d.Y > 0 ? 255 : 51, wet[at + 1]); Assert.Equal(255, dry[at]);
+        }
+    }
 }

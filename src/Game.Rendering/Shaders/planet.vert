@@ -25,8 +25,11 @@ void main() {
     gl_Position = uViewProj * vec4(vRelative, 1.0);
 #ifdef GROUND
     vec3 up = mat3(uBodyToWorld) * vDirection, at = mat3(uBodyToWorld) * (tile.body.xyz + vLocal * 0.001); float sunCos = dot(up, uToSun.xyz);
-    vSun = sunlightAt(at, 1.0); if (dot(vSun, uLight.rgb) > 0.0) vSun *= cloudShadow(at) * ringShadow(at); vSun *= uLight.rgb;
-    vSky = skyIrradiance(sunCos) * mix(0.015, 1.0, eclipse(at)) * uLight.rgb * mix(1.0, 0.72, uClouds.w > 0.0 ? cloudColumn(at * (uClouds.x / uCenter.w), 3.0) : 0.0);
+    vSun = sunlightAt(at, 1.0); if (dot(vSun, uLight.rgb) > 0.0) vSun *= ringShadow(at); vSun *= uLight.rgb;
+#if defined(LOW) || defined(PLAIN)
+    if (dot(vSun, vec3(1.0)) > 0.0) vSun *= cloudShadow(at, max(1.0, log2(length(vRelative) * uQuality.w * 9.0 / 88.0)));
+#endif
+    vSky = skyIrradiance(sunCos) * mix(0.015, 1.0, eclipse(at)) * uLight.rgb * mix(1.0, 0.72, uClouds.w > 0.0 ? 1.0 - exp(-0.3 * cloudColumn(at * (uClouds.x / uCenter.w), 5.0)) : 0.0);
     Haze haze = airTo(normalize(vRelative), length(vRelative) * 0.001, int(uQuality.y), uRingColor.w); vHaze = haze.light; vThrough = haze.through;
 #endif
 }

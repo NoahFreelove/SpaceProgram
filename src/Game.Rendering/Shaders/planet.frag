@@ -170,6 +170,9 @@ void main() {
 
     mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, geometric = toWorld * body, sun = vSun, sky = vSky, v = -view, color; float sunCos = dot(up, uToSun.xyz);
     if (metres < 20000.0) sun *= craftShadow(vRelative, geometric);
+#ifndef LOW
+    if (dot(sun, vec3(1.0)) > 0.0) sun *= cloudShadow(vRelative * 0.001 - uCenter.xyz, log2(max(footprint, 88.0) / 88.0));   // clouds have finer edges than the mesh has cells
+#endif
     vec3 open = sun; vec2 shelter = uSheltered == 1 && !sea ? terrainLight(vRelative) : vec2(1.0); sun *= shelter.x;
     vec3 ambient = (sky + uAmbient.rgb) * shelter.y;
 
