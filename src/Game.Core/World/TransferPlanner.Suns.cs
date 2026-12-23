@@ -24,34 +24,44 @@ public static partial class TransferPlanner
         return time;
     }
 
+    /// <summary>The speed at the edge with which a stretch in the open and the way between the edge and the sun take so long together.</summary>
+    private static double Pace(CelestialBody sun, double open, double time)
+    {
+        double slow = 1, fast = 1e7; for (int i = 0; i < 60; i++) { double middle = Math.Sqrt(slow * fast); if (Climb(sun, middle) + open / middle > time) slow = middle; else fast = middle; }
+        return Math.Sqrt(slow * fast);
+    }
+
     /// <summary>The path from a place in the open to one of a pair: to the edge of its reach under the pull of both, and from there down to it.</summary>
     /// <param name="low">Wanted lowest point, from its centre, passed on the side that goes round eastwards.</param>
     /// <returns>Velocity at the start, and velocity against the sun at the edge of its reach.</returns>
     private static (Vec3d Departure, Vec3d Arrival)? Into(CelestialBody sun, in Vec3d from, double leaves, double arrives, double low)
     {
-        double mu = sun.GravitationalParameter, edge = sun.SoiRadius; Vec3d way = sun.ParentRelativeState(arrives).Position - from; double speed = way.Length / (arrives - leaves); way = way.Normalized();
-        for (int round = 0; round < 60; round++)
+        double mu = sun.GravitationalParameter, edge = sun.SoiRadius; Vec3d way = sun.ParentRelativeState(arrives).Position - from; double open = Math.Max(.02 * edge, way.Length - edge);
+        Vec3d speed = way.Normalized() * Pace(sun, open, arrives - leaves);
+        for (int round = 0; round < 80; round++)
         {
-            double at = arrives - Climb(sun, speed); if (at - leaves < 60) return null;
+            double v = speed.Length, at = arrives - Climb(sun, v); if (v > 1e6) return null; if (at - leaves < 60) { speed *= 1.1; continue; }
             // How far to the side of the sun to steer, so that its pull bends the path to the wanted height.
-            double beside = Math.Min(.9 * edge, low * Math.Sqrt(Math.Max(0, speed * speed + 2 * mu * (1 / low - 1 / edge))) / speed); Vec3d side = Vec3d.Cross(way, Vec3d.UnitY); if (side.Length < 1e-9) return null;
+            way = speed / v; double beside = Math.Min(.9 * edge, low * Math.Sqrt(Math.Max(0, v * v + 2 * mu * (1 / low - 1 / edge))) / v); Vec3d side = Vec3d.Cross(way, Vec3d.UnitY); if (side.Length < 1e-9) return null;
             var there = sun.ParentRelativeState(at); Vec3d place = there.Position - way * Math.Sqrt(edge * edge - beside * beside) + side.Normalized() * beside;
-            if (Lambert.Solve(from, place, at - leaves, sun.Parent!.GravitationalParameter, Vec3d.Cross(there.Position, there.Velocity)) is not { } path) return null;
-            Vec3d arrival = path.Arrival - there.Velocity, change = arrival - way * speed; if (change.Length < .01) return (path.Departure, arrival);
-            Vec3d next = way * speed + change * .6; speed = next.Length; if (speed < 1) return null; way = next / speed;
+            // Nearly straight outwards, so the side on which the path bends says nothing: it always takes the short way.
+            if (Lambert.Solve(from, place, at - leaves, sun.Parent!.GravitationalParameter, Vec3d.Cross(from, place)) is not { } path) return null;
+            // A little faster means a good deal more time for the stretch in the open, which then asks for less. The longer the way inside, the more so.
+            Vec3d change = path.Arrival - there.Velocity - speed; if (change.Length < .01) return (path.Departure, path.Arrival - there.Velocity); speed += Held(change / (1 + edge / open), v);
         }
         return null;
     }
+    private static Vec3d Held(in Vec3d change, double speed) => change.Length > .3 * speed ? change * (.3 * speed / change.Length) : change;
 
     /// <summary>Speeds for a flight between two suns, at the edges of what they hold: against the first on leaving it, and against the second.</summary>
     private static (Vec3d Out, Vec3d In)? Crossing(CelestialBody from, CelestialBody to, double leave, double flight)
     {
-        Vec3d speed = (to.ParentRelativeState(leave + flight).Position - from.ParentRelativeState(leave).Position) * (1.2 / flight);
-        for (int round = 0; round < 60; round++)
+        double edge = from.SoiRadius; Vec3d way = to.ParentRelativeState(leave + flight).Position - from.ParentRelativeState(leave).Position; double open = Math.Max(.1 * edge, way.Length - edge); Vec3d speed = way.Normalized() * Pace(from, open, flight);
+        for (int round = 0; round < 80; round++)
         {
-            double away = leave + Climb(from, speed.Length); if (away - leave > .9 * flight) { speed *= 1.3; continue; }
-            var start = from.ParentRelativeState(away); if (Into(to, start.Position + speed.Normalized() * from.SoiRadius, away, leave + flight, to.Radius * 3) is not { } path) return null;
-            Vec3d change = path.Departure - start.Velocity - speed; if (change.Length < .02) return (speed, path.Arrival); speed += change * .6;
+            double v = speed.Length, away = leave + Climb(from, v); if (v > 1e6) return null; if (away - leave > .98 * flight) { speed *= 1.1; continue; }
+            var start = from.ParentRelativeState(away); if (Into(to, start.Position + speed / v * edge, away, leave + flight, to.Radius * 3) is not { } path) return null;
+            Vec3d change = path.Departure - start.Velocity - speed; if (change.Length < .02) return (speed, path.Arrival); speed += Held(change / (1 + edge / open), v);
         }
         return null;
     }

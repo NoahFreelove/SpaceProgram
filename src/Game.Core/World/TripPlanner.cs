@@ -108,7 +108,7 @@ public sealed record TripStart(StarSystem System, SimClock Clock, CelestialBody 
     }
 
     /// <summary>A closed orbit that stays above the air and the ground and inside this world's reach.</summary>
-    public bool Steady => Orbit is { IsHyperbolic: false } o && (Here.IsCentre || o.PeriapsisRadius >= Here.ClearRadius && o.ApoapsisRadius < Here.SoiRadius);
+    public bool Steady => Orbit is { IsHyperbolic: false } o && o.ApoapsisRadius < Here.SoiRadius && (Here.IsCentre || o.PeriapsisRadius >= Here.ClearRadius);
 }
 
 /// <summary>Trips to other worlds, one step at a time, from wherever the craft is.</summary>
@@ -172,7 +172,7 @@ public static class TripPlanner
         var from = grounded ? start with { Orbit = LowOrbit(here, now) } : start; if (grounded) trip = trip with { AscentDeltaV = TransferEstimates.Ascent(here) };
         var planned = trip.Route[0].Kind switch
         {
-            _ when !from.Steady && !here.IsCentre && trip.Route[0].Kind != TripHopKind.ToMoon => Leaving(from, trip, target, home, pass),
+            _ when !from.Steady && here.Parent is not null && trip.Route[0].Kind != TripHopKind.ToMoon => Leaving(from, trip, target, home, pass),
             TripHopKind.ToMoon => ToMoon(from, trip, target, home, pass, progress, cancel),
             TripHopKind.ToPlanet when trip.Route.Count > 1 && trip.Route[1].Kind == TripHopKind.Across => PastThePlanet(from, trip, target, home, progress, cancel),
             TripHopKind.ToPlanet => ToPlanet(from, trip, home, trip.Route.Count == 1 ? pass : TransferPlanner.PassingAltitude(here.Parent!), cancel),
@@ -201,7 +201,7 @@ public static class TripPlanner
         {
             // Perhaps a departure that was cut short: finishing it can be cheaper than starting again from a round orbit.
             var round = TransferPlanner.Capture(here, orbit, start.Clock); var finish = TransferPlanner.SteerOut(here, orbit, start.Clock, gate, now + 120, PassFor(gate, target, trip.WantedAltitude), By(start, trip));
-            return finish is not null && (round is null || finish.DeltaV < round.DeltaV) ? trip with { Step = TripStep.Correct, Burn = finish, Options = [new(now, finish.ArrivalSeconds!.Value - now, finish.DeltaV, trip.Arrival == TripArrival.Pass ? 0 : TransferEstimates.Arriving(target, 0), home)] }
+            return finish is not null && (round is null || finish.DeltaV < round.DeltaV) ? trip with { Step = TripStep.Correct, Burn = finish, Options = [new(now, finish.ArrivalSeconds!.Value - now, finish.DeltaV, trip.Arrival == TripArrival.Pass ? 0 : Unknown(target, gate), home)] }
                 : trip with { Step = TripStep.Settle, Burn = round };
         }
         if (trip.Arrival == TripArrival.Pass) return InItsWay(start, trip, home, by => TransferPlanner.Calendar(here, gate, now, 4, orbit.SemiMajorAxis, MapNormal(orbit, now), by, progress, cancel), w => w.EjectionDeltaV, cancel);
@@ -292,7 +292,7 @@ public static class TripPlanner
         {
             if (TransferPlanner.ToMoon(here, orbit, clock, gate, pass) is not { } burn) return trip with { Step = TripStep.Leave, Problem = $"No way to {gate.Name} was found from this orbit." };
             var after = After(here, orbit, burn, clock); var there = Meeting(here, after, clock, new(burn.Node.Tick), gate);
-            double stop = there is { } m ? StopAt(target, gate, m.Orbit) : TransferEstimates.Arriving(target, 0);
+            double stop = there is { } m ? StopAt(target, gate, m.Orbit) : Unknown(target, gate);
             return trip with { Step = TripStep.Leave, Burn = burn, Options = [new(burn.AtSeconds, (burn.ArrivalSeconds ?? burn.AtSeconds) - burn.AtSeconds, burn.DeltaV, stop, home)] };
         }
         // Already on the way there, or drifting. The course may be good as it is.
@@ -313,7 +313,7 @@ public static class TripPlanner
         foreach (double share in new[] { 0, .25, .5 })
         {
             cancel.ThrowIfCancellationRequested();
-            if (TransferPlanner.Correct(here, orbit, clock, gate, now + 600 + share * left, pass, speedMatters: here.IsCentre ? 0 : 1, arriveBy: passing ? By(start, trip, near.TimeSeconds) : null) is { } fix && (best is null || fix.DeltaV < best.DeltaV * .9 - 1)) best = fix;
+            if (TransferPlanner.Correct(here, orbit, clock, gate, now + 600 + share * left, pass, speedMatters: here.Parent is null ? 0 : 1, arriveBy: passing ? By(start, trip, near.TimeSeconds) : null) is { } fix && (best is null || fix.DeltaV < best.DeltaV * .9 - 1)) best = fix;
             progress?.Report(.4 + share);
         }
         // Not on the way there at all, only on a long orbit: a better moment may come further round.
@@ -336,7 +336,7 @@ public static class TripPlanner
         try { legs = TrajectoryPredictor.Predict(start.Here, orbit, start.Clock, start.Clock.Now, 4); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { legs = []; }
         var there = legs.Skip(1).FirstOrDefault(l => l.Body == gate); double? out_ = legs.Count > 0 && legs[0].TransitionTick is { } tick ? start.Clock.ToSeconds(tick) : null;
-        double stop = trip.Arrival == TripArrival.Pass ? 0 : there is null ? TransferEstimates.Arriving(target, 0) : StopAt(target, gate, there.Elements);
+        double stop = trip.Arrival == TripArrival.Pass ? 0 : there is null ? Unknown(target, gate) : StopAt(target, gate, there.Elements);
         trip = trip with { PassAltitude = there?.Elements.PeriapsisRadius - gate.Radius, WantedAltitude = PassFor(gate, target, pass), NextSeconds = out_ };
         if (there is null && trip.Route[0].Kind == TripHopKind.Across && out_ > now + 900 && TransferPlanner.SteerOut(start.Here, orbit, start.Clock, gate, now + 120, trip.WantedAltitude, By(start, trip)) is { DeltaV: > 3 } fix)
             return trip with { Step = TripStep.Correct, Burn = fix, Options = [new(now, fix.ArrivalSeconds!.Value - now, fix.DeltaV, stop, home)] };
@@ -384,6 +384,8 @@ public static class TripPlanner
         return on is null ? TransferPlanner.PassingAltitude(gate) : on.Orbit!.Value.SemiMajorAxis - gate.Radius;
     }
 
+    /// <summary>The same as long as nobody can tell how fast the craft will come in.</summary>
+    private static double Unknown(CelestialBody target, CelestialBody gate) => gate == target && target.Parent!.IsCentre ? TransferEstimates.StopFrom(target, 0) : TransferEstimates.Arriving(target, 0);
     private static double StopFrom(CelestialBody target, CelestialBody gate, double excess) => gate == target ? TransferEstimates.StopFrom(target, excess) : TransferEstimates.Arriving(target, excess);
     private static double StopAt(CelestialBody target, CelestialBody gate, in OrbitalElements arriving) => StopFrom(target, gate, arriving.IsHyperbolic ? Math.Sqrt(-arriving.GravitationalParameter / arriving.SemiMajorAxis) : 0);
 

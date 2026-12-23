@@ -93,7 +93,8 @@ public static class TransferEstimates
     /// <summary>The same for a craft reaching the neighbourhood of the target's planet with this much to spare, when the target is a moon.</summary>
     internal static double Arriving(CelestialBody target, double excess)
     {
-        if (target.Parent is not { IsCentre: false } planet) return StopFrom(target, excess);
+        // Another sun is like a planet in this: whoever comes from outside falls towards it first.
+        if (target.Parent is not { Parent: not null } planet) return StopFrom(target, excess);
         double r = target.Orbit!.Value.SemiMajorAxis;
         return StopFrom(target, Math.Sqrt(excess * excess + 2 * planet.GravitationalParameter / r) - Circular(planet, r) * Math.Cos(target.Orbit.Value.Inclination));
     }
@@ -112,6 +113,12 @@ public static class TransferEstimates
         if (target.Parent == home)
         {
             double r = target.Orbit!.Value.SemiMajorAxis; return into + Hyperbolic(target, low, Circular(home, r) - Speed(home.GravitationalParameter, r, (r + home.Radius) / 2));
+        }
+        if (target.Centre != home.Centre && !target.IsCentre)
+        {
+            // From another sun: out of its reach first, and all but nothing after that.
+            var world = target; while (world.Parent != target.Centre) world = world.Parent!; double from = world.Orbit!.Value.SemiMajorAxis, away = Math.Sqrt(2) * Circular(target.Centre, from) - Circular(target.Centre, from);
+            return into + (target == world ? Hyperbolic(target, low, away) : Arriving(target, away));
         }
         var planet = target.Parent == home.Parent ? target : target.Parent; if (planet is null || planet.Parent != home.Parent || home.Parent is not { } centre)
         {

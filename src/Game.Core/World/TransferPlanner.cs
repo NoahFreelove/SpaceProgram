@@ -201,7 +201,7 @@ public static partial class TransferPlanner
             node = Node(path, clock, tick, way.Push);
             if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) { node = Inside() ?? node; break; }
             double error = there.Orbit.PeriapsisRadius - target.Radius - pass; if (Math.Abs(error) < 500) break;
-            aim = Math.Max(aim - error, pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
+            aim = Math.Max(aim - error, OfPair(target) ? -.9 * target.Radius : pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
         }
         return node is null ? null : Burn(node, $"Aim for {target.Name}", clock, when);
 

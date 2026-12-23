@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Engine.Core;
 using Game.Client;
+using Game.Client.Screens.Centre;
 using Game.Core.Campaigns;
 using Game.Core.Content;
 using Game.Core.Flight;
@@ -75,10 +76,10 @@ public sealed class ManySunsTests(ITestOutputHelper output)
     }
 
     /// <summary>In orbit round a world of the Kitchen, on the stages that an ascent leaves over.</summary>
-    private static FlightSession Kitchen(string site)
+    private static FlightSession Kitchen(string site, double most = 7100)
     {
         var content = Shipped.Value; var flight = new FlightSession(content, content.Get<WorldDefinition>("systems", "kitchen"), new CampaignContent(content).Parts.Catalog.Build(content.Get<CraftDesign>("crafts", "sandpiper")), LaunchKind.Orbit, siteId: site);
-        while (flight.Telemetry.TotalDeltaV > 7100) { flight.Stage(); flight.Tick(); } flight.Tick(); return flight;
+        while (flight.Telemetry.TotalDeltaV > most) { flight.Stage(); flight.Tick(); } flight.Tick(); return flight;
     }
     private static readonly Lazy<ContentDatabase> Shipped = new(() => PlayableContent.Load([], GameRules.Create()));
 
@@ -87,15 +88,18 @@ public sealed class ManySunsTests(ITestOutputHelper output)
     {
         var flight = Kitchen(from); var plan = TripPlanner.Plan(TripStart.Of(flight)!, to, TripArrival.Air); output.WriteLine($"{plan.Step} {plan.Problem} {string.Join(" > ", plan.Route.Select(r => r.Kind + " " + r.To))}");
         foreach (var o in plan.Options) output.WriteLine($"leave {(o.DepartureSeconds - flight.Clock.CurrentSeconds) / 21600:0.0} d, flight {o.FlightSeconds:0.00E0} s, {o.LeaveDeltaV:0} + {o.StopDeltaV:0} m/s, home {o.HomeDeltaV:0}");
-        if (flight.System[to].Centre != flight.Vessel.Parent.Centre)
-        {
-            var sun = flight.Vessel.Parent.Parent!; var other = flight.System[to].Parent!; var orbit = flight.Telemetry.Orbit!.Elements; double now = flight.Clock.CurrentSeconds;
-            foreach (var w in TransferPlanner.Calendar(sun, other, now)!.Windows)
-            {
-                var direct = TransferPlanner.LeavingMoon(flight.Vessel.Parent, orbit.SemiMajorAxis, Vec3d.UnitY, w.Excess, now + 1e4, now + 1e4); var burn = TransferPlanner.EjectFromMoon(flight.Vessel.Parent, orbit, flight.Clock, other, w, other.Radius * 3);
-                output.WriteLine($"window {w.FlightSeconds:0.0E0} out {w.Excess.Length:0} in {w.ArrivalSpeed:0} direct {direct?.DeltaV:0} at {(direct?.AtSeconds - now) / 21600:0} burn {burn?.DeltaV:0}");
-            }
-        }
         Assert.NotEmpty(plan.Options);
+    }
+
+    /// <summary>From one sun to a world of the other by the dates and burns that the map offers and nothing else, and it costs what was said.</summary>
+    [Fact]
+    public void OneCanFlyFromSunToSun()
+    {
+        var flight = Kitchen("elevenses", 8000); var pilot = new Autopilot(flight); using var desk = new TripDesk(); double start = flight.Telemetry.TotalDeltaV, begun = flight.Clock.CurrentSeconds; desk.Go("Leftovers"); desk.Finish(flight);
+        foreach (var o in desk.Plan!.Options) output.WriteLine($"leave {(o.DepartureSeconds - flight.Clock.CurrentSeconds) / 21600:0.0} d, flight {o.FlightSeconds:0.00E0} s, {o.LeaveDeltaV:0} + {o.StopDeltaV:0} m/s, home {o.HomeDeltaV:0}");
+        double told = TripAdvice.Needs(desk.Plan!, desk.Plan!.Options.OrderByDescending(o => TripAdvice.Reach(desk.Plan!, o, start)).ThenBy(o => o.DepartureSeconds).First()).OneWay;
+        bool there = pilot.Travel(desk, "Leftovers"); foreach (string line in pilot.Journal) output.WriteLine(line);
+        double spent = start - flight.Telemetry.TotalDeltaV, took = flight.Clock.CurrentSeconds - begun; output.WriteLine($"spent {spent:0} m/s, told {told:0}, {took:0.0E0} s, at {flight.Telemetry.BodyName}");
+        Assert.True(there); Assert.Equal("Leftovers", flight.Telemetry.BodyName); Assert.InRange(spent, .8 * told, 1.15 * told); Assert.InRange(took, 2e7, 3e8);
     }
 }

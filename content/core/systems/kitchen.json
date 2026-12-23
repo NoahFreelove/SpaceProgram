@@ -158,6 +158,30 @@
               }
             },
             "orbit": { "a": 1050000000.0, "e": 0, "i": 0.0, "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0 }
+          },
+          {
+            "name": "Leftovers",
+            "mu": 32368000000.0,
+            "radius": 170000,
+            "physicsAltitude": 10000,
+            "rotation": { "period": 143000, "epochAngle": 0.6, "epoch": 0, "axis": [0.42261826174, 0.90630778704, 0] },
+            "terrain": {
+              "seed": 4477,
+              "amplitude": 6500,
+              "shape": {
+                "warp": { "scaleMeters": 52000, "amountMeters": 11000 },
+                "continents": { "scaleMeters": 140000, "octaves": 6, "profile": [ [-1.2, -2800], [-0.3, -1300], [0.0, -100], [0.4, 900], [1.2, 2600] ] },
+                "landforms": [
+                  { "kind": "basin", "direction": [0.813797681, 0.342020143, 0.46984631], "radiusMeters": 62000, "height": 3100 },
+                  { "kind": "rise", "direction": [-0.663413948, -0.258819045, 0.702052], "radiusMeters": 70000, "height": 1700 }
+                ],
+                "mountains": { "beltScaleMeters": 150000, "coverage": 0.1, "scaleMeters": 7000, "heightMeters": 1700, "smallestMeters": 8 },
+                "craters": { "largestMeters": 10000, "smallestMeters": 3.5, "density": 0.3, "depthRatio": 0.1, "complexMeters": 2200, "floodedDensity": 0.02 },
+                "flood": { "levelMeters": -1250, "shoreMeters": 120, "buriesCratersAbove": 30 },
+                "hills": { "scaleMeters": 6000, "heightMeters": 120, "smallestMeters": 1.5, "plains": 0.2, "gain": 0.5, "erosion": 8 }
+              }
+            },
+            "orbit": { "a": 24000000000.0, "e": 0.05, "i": 0.0523599, "raan": 1.2, "argPe": 0.5, "meanAnomalyAtEpoch": 3.3, "epoch": 0 }
           }
         ]
       }
