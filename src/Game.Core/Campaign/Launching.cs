@@ -73,7 +73,7 @@ internal static class Universe
         before.Remove("crafts"); root["crafts"] = crafts; root["startTick"] = tick;
         // Scripts of mods go on from one flight to the next, and programs wait on the craft they were left on.
         if (world is not null && !alone && before["computer"] is { } computer) { before.Remove("computer"); root["computer"] = computer; }
-        return FlightSession.Load(content, Close(root, universe));
+        var flight = FlightSession.Load(content, Close(root, universe)); flight.NoteOverlaps(); return flight;
     }
 
     /// <summary>Opens this world with another of its craft at the controls.</summary>

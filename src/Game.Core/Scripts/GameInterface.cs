@@ -184,6 +184,8 @@ public static class GameInterface
     internal static ScriptHost Host { get; } = Build();
 
     /// <summary>Lua that every program finds there already.</summary>
+    /// <summary>Letters in a name, and in what somebody says at a time.</summary>
+    internal const int WhoLength = 60, LineLength = 400;
     internal const string PreludeName = "game.lua", Prelude = """
         function wait_until(condition, seconds)
           if type(condition) ~= "function" then
@@ -268,8 +270,8 @@ public static class GameInterface
         // The story.
         void Story(string name, string call, ScriptRight right, string meaning, ScriptFunctionBody body, params ScriptParameter[] parameters)
         { _commands.Add(new(name, call, right, meaning)); host.Function(name, 60, c => { Allowed(c, right, name); body(c); }, parameters); }
-        Story("say", "say(who, text)", ScriptRight.Speak, "Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds it takes, or false if there is far too much to say already.", c =>
-        { if (Script(c).Computer.Say(Script(c), FoundMods.Printable(c.Text(0), 60), FoundMods.Printable(c.Text(1), 400)) is { } seconds) c.Return(seconds); else c.Return(false); }, ScriptParameter.Text("who", 60), ScriptParameter.Text("text", 400));
+        Story("say", "say(who, text)", ScriptRight.Speak, "Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds until it has been said, or false if there is too much to say already.", c =>
+        { if (Script(c).Computer.Say(Script(c), FoundMods.Printable(c.Text(0), WhoLength), FoundMods.Printable(c.Text(1), LineLength)) is { } seconds) c.Return(seconds); else c.Return(false); }, ScriptParameter.Text("who", WhoLength), ScriptParameter.Text("text", LineLength));
         Story("career.note", "career.note(name, value)", ScriptRight.Career, "Writes something down in the career: true, false, a number or a text. The flag is called `your-mod.name`, and missions, conversations and texts can wait for it. Gives false outside of a career.", c =>
         {
             string name = c.Text(0); if (name.Length == 0 || name.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_'))) throw c.Fail("a note is called by letters, digits, '-' and '_'");

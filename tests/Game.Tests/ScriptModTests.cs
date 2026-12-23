@@ -35,7 +35,7 @@ public sealed class ScriptModTests : IDisposable
         Assert.Equal("One that runs by itself in every flight. It can speak on the radio and change your career, and nothing else.", Words("story"));
         Assert.Equal("A program that you can start on your craft. It can fly your craft, and nothing else. A hand on the stick always wins.", Words("pilot"));
         Assert.Equal("One that runs by itself in every flight. It reads the instruments and does nothing else.", Words("gauge"));
-        Assert.Equal("One that runs by itself in every flight, and 2 programs for your craft. They can fly your craft, speak on the radio, change your career and set off events in the world, and nothing else. A hand on the stick always wins.", Words("all"));
+        Assert.Equal("One that runs by itself in every flight, and 2 programs for your craft. They can fly your craft, speak on the radio, change your career and set off events in the world, such as an asteroid strike, and nothing else. A hand on the stick always wins.", Words("all"));
         Write("words", "pack.json", """{ "id": "words", "name": "w", "version": "1" }"""); Write("words", "scripts/words.json", """{ "$patch": true, "id": "pilot", "name": "Pilote", "starts": "EachFlight", "may": [ "Career" ] }""");
         Assert.Equal("Changes to scripts that came with the game or with another mod. It has none of its own.", Words("words"));
         var found = FoundMods.In([_root]).Packs.ToDictionary(p => p.Manifest.Id); Assert.Equal([ModLabel.Scripts], found["story"].Labels); Assert.Empty(found["plain"].Labels);
@@ -93,6 +93,20 @@ public sealed class ScriptModTests : IDisposable
         if (saved) s = FlightSession.Load(content, FlightSession.Load(content, s.Save()).Save()); Assert.Equal(ScriptState.Failed, Of(s, "count").State);
         s.Computer.StartAgain(Of(s, "count")); Fly(s, 1); Assert.Equal(6, N(s)); s.Computer.Stop(Of(s, "count")); s.Computer.StartAgain(Of(s, "count")); Fly(s, 1); Assert.Equal(7, N(s));
         s.Computer.Stop(Of(s, "count")); s.Computer.StartAgain(Of(s, "count"), fromNothing: true); Fly(s, 1); Assert.Equal(1, N(s));
+    }
+
+    /// <summary>A save from somebody else, with a program of theirs in the middle of something and a script of a mod that has stopped. The program goes on
+    /// from where it was, with everything it knew; the script begins at its top and has its storage. Neither gets what is the other's.</summary>
+    [Fact]
+    public void AStrangersProgramKeepsItsStateAndAScriptItsStorage()
+    {
+        Mod("count", Counting.Replace("wait(1)", "if storage.n == 5 then error('no more') end wait(1)")); var theirs = Orbit(Load()); theirs.Computer.Start(ScriptProgram.Own("watch.lua", _ => "storage.kept = 7 local seen = 0 while true do seen = seen + 1 total = seen wait(1) end")); Fly(theirs, 500);
+        var s = FlightSession.Load(Load(), theirs.Save()); RunningScript Own() => s.Computer.Scripts.Single(x => x.Program.IsOwn); long Total() => Own().Machine!.GetGlobal("total").AsWhole!.Value; long before = Total(); Assert.True(before > 5); Fly(s, 200); Assert.Equal(before, Total());
+        s = FlightSession.Load(Load(), s.Save()); Assert.True(Own().IsStranger); Assert.Equal(ScriptState.Aside, Own().State); Assert.Equal(before, Total()); Assert.Equal(ScriptState.Failed, Of(s, "count").State); Assert.True(Of(s, "count").HasStored);
+        s.Computer.StartAgain(Of(s, "count")); Assert.True(Own().IsStranger); s.Computer.GoOn(Own()); Assert.False(Own().IsStranger); Fly(s, 101); Assert.InRange(Total(), before + 2, before + 3); Assert.InRange(N(s), 7, 8);
+        Assert.Equal(7, Own().Machine!.Get(Own().Machine!.GetGlobal("storage"), "kept").AsWhole); string save = s.Save(); Assert.Equal(save, FlightSession.Load(s.Content, save).Save());
+        // Stopped, it is over like any other program of a player's own, and nothing of it is left for the next one of that name.
+        s.Computer.Stop(Own()); Assert.False(Own().HasStored); s.Computer.Start(ScriptProgram.Own("watch.lua", _ => "print(storage.kept)")); Fly(s, 5); Assert.Equal("nil", Own().Lines[^1]);
     }
 
     /// <summary>However it ends, with all its memory full or with a storage that somebody has written into the save, the flight goes on.</summary>

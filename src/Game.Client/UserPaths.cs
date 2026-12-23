@@ -20,6 +20,8 @@ internal static class UserPaths
     internal static string Crafts => Path.Combine(Data, "crafts");
     /// <summary>What the player has written for the computer of a craft.</summary>
     internal static string Programs => Path.Combine(Data, "programs");
+    /// <summary>Fingerprints of those that have run here. See <see cref="Game.Core.Scripts.KnownPrograms"/>.</summary>
+    internal static string KnownPrograms => Path.Combine(Data, "known-programs");
     /// <summary>See <see cref="StartGuard"/>.</summary>
     internal static string StartMarker => Path.Combine(Data, "start-with-mods");
     internal static string Settings => Path.Combine(Config, "settings.json");

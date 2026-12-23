@@ -49,7 +49,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
     {
         while (_career.Waiting.TryDequeue(out var line))
             _screen.Hud.Say(new(line.SpeakerName, line.Text, Campaign.Content.Characters.GetValueOrDefault(line.Speaker)?.Role ?? "",
-                Character: line.Speaker) { Mood = Speech.MoodOf(Campaign.Content, line.DialogueId) });
+                Character: line.Speaker) { Mood = Speech.MoodOf(Campaign.Content, line.DialogueId), IsFromScript = line.IsFromScript });
     }
 
     private void OnNotice(CampaignNotice n)

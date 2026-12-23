@@ -248,7 +248,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `ship.clear_plan()` | Forgets all planned burns. | Fly |
 | `ship.warp_to(clock)` | Lets time run faster until then, and slows down in time. | Fly |
 | `ship.let_go()` | Gives the controls back to the pilot, with the throttle and the nose as they are. | Fly |
-| `say(who, text)` | Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds it takes, or false if there is far too much to say already. | Speak |
+| `say(who, text)` | Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds until it has been said, or false if there is too much to say already. | Speak |
 | `career.note(name, value)` | Writes something down in the career: true, false, a number or a text. The flag is called `your-mod.name`, and missions, conversations and texts can wait for it. Gives false outside of a career. | Career |
 | `career.flag(name)` | Reads any flag of the career as a text, those of the game included. Nil if it is not there. |  |
 | `world.tell(flag)` | Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if nothing in this world waits for it. | Events |
@@ -298,6 +298,9 @@ end
 - **`storage` or `career.note`?** Variables are the script's own, and gone when it is started again; only what is in [`storage`](#saving) stays. What the story must not forget, and what missions, conversations and
   events should know, belongs in `career.note`. The flag is called after the mod: `career.note("heard", true)` in the mod `knocking` sets `knocking.heard`.
   A note is called by letters, digits, `-` and `_`. The game keeps notes of its own that begin with `lost.`, `found.` and `seen.`, so a mod with one of these ids cannot write any.
+- **The people of the game** may speak for you: `okafor`, `varga` and the others in `characters`. What scripts say waits until those of the game have finished,
+  and never keeps them from saying anything. While there is an alarm, scripts are silent. Lines that belong together and must not be interrupted are
+  a conversation in `dialogue/` that waits for a note.
 - **Money, science and reputation** come from the missions and events of your mod, which can wait for such a flag. A script cannot hand them out.
 - **More than one file.** `require "guidance"` reads `scripts/guidance.lua` of the same mod.
 
@@ -350,6 +353,7 @@ and coroutines.
 exist. A script cannot open a file, reach the network, start a program, read the clock of the computer, or see another mod's variables.
 
 `require "name"` loads another file of your own mod, once. Names are made of letters, digits, `_` and `-`, with `.` or `/` between them.
+In a program of your own, write the name out: every file that is named in this way is read when you press Start. `require("part" .. n)` works in mods only.
 
 ## What is different from Lua
 
@@ -401,7 +405,7 @@ Everything is counted. The count depends on the script alone, never on the speed
 | One search with a pattern | 1,000,000 steps | An error like any other |
 | Source text | 256 K characters in all files, 128 KB in one | The script does not load |
 | Programs on one craft | 8 at a time | The ninth does not start |
-| Talk | 60 seconds ahead for all scripts together. They count as you hear them, however fast time runs | `say` gives false |
+| Talk | 10 lines in a minute for each script, and 6 that wait, for all scripts together. A minute is one of yours, however fast time runs | `say` gives false, and the log of the script says so |
 | Brackets, blocks and sums inside each other | 180 deep | The script does not load |
 | Local variables and values in between | 250 in one function | The script does not load |
 
@@ -416,7 +420,12 @@ table 120. Tables keep some room to grow. What you no longer use costs nothing i
 
 A game can be saved while a script is in the middle of something, and loading goes on at exactly the same point: variables, tables,
 functions, coroutines and all. There is nothing to do for this. The text of your own programs is in the save too, so a flight goes on the same after you have changed the file.
-Only what has been read by then is in there, so put every `require` of your own programs at the top.
+That goes for every file it names after `require`, whether it has asked for it yet or not.
+
+**A save from somebody else** brings its programs along as well, and yours go along when you give a save away. A program that is not known on your computer
+stands still, with everything it was doing kept, until you press Start on the Computer page. Known are programs of the game and of mods in use, files in your
+folder with the very same text, and whatever you have started here before. For the last, the game keeps a list of fingerprints beside your saves, in
+`known-programs`. Nothing in a save says on which computer it was made.
 
 Two cases need your help. When a new version of your mod has a different script, the old one cannot go on in the middle. And a script that
 stopped with an error, or that the player stopped, can only be started again. A script that runs in every flight then starts from its

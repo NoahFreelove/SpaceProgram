@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Game.Core.Scripts;
 using Game.Craft;
 
 namespace Game.Core.Content;
@@ -67,6 +68,8 @@ public sealed class ContentDatabase
     private readonly HashSet<string> _off = new(StringComparer.Ordinal);
     /// <summary>Everything that lies in the mods folders, whether it is in use or not.</summary>
     public FoundMods Found { get; }
+    /// <summary>Which of the player's own programs have run here. The game sets it when it starts; without it, what is started from now on counts.</summary>
+    public KnownPrograms Programs { get; set; } = new();
     /// <summary>What is wrong with the mods in use, and with whatever could not even be identified.</summary>
     public IReadOnlyList<ContentIssue> Issues => _issues.All;
 

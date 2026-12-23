@@ -31,6 +31,14 @@ public sealed class ScriptGameAttackTests : IDisposable
 
     // ---- what the player reads before switching a mod on
 
+    /// <summary>Events are made by the data of the mod, and they can take a world apart. Somebody who reads "events" thinks of something smaller.</summary>
+    [Fact]
+    public void TheWorstThatEventsCanDoIsSaid()
+    {
+        Mod("stone", "wait(1)", "\"Events\""); Assert.Equal("One that runs by itself in every flight. It can set off events in the world, such as an asteroid strike, and nothing else.", Words("stone"));
+        Mod("both", "wait(1)", "\"Speak\", \"Events\""); Assert.Contains("It can speak on the radio and set off events in the world, such as an asteroid strike, and nothing else.", Words("both"));
+    }
+
     /// <summary>The words were taken from "starts" as it is usually written. The game itself reads it more kindly.</summary>
     [Theory, InlineData("\"Starts\": \"EachFlight\""), InlineData("\"STARTS\": \" eachflight\""), InlineData("\"starts\": \"ByHand, EachFlight\"")]
     public void WhatRunsByItselfSaysSoHoweverItIsWritten(string starts)
@@ -144,11 +152,37 @@ public sealed class ScriptGameAttackTests : IDisposable
 
     /// <summary>What is said was measured in seconds of the flight. At full warp four seconds were enough for ninety-six thousand lines.</summary>
     [Theory, InlineData(1), InlineData(1000), InlineData(1_000_000)]
-    public void NobodyTalksForLongerThanAMinuteAhead(long warp)
+    public void MoreThanAFewLinesInAMinuteAreLeftOut(long warp)
     {
-        string talk = "while true do while say('okafor', 'x') do end wait(0.1) end"; Mod("aaa", talk); Mod("bbb", talk); var content = Load(); var (c, s) = Launch(content); int lines = 0; const int steps = 500;
+        string talk = "while true do while say('okafor', 'x') do end wait(0.1) end"; Mod("aaa", talk); Mod("bbb", talk); var content = Load(); var (c, s) = Launch(content); int lines = 0; const int steps = 3000;
         for (int i = 0; i < steps; i++) { if (i == 200) { string save = c.Save(s); c = Campaign.Load(content, save, out var again); s = again!; Assert.Equal(save, c.Save(s)); } Fly(c, s, 1, warp); lines += c.TakeLines().Count(l => l.Text == "x"); }
-        Assert.InRange(lines, 40, (int)((62 + steps * .02) / Campaign.ReadingSeconds("x")) + 1);
+        Assert.InRange(lines, 10, 2 * 2 * 10); foreach (string mod in new[] { "aaa", "bbb" }) Assert.Contains(Of(s, mod).Lines, l => l.StartsWith("Not said: ", StringComparison.Ordinal));
+    }
+
+    /// <summary>A script that is over, and taken off the list, may have lines that nobody has heard yet.</summary>
+    [Fact]
+    public void WhatHasBeenSaidIsHeardAlsoWhenItsScriptIsGone()
+    {
+        var s = Orbit(TestWorld.Content); s.Computer.Start(ScriptProgram.Own("own.lua", _ => "say('okafor', 'one') say('okafor', 'two')")); Fly(s, 5); s.Computer.Dismiss(Of(s, "own.lua")); Assert.Empty(s.Computer.Scripts);
+        string save = s.Save(); s = FlightSession.Load(TestWorld.Content, save); Assert.Equal(save, s.Save()); var heard = new List<string>(); s.Computer.Spoke += (_, text) => heard.Add(text); Fly(s, 100); Assert.Equal(["two"], heard);
+    }
+
+    /// <summary>The people of the game wait for a gap with their remarks, or keep them to themselves. A script that never stopped talking left them none.</summary>
+    [Fact]
+    public void ThePeopleOfTheGameSayTheSameWhateverAScriptSays()
+    {
+        Mod("chatty", "while true do say('okafor', 'I have quite a lot to say about this, and then some more of it.') wait(0.5) end"); var (quiet, _) = Heard(TestWorld.Content); var (loud, own) = Heard(Load());
+        Assert.True(quiet.Count > 4, $"{quiet.Count} lines"); Assert.Equal(quiet, loud); Assert.InRange(own, 8, 30);
+        (List<(int, string)> Theirs, int Own) Heard(ContentDatabase content)
+        {
+            var (c, s) = Launch(content); var theirs = new List<(int, string)>(); int own = 0; s.Controls.Throttle = 1; s.Controls.Sas = SasMode.Hold; s.Stage();
+            for (int i = 0; i < 50 * 120; i++)
+            {
+                bool isBusy = c.State.PlayedSeconds < c.State.BusyUntil; s.Tick(); c.Observe(s);
+                foreach (var l in c.TakeLines()) if (l.IsFromScript) { own++; Assert.False(isBusy, l.Text); } else theirs.Add((i, l.Text));
+            }
+            return (theirs, own);
+        }
     }
 
     /// <summary>Every word that a script told the worlds was kept in the save, whether anybody waited for it or not.</summary>
@@ -169,6 +203,7 @@ public sealed class ScriptGameAttackTests : IDisposable
     [InlineData("scripts/0", "{}"), InlineData("scripts/0/id", "null"), InlineData("scripts/0/name", "null"), InlineData("scripts/0/turns", "[9223372036854775807]"), InlineData("scripts/0/speaksUntil", "9223372036854775807"), InlineData("scripts/0/lines", "[null]")]
     [InlineData("events", "[{}]"), InlineData("events", """[{"name":"stageSeparated","time":1,"amount":1}]"""), InlineData("events", """[{"name":null}, null, {"name":"nothing","subject":"a","text":"b"}]""")]
     [InlineData("grip/throttle", "7"), InlineData("grip/pitch", "1e300"), InlineData("grip/coursePitch", "-1e300"), InlineData("grip/courseHeading", "1e300"), InlineData("grip", "{}"), InlineData("word", "{\"acts\":9223372036854775807,\"left\":77,\"leftAt\":-9223372036854775808}"), InlineData("talk", "9223372036854775807"), InlineData("talk", "-5")]
+    [InlineData("waiting", "[{}, null]"), InlineData("waiting", "[{\"who\":\"\\u202E\",\"text\":\"x\"},{\"who\":\"x\",\"text\":\"\\u202Ex\"}]"), InlineData("scripts/0/said", "9223372036854775807"), InlineData("scripts/0/said", "-5")]
     public void AMadeUpSaveDoesNoHarm(string place, string value)
     {
         foreach (bool aside in new[] { false, true })

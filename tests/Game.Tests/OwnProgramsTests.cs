@@ -14,7 +14,7 @@ public sealed class OwnProgramsTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("own-programs-").FullName;
     private string Folder => Path.Combine(_root, "programs");
-    private OwnPrograms Mine => new(Folder);
+    private OwnPrograms Mine => new(Folder, Path.Combine(_root, "known"));
     public void Dispose() => Directory.Delete(_root, true);
     private void Put(string file, string text) { string path = Path.Combine(Folder, file); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
 

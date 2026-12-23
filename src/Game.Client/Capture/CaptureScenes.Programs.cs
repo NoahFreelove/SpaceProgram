@@ -38,9 +38,18 @@ internal static partial class CaptureScenes
             Own(s, "hover.lua", Hover); Own(s, "burn-later.lua", "-- Burns in ten minutes, when nobody is looking.\n");
             return Cockpit(s, "first-light", LaunchKind.Pad, f => { f.Hud.ToggleDrawer(Drawer.Computer); f.Hud.OpenProgram(f.Session, "hover.lua"); });
         }, Hold);
+        // Somebody has sent a save of their flight.
+        yield return new("programs-stranger", s =>
+        {
+            Own(s, "hover.lua", Hover); return Cockpit(s, "first-light", LaunchKind.Orbit, f =>
+            {
+                var theirs = FlightSession.Load(ContentDatabase.LoadDefault(), f.Session.Save()); theirs.Computer.Start(ScriptProgram.Own("night-watch.lua", _ => "print(\"Good night. I have the watch.\")\nship.hold(\"prograde\")\nwhile true do wait(1) end")); for (int i = 0; i < 100; i++) theirs.Tick();
+                f.Resume(FlightSession.Load(s.Content, theirs.Save())); f.Hud.ToggleDrawer(Drawer.Computer);
+            });
+        }, Hold, 200);
         yield return Played("programs-pad", s => StageFlight(s, LaunchKind.Pad, 0), PadPrograms);
         var knock = new SampleMod("night-shift", "The Night Shift", "1.2.0", "Jo Kettle", "Somebody keeps you company on the dark side.",
-            ("scripts/night.json", """[ { "id": "night", "name": "The night shift", "starts": "EachFlight", "may": ["Speak", "Career"] }, { "id": "drift", "name": "Drift home", "may": ["Fly"] } ]"""), ("missions/night.json", "[]"));
+            ("scripts/night.json", """[ { "id": "night", "name": "The night shift", "starts": "EachFlight", "may": ["Speak", "Career", "Events"] }, { "id": "drift", "name": "Drift home", "may": ["Fly"] } ]"""), ("missions/night.json", "[]"));
         // One that a mod brought along, and that has come to a stop.
         yield return new("programs-mod", s =>
         {
