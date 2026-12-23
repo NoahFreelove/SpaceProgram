@@ -116,7 +116,7 @@ public static class MeetingPlanner
         double low = TransferEstimates.LowOrbitRadius(here), high = away.SemiMajorAxis, sum = low + high;
         if (Math.Abs(high - low) < 20_000) low = high - 20_000;
         double go = Math.Abs(Math.Sqrt(mu / low) * (Math.Sqrt(2 * high / sum) - 1)), stop = Math.Abs(Math.Sqrt(mu / high) * (1 - Math.Sqrt(2 * low / sum)));
-        return trip with { AscentDeltaV = TransferEstimates.Ascent(here), NextSeconds = now + wait,
+        return trip with { AscentDeltaV = TransferEstimates.Ascent(here, Vec3d.Dot(Vec3d.Cross(axis, at), along)), NextSeconds = now + wait,
             Meeting = trip.Meeting! with { Tilt = tilt, Heading = (heading + 360) % 360 }, Options = [new(now + wait, 0, go + 15, stop + 5, 0)] };
     }
 

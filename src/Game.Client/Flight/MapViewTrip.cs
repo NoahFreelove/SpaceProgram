@@ -303,6 +303,10 @@ internal sealed partial class MapView : IDisposable
     private static Vector4 ReachColor(TripPlan plan, TripOption option, FlightSession session) => TripAdvice.Reach(plan, option, session.Telemetry.TotalDeltaV) switch
     { TripReach.ThereAndBack => Theme.Good, TripReach.OneWay when plan.Arrival == TripArrival.Pass => Theme.Good, TripReach.OneWay => Theme.Warning, TripReach.PassBy => new(1, .6f, .3f, 1), _ => Theme.Danger };
 
+    /// <summary>What a window says of the sky. The angle of the burn belongs to an orbit round the planet; from one of its moons it means nothing.</summary>
+    internal static string WindowWords(TransferWindow k, string from) => $"Phase angle {k.PhaseAngle:0}°, "
+        + (k.From == from ? $"burn {k.EjectionAngle:0}° round from the way {from} travels, " : "") + $"arrives at {Format.Speed(k.ArrivalSpeed)} m/s.";
+
     private float DrawDates(Canvas canvas, FlightSession session, TripPlan plan, TripOption? option, Calendar calendar, Vector2 at, float w, double now)
     {
         float y = at.Y, flight = at.X + w - 132, leave = at.X + w - 62, stop = at.X + w; uint faint = Theme.Color(Theme.Dim);
@@ -311,7 +315,7 @@ internal sealed partial class MapView : IDisposable
         foreach (var o in plan.Options.Take(4))
         {
             var min = new Vector2(at.X - 8, y); bool on = o == option; string tip = $"In {calendar.Duration(o.DepartureSeconds - now)}. Arrives {calendar.Day(o.ArrivalSeconds)}.";
-            if (o.Window is { } k) tip += $"\nPhase angle {k.PhaseAngle:0}°, burn {k.EjectionAngle:0}° round from the way {plan.From} travels, arrives at {Format.Speed(k.ArrivalSpeed)} m/s.";
+            if (o.Window is { } k) tip += "\n" + WindowWords(k, plan.From);
             if (Kit.Hit($"date{o.DepartureSeconds:0}", min, new(w + 16, 23), out _, out float glow, tip)) _chosen = o.DepartureSeconds;
             if (on || glow > 0) canvas.Fill(min, min + new Vector2(w + 16, 23), Theme.Color(Theme.Raised, on ? 1 : glow * .7f), 4);
             canvas.Disc(new(at.X + 4, y + 11.5f), 3.5f, Theme.Color(ReachColor(plan, o, session))); uint ink = Theme.Color(on ? Theme.Text : Theme.Dim);

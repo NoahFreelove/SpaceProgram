@@ -80,9 +80,9 @@ public static partial class TransferPlanner
         if (Excess(from, to, departure, flight) is not { } x) return null;
         double parking = parkingRadius ?? TransferEstimates.LowOrbitRadius(from), mu = from.GravitationalParameter, v = x.Out.Length;
         var home = from.ParentRelativeState(departure); Vec3d normal = Vec3d.Cross(home.Position, home.Velocity).Normalized(), away = to.ParentRelativeState(departure).Position;
-        // The craft leaves along the asymptote; the burn is made this far before it, going round eastwards.
+        // The craft leaves along the asymptote; the burn is made this far before it, whichever way it goes round.
         double turn = Math.Acos(-1 / (1 + parking * v * v / mu));
-        double heading = Angle(home.Velocity, x.Out, normal);
+        double heading = Angle(home.Velocity, x.Out, parkingNormal is { } up && Vec3d.Dot(up, normal) < 0 ? -normal : normal);
         return new(from.Name, to.Name, departure, flight, Leaving(from, parking, x.Out, parkingNormal ?? Vec3d.UnitY), Passage.IsPassing(to) ? 0 : Stopping(to, x.In.Length),
             Wrap((heading - turn) * 180 / Math.PI), Wrap(Angle(home.Position, away, normal) * 180 / Math.PI), x.In.Length, x.Out);
         static double Wrap(double degrees) => Math.IEEERemainder(degrees, 360);

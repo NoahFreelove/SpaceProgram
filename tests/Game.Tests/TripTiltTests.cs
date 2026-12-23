@@ -50,6 +50,16 @@ public sealed class TripTiltTests(ITestOutputHelper output)
         Assert.True(offered >= 10, $"{offered}");
     }
 
+    /// <summary>The angle that is told for the burn is counted the way the craft goes, also when that is backwards.</summary>
+    [Theory, InlineData("Terra", "Rust", 0), InlineData("Terra", "Rust", 180), InlineData("Terra", "Veil", 0), InlineData("Terra", "Veil", 180), InlineData("Rust", "Terra", 180)]
+    public void TheBurnIsWhereItIsSaidToBe(string from, string to, double lean)
+    {
+        var start = Round(from, TransferPlanner.PassingAltitude(System[from]), lean, 20); var plan = TripPlanner.Plan(start, to); var option = plan.Options[0]; var burn = TripPlanner.Leave(start, plan, option)!;
+        var craft = OrbitalMechanics.ToStateVectors(start.Orbit!.Value, burn.AtSeconds); Vec3d ahead = start.Here.ParentRelativeState(burn.AtSeconds).Velocity.Normalized(), normal = Vec3d.Cross(craft.Position, craft.Velocity).Normalized();
+        double angle = Math.Atan2(Vec3d.Dot(Vec3d.Cross(ahead, craft.Position), normal), Vec3d.Dot(ahead, craft.Position)) * 180 / Math.PI;
+        output.WriteLine($"{from} to {to}, leaning {lean}: said {option.Window!.EjectionAngle:0}, is {angle:0}"); Assert.InRange(Math.Abs(Math.IEEERemainder(angle - option.Window.EjectionAngle, 360)), 0, 15);
+    }
+
     /// <summary>Straight from a moon of the giant to another planet: not one date from this one could be taken.</summary>
     [Fact]
     public void AMoonOfTheGiantCanBeLeftForAnotherPlanet()
