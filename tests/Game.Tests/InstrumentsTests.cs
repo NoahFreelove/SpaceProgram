@@ -90,7 +90,7 @@ public sealed class InstrumentsTests(ITestOutputHelper output)
     public void OneKeyBringsEverythingAndTakesItAwayAgain()
     {
         using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, Part("in orbit")); probe.Frame(screen, 30); int before = Kit.Laid!.Count; screen.KeyDown(Key.F4); probe.Frame(screen, 60);
-        foreach (string name in new[] { "time", "stages", "systems", "orbit", "speed", "altitude" }) Assert.True(Laid(name), name); Assert.Contains("Eccentricity", probe.Said); screen.KeyDown(Key.F4); probe.Frame(screen, 60); Assert.Equal(before, Kit.Laid!.Count);
+        foreach (string name in new[] { "time", "stages", "systems", "orbit", "speed", "altitude" }) Assert.True(Laid(name), name); Assert.Contains("Eccentricity", probe.Said); Assert.Contains("Over", probe.Said); screen.KeyDown(Key.F4); probe.Frame(screen, 60); Assert.Equal(before, Kit.Laid!.Count);
         // Hiding all of it still hides all of it.
         screen.KeyDown(Key.F2); probe.Frame(screen, 5); Assert.Empty(Kit.Laid!); screen.KeyDown(Key.F4); probe.Frame(screen, 60); Assert.True(Laid("systems"));
     }

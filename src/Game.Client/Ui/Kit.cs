@@ -320,7 +320,7 @@ internal static class Kit
 /// <summary>Short notices that stack under the top edge and fade by themselves.</summary>
 internal sealed class Toasts
 {
-    private sealed record Toast(string Text, Vector4 Color, double Lifetime, string? Key, string? Caption) { internal double Age; internal float Aside; }
+    private sealed record Toast(string Text, Vector4 Color, double Lifetime, string? Key, string? Caption) { internal double Age; }
     private readonly List<Toast> _items = [];
     /// <param name="key">A later toast with the same key takes this one's place.</param>
     /// <param name="caption">A small heading, for news that needs a source.</param>
@@ -328,29 +328,24 @@ internal sealed class Toasts
     {
         // A repeated notice refreshes the one on screen instead of piling up.
         int same = _items.FindIndex(t => t.Text == text || key is not null && t.Key == key); var toast = new Toast(text, color ?? Theme.Text, seconds, key, caption);
-        if (same >= 0) { toast.Age = Math.Min(_items[same].Age, .3); toast.Aside = _items[same].Aside; _items[same] = toast; return; }
+        if (same >= 0) { toast.Age = Math.Min(_items[same].Age, .3); _items[same] = toast; return; }
         _items.Add(toast); if (_items.Count > 8) _items.RemoveAt(0);
     }
     internal void Clear() => _items.Clear();
 
-    /// <summary>A stack from the top centre down. One that would cover the obstacle steps to the right of it; those without room wait their turn, and their time does not run.</summary>
-    /// <param name="floor">Lowest the stack may reach.</param>
-    /// <param name="right">Furthest right one may step.</param>
-    internal void Draw(Canvas canvas, Vector2 topCenter, double frameSeconds, float floor = float.PositiveInfinity, float right = float.PositiveInfinity,
-        (Vector2 Min, Vector2 Max)? obstacle = null)
+    /// <summary>At the top in the middle, two at a time; the others wait their turn, and their time does not run.</summary>
+    internal void Draw(Canvas canvas, Vector2 topCenter, double frameSeconds)
     {
-        float y = topCenter.Y; const int most = 5;
+        float y = topCenter.Y; const int most = 2;
         for (int i = 0; i < _items.Count; i++)
         {
             var t = _items[i]; float width = 0; var lines = Fonts.Strong.Wrap(t.Text, 440);
             foreach (string line in lines) width = Math.Max(width, Fonts.Strong.Width(line));
-            float head = t.Caption is null ? 0 : 17, height = 12 + lines.Count * 18 + head, aside = 0; width += 38;
-            if (obstacle is { } o && y < o.Max.Y + 8 && y + height > o.Min.Y - 8) aside = Math.Max(0, o.Max.X + 10 - (topCenter.X - width / 2));
-            if (i >= most || i > 0 && y + height > floor || topCenter.X + width / 2 + aside > Math.Max(right, topCenter.X + width / 2)) return;
+            float head = t.Caption is null ? 0 : 17, height = 12 + lines.Count * 18 + head; width += 38;
+            if (i >= most) return;
             t.Age += frameSeconds; if (t.Age > t.Lifetime) { _items.RemoveAt(i--); continue; }
-            t.Aside = t.Age <= frameSeconds ? aside : t.Aside + (aside - t.Aside) * (1 - MathF.Exp(-(float)frameSeconds / .07f));
             float opacity = (float)Math.Min(Math.Clamp(t.Age / .18, 0, 1), Math.Clamp((t.Lifetime - t.Age) / .6, 0, 1));
-            var min = new Vector2(topCenter.X - width / 2 + t.Aside, y - (1 - opacity) * 6); var max = min + new Vector2(width, height);
+            var min = new Vector2(topCenter.X - width / 2, y - (1 - opacity) * 6); var max = min + new Vector2(width, height);
             Theme.Strength = GiveWay.Strength("toast" + i, min, max - min); Kit.Glass(canvas, min, max, opacity, 4, Kit.Laid is null ? "" : "toast: " + t.Text);
             canvas.Fill(min + new Vector2(1, 5), new(min.X + 4, max.Y - 5), Theme.Color(t.Color, opacity), 1.5f); if (t.Caption is not null) canvas.Label(min + new Vector2(20, 10), t.Caption, Theme.Color(t.Color, opacity));
             for (int k = 0; k < lines.Count; k++) canvas.Text(Fonts.Strong, new(min.X + 20, min.Y + head + 15 + k * 18), lines[k], Theme.Color(Theme.Text, opacity), new(0, .5f));

@@ -226,7 +226,8 @@ internal sealed partial class MapView(GameServices services)
         {
             Vector2 min = at + offset, max = min + new Vector2(width, height); bool clash = false; foreach (var (a, b) in _taken) if (min.X < b.X && max.X > a.X && min.Y < b.Y && max.Y > a.Y) { clash = true; break; }
             if (clash) continue;
-            _taken.Add((min - new Vector2(3), max + new Vector2(3))); canvas.TextOver(font, new(min.X, min.Y + height / 2), text, Theme.Color(color), new(0, .5f)); return;
+            _taken.Add((min - new Vector2(3), max + new Vector2(3))); // Dark behind it: a name over sunlit cloud cannot be read by its outline alone.
+            canvas.Fill(min - new Vector2(5, 1), max + new Vector2(5, 1), Theme.Color(new Vector4(.012f, .018f, .03f, .55f * color.W)), 5); canvas.TextOver(font, new(min.X, min.Y + height / 2), text, Theme.Color(color), new(0, .5f)); return;
         }
     }
     private FlightHud? _hud;

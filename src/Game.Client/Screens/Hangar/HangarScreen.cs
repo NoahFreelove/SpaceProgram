@@ -117,7 +117,7 @@ internal sealed partial class HangarScreen : IScreen
     /// frame before and claims the mouse for as long as a drag that began on a card lasts.</summary>
     private bool Covered(Vector2 at)
     {
-        var screen = _services.Ui.Size; if (at.Y < BarHeight || Shelf.Contains(at) || at.X > screen.X - Margin - CraftPanel.Width) return true;
+        var screen = _services.Ui.Size; if (at.Y < BarHeight || Shelf.Contains(at) || Panel.Contains(at)) return true;
         return Kit.Inside(at, _strip.Min, _strip.Max) || _welcome is { } w && Kit.Inside(at, w.Min, w.Max) || _menu is not null
             && Kit.Inside(at, _menuArea.Min, _menuArea.Max);
     }
