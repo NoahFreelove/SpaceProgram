@@ -135,9 +135,11 @@ internal sealed partial class HangarScreen
         var hints = new List<(string Key, string Does)>();
         if (Bench.Held is null) hints.AddRange([("Click", "pick up"), ("Alt+Click", "copy"), ("Right click", "more"), ("Drag", "look around")]);
         else if (Bench.Snap.Where is { At: DesignSocket.Side, Parent: not null })
-            hints.AddRange([("Click", "attach"), ("Shift", "keep one in hand"),
-                (Two(GameAction.HangarTurnLeft, GameAction.HangarTurnRight), "around"),
-                (Two(GameAction.HangarRaise, GameAction.HangarLower), "up, down"), (keys.NameOf(GameAction.HangarSymmetry), "copies")]);
+        {
+            hints.AddRange([("Click", "attach"), ("Shift", "keep one in hand")]); bool around = !Bench.OnSideSeparator;
+            if (around) hints.Add((Two(GameAction.HangarTurnLeft, GameAction.HangarTurnRight), "around"));
+            hints.Add((Two(GameAction.HangarRaise, GameAction.HangarLower), "up, down")); if (around) hints.Add((keys.NameOf(GameAction.HangarSymmetry), "copies"));
+        }
         else
             hints.AddRange([("Click", Bench.Snap.Fits ? "attach" : "put down"), ("Right click", Bench.HoldingLifted ? "put it back" : "never mind"),
                 (keys.NameOf(GameAction.HangarDelete), "throw away")]);
@@ -200,9 +202,9 @@ internal sealed partial class HangarScreen
         }
         if (side)
         {
-            canvas.Label(new(min.X + 14, y + 6), "Copies around the middle", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(min.X + 12, y + 22));
+            var counted = Bench.Editor.Copied(node.Id) ?? node; canvas.Label(new(min.X + 14, y + 6), counted == node ? "Copies around the middle" : "Copies, with its separator", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(min.X + 12, y + 22));
             string[] counts = HangarBench.Symmetries.Select(s => s.ToString(CultureInfo.InvariantCulture)).ToArray();
-            int now = Math.Max(0, Array.IndexOf(HangarBench.Symmetries, node.Symmetry)), next = Kit.Segmented("around", counts, now, width - 24, 28);
+            int now = Math.Max(0, Array.IndexOf(HangarBench.Symmetries, counted.Symmetry)), next = Kit.Segmented("around", counts, now, width - 24, 28);
             if (next != now) Bench.Edit(e => e.SetSymmetry(node.Id, HangarBench.Symmetries[next]));
             y += 62;
         }

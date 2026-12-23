@@ -115,7 +115,14 @@ public sealed partial class CraftEditor
         return TooMany(Built(moved), Built(Design.Parts)) is { } many ? Refuse(many) : Commit(Design with { Parts = moved }, id);
     }
 
-    public EditResult SetSymmetry(string id, int copies) => Design.Find(id) is { } p ? Move(id, new(p.Parent, p.At, p.Angle, p.Height, copies)) : Refuse("That part is not on this craft.");
+    /// <summary>The part whose copies decide how often another is there: the part itself or, for what a side separator holds, the separator.</summary>
+    public DesignPart? Copied(string id) => Design.Find(id) is not { } p ? null : p is { At: DesignSocket.Side, Parent: { } on } && Definition(on)?.Kind == PartKind.RadialDecoupler ? Design.Find(on) : p;
+
+    public EditResult SetSymmetry(string id, int copies)
+    {
+        if (Copied(id) is not { } p) return Refuse("That part is not on this craft.");
+        var result = Move(p.Id, new(p.Parent, p.At, p.Angle, p.Height, copies)); return result.Ok ? result with { Id = id } : result;
+    }
 
     /// <summary>Exchanges a part for another that fits the same connections, keeping what is attached to it.</summary>
     public EditResult Replace(string id, string partId)

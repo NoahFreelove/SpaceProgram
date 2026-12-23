@@ -54,6 +54,8 @@ internal sealed partial class HangarBench
     internal bool HoldingLifted => Held?.Before is not null;
     internal SnapResult Snap { get; private set; } = SnapResult.Nothing;
     internal IReadOnlyList<SnapPort> Ports { get; private set; } = [];
+    /// <summary>Whether what is held would hang from a side separator, which has one face and brings what it holds along for each of its copies.</summary>
+    internal bool OnSideSeparator => Snap.Where is { At: DesignSocket.Side, Parent: { } on } && Editor.Design.Find(on) is { } node && _parts.Find(node.Part)?.Kind == PartKind.RadialDecoupler;
     /// <summary>Node under the pointer while the hand is empty.</summary>
     internal string? Hovered { get; private set; }
 
@@ -197,6 +199,7 @@ internal sealed partial class HangarBench
     internal void CycleSymmetry(int step) => SetSymmetry(Symmetries[(Array.IndexOf(Symmetries, Symmetry) + step + Symmetries.Length) % Symmetries.Length]);
     internal void SetSymmetry(int copies)
     {
+        if (OnSideSeparator) { Complain("What hangs here is there as often as its separator. Choose copies of the separator instead."); return; }
         Symmetry = copies;
         if (_pinned is { } pin) _pinned = pin with { Where = pin.Where with { Symmetry = Symmetry } };
         Cue?.Invoke(HangarCue.Adjust);
@@ -209,6 +212,7 @@ internal sealed partial class HangarBench
         if (Held is null || Snap.Where is not { At: DesignSocket.Side } where || Editor.Design.Find(where.Parent) is not { } parent
             || _parts.Find(parent.Part) is not { } body)
             return false;
+        if (around != 0 && body.Kind == PartKind.RadialDecoupler) { Complain("What hangs here faces away from its separator. Move the separator to turn it."); return true; }
         double step = AngleSnap ? PartSnapping.AngleStep : 1, rise = AngleSnap ? PartSnapping.HeightStep : .02;
         double height = body.Kind == PartKind.RadialDecoupler ? where.Height + along * rise
             : Math.Clamp(where.Height + along * rise, 0, PartDimensions.Height(body));

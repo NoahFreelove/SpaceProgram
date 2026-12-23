@@ -205,6 +205,16 @@ public class HangarBenchTests
         Assert.Equal(["radial-S", "solid-S", "radial-S~2", "solid-S~2"], hand.Bench.Editor.Design.Parts.Skip(2).Select(p => p.Id));
     }
 
+    /// <summary>With a booster at a side separator the number of copies went up on the strip and nowhere else.</summary>
+    [Fact]
+    public void CopiesAreRefusedInWordsWhereASeparatorDecides()
+    {
+        var hand = new HangarHand().Stack("command-M").Stack("tank-M-long", "command-M"); hand.Bench.Symmetry = 2; hand.Bench.Take("radial-S"); hand.Release(); hand.Wait(60); hand.To(hand.Part("tank-M-long").Middle).Click();
+        hand.Bench.Take("solid-S"); hand.Release(); hand.Wait(60); hand.Mean(hand.Bench.Ports.First(p => p.Socket == DesignSocket.Side)); Assert.True(hand.Bench.Snap.Fits); Assert.True(hand.Bench.OnSideSeparator); hand.Said.Clear();
+        hand.Bench.CycleSymmetry(1); Assert.Contains("separator", Assert.Single(hand.Said)); Assert.Equal(2, hand.Bench.Symmetry); hand.Click(); Assert.Equal(2, hand.Bench.Placed.Count(p => p.Node == "solid-S"));
+        hand.Bench.CycleSymmetry(1); Assert.Equal(3, hand.Bench.Symmetry);
+    }
+
     [Fact]
     public void RefusalsAreExplainedAtThePointer()
     {
