@@ -101,7 +101,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
             if (Ready(body, definition, distance < 20_000 || services.IsCapture && distance < DetailDistance * 4) is not { } site) continue;
             Fit(site, session, body, definition, at, time);
             Update(site, session, at, time, dt);
-            QuatD orientation = spin * site.Orientation; at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
+            QuatD orientation = spin * site.Orientation; if (!body.Remade) at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
             float dark = 1 - EffectLight.Daylight(session, body, at - centre, time); bool field = StartPlan.IsFieldPad(definition); float lamps = dark * (field ? FieldGlow : 1);
             // One shadow map covers every caster, so the campus only joins in when the view is too wide to see its texels.
             double craft = (session.Vessel.AbsolutePosition(time) - at).Length; bool wide = (camera.Position - session.Vessel.AbsolutePosition(time)).Length > 260 && distance < 5000, near = wide || craft < 400;

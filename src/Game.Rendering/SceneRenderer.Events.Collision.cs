@@ -25,6 +25,23 @@ public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front,
 {
     /// <summary>Metres by which the ground behind the front lies higher than it did.</summary>
     public double Swell { get; init; }
+    /// <summary>Metres by which everything is drawn lower: what the ground under somebody's feet has risen by, so that it stays under them.</summary>
+    public double Level { get; init; }
+    /// <summary>How wide the wave is that the front pushes along, radians.</summary>
+    internal const double Wave = .045;
+    /// <summary>Metres by which the drawn ground lies higher than its own height, so far from the site. The same as in planet.vert.</summary>
+    /// <param name="angle">From the site, radians.</param>
+    public double Raised(double angle)
+    {
+        double off = (Math.Min(Front, 9) - angle) / Wave, dent = angle / Math.Max(.01, DentAngle), up = Math.Clamp(off / 1.5, 0, 1);
+        return Heave * Math.Exp(-off * off) * (1 - .6 * angle / Math.PI) - Dent * Math.Exp(-dent * dent) * (1 - .9 * dent * dent) + Swell * up * up * (3 - 2 * up);
+    }
+    /// <summary>The most by which anything near there is drawn above or below its own height.</summary>
+    internal double Moved(in Vec3d direction, double span)
+    {
+        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(Turn.Rotate(direction), Site), -1, 1)), most = 0; bool wave = Math.Abs(Math.Min(Front, 9) - angle) < span + Wave;
+        for (int i = -1; i <= 1; i++) most = Math.Max(most, Math.Abs(Raised(Math.Clamp(angle + i * span, 0, Math.PI)) - Level)); return wave ? most + Heave : most;
+    }
 }
 
 /// <summary>Rock on its way out of the wound, a sheet for every moment at which some was thrown.</summary>
@@ -79,8 +96,8 @@ public sealed partial class SceneRenderer
     private static void SetMelt(ShaderProgram p, in MoltenWorld m)
     {
         p.Set("uMeltSite", new Vector4(CameraRelative.ToRenderDirection(m.Site), (float)Math.Min(m.Front, 9))); p.Set("uMelt", new Vector4(m.Kelvin, (float)m.Edge, m.Seed, m.Flow));
-        p.Set("uMeltOther", new Vector4(CameraRelative.ToRenderDirection(m.Other / 1000), (float)(m.OtherRadius / 1000))); p.Set("uHeave", new Vector4((float)m.Heave, .045f, (float)m.Dent, (float)Math.Max(.01, m.DentAngle)));
-        p.Set("uTouch", m.Touch); p.Set("uSwell", (float)m.Swell); p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));
+        p.Set("uMeltOther", new Vector4(CameraRelative.ToRenderDirection(m.Other / 1000), (float)(m.OtherRadius / 1000))); p.Set("uHeave", new Vector4((float)m.Heave, (float)MoltenWorld.Wave, (float)m.Dent, (float)Math.Max(.01, m.DentAngle)));
+        p.Set("uTouch", m.Touch); p.Set("uSwell", new Vector2((float)m.Swell, (float)m.Level)); p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));
     }
     /// <summary>Light that glowing ground sends into the air over it.</summary>
     private void DescribeMelt(in PlanetInstance planet, ref BodyBlock block)

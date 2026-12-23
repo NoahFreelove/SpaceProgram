@@ -48,11 +48,13 @@ internal sealed partial class WorldEventVisuals
 
         // The old ground, until the fire has gone all the way round. It is drawn where it was, and eased over to where it is. For somebody who stands
         // on it, whom the simulation has already set down on the new ground, it lies under their feet.
-        Vec3d local = eye - at, up = local.Normalized(), below = now.Conjugate().Rotate(up); double near = 1 - Smooth((local.Length - body.Radius - 4000) / 60000), grown = body.Radius - was.Radius;
+        Vec3d local = eye - at, below = Footing(session, body, now, world.Turn, eye - at, time), up = now.Rotate(below); double near = 1 - Smooth((local.Length - body.Radius - 4000) / 60000), grown = body.Radius - was.Radius;
         double lift = near > 0 ? body.SurfaceRadiusAt(below) - was.SurfaceRadiusAt(world.Turn.Conjugate().Rotate(below)) : 0; if (basin) lift = 0;
+        // Nor do they feel the ground swell: it is the horizon that moves.
+        var melt = Melt(world.Turn, grown * (1 - near) * Smooth(age / film.Renewed)); melt = melt with { Level = near > 0 ? melt.Raised(Math.Acos(Math.Clamp(Vec3d.Dot(below, world.Site), -1, 1))) * near : 0 };
         Vec3d centre = at + up * (lift * near) - (larger ? m.Behind(age) * (1 - near) : Vec3d.Zero);
         world.Old ??= BodyGround.Before(was, world.Look, session.World, basin ? body.Craters : null);
-        renderer.DrawPlanet(new(body.Name, centre, now * world.Turn, was.Radius, world.Look) { Ground = world.Old }); renderer.DrawMolten(Melt(world.Turn, grown * (1 - near) * Smooth(age / film.Renewed)));
+        renderer.DrawPlanet(new(body.Name, centre, now * world.Turn, was.Radius, world.Look) { Ground = world.Old }); renderer.DrawMolten(melt);
         if (world.Melts) renderer.Await(fresh); if (larger && film.Sinks && age < film.Sinking) DrawLesser(session, m, centre, age); return true;
 
         MoltenWorld Melt(in QuatD turn, double swell)
@@ -61,6 +63,13 @@ internal sealed partial class WorldEventVisuals
             var hole = body.Craters[^1]; return melt with { Dent = hole.DepthMeters * Smooth(age / film.Renewed * 1.1), DentAngle = hole.RadiusMeters / body.Radius * .6 };   // the hole opens before it is there
         }
         Vec3d Other() { foreach (var b in _chronicle.Bodies) if (b.Name == (larger ? m.Smaller : m.Larger).Name) return b.AbsolutePosition(time) - at; return Vec3d.Zero; }
+    }
+
+    /// <summary>The place on which the eye relies: under a craft that stands close by, at a launch site, or else straight below. Fixed to the ground there is now.</summary>
+    private static Vec3d Footing(FlightSession session, CelestialBody body, in QuatD now, in QuatD turn, in Vec3d here, double time)
+    {
+        const double close = 30_000; var craft = session.Vessel; if (ReferenceEquals(craft.Parent, body) && craft.Mode == VesselMode.Landed && craft.ParentRelativeState(time).Position is var there && (there - here).Length < close) return now.Conjugate().Rotate(there.Normalized());
+        foreach (var site in session.World.LaunchSites.Each()) { Vec3d up = turn.Rotate(site.BodyFixedDirection); if (site.Body == body.Name && (now.Rotate(up) * body.Radius - here).Length < close) return up; } return now.Conjugate().Rotate(here.Normalized());
     }
 
     /// <summary>The smaller world on its way under. The simulation has already done with it.</summary>

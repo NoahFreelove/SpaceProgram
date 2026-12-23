@@ -46,7 +46,15 @@ internal static partial class CaptureScenes
             var flight = Eve(services, launch, set); double until = flight.ComingCollision is { } c ? c.TimeSeconds : 0; for (int guard = 0; guard < 20000 && until == 0; guard++) { flight.Tick(); until = flight.ComingCollision?.TimeSeconds ?? 0; }
             double Goal() => (flight.Bodies.Collisions.Count > 0 ? flight.Clock.EpochSeconds + flight.Bodies.Collisions[^1].Tick * flight.Clock.FixedDeltaTime : until) + age;
             for (int guard = 0; guard < 4000000 && Goal() - flight.Clock.CurrentSeconds is > .01 and var left; guard++) { flight.RequestedWarp = flight.Bodies.Collisions.Count == 0 && age > 0 ? 1 : (long)Math.Pow(10, Math.Clamp(Math.Floor(Math.Log10(Math.Max(1, left / .06))), 0, 6)); flight.Tick(); }
-            flight.RequestedWarp = 1; Console.WriteLine($"  {flight.Clock.CurrentSeconds - (Goal() - age):N2} s after contact, warp {flight.AppliedWarp}; {string.Join(", ", flight.Bodies.DebrisFields.Select(f => $"{f.Particles.Count} pieces round {f.Parent.Name}"))}"); return flight;
+            Compass(flight); flight.RequestedWarp = 1; Console.WriteLine($"  {flight.Clock.CurrentSeconds - (Goal() - age):N2} s after contact, warp {flight.AppliedWarp}; {string.Join(", ", flight.Bodies.DebrisFields.Select(f => $"{f.Particles.Count} pieces round {f.Parent.Name}"))}"); return flight;
+        }
+        // Where to look from the craft: heading, height over the horizon and distance of the other world, or of the place where it came down.
+        static void Compass(FlightSession f)
+        {
+            double now = f.Clock.CurrentSeconds; Vec3d craft = f.Vessel.AbsolutePosition(now), middle = f.Vessel.Parent.AbsolutePosition(now), up = (craft - middle).Normalized(), axis = f.Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY, east = Vec3d.Cross(axis, up).Normalized(), north = Vec3d.Cross(up, east);
+            void Say(string what, in Vec3d at) { Vec3d to = at - craft; Console.WriteLine($"  {what}: heading {Math.Atan2(Vec3d.Dot(to, east), Vec3d.Dot(to, north)) * 180 / Math.PI:N0}, {Math.Asin(Vec3d.Dot(to.Normalized(), up)) * 180 / Math.PI:N0} degrees up, {to.Length / 1000:N0} km, {Math.Acos(Math.Clamp(Vec3d.Dot((at - middle).Normalized(), up), -1, 1)) * 180 / Math.PI:N0} degrees round"); }
+            if (f.ComingCollision is { } next) Say(next.Smaller.Name, next.Smaller.AbsolutePosition(now)); Say("sun", f.System.SunOver(craft, now).AbsolutePosition(now));
+            if (Meetings.Of(f) is [.., var m] && f.System.Bodies.FirstOrDefault(b => b.Name == m.Larger.Name) is { } one) { Vec3d site = m.Film.Over(now - m.Contact) * one.Radius; Say("site", one.AbsolutePosition(now) + (one.Rotation?.ToParentRelative(m.Larger.Site, now) ?? site) * one.Radius); }
         }
         // From the larger world's side: MEET_LOOK degrees round from the line to the smaller one, MEET_HIGH over its path.
         Func<FlightSession, (Vec3d, Vec3d, double, Vec3d)> Over(double far, double look, double high, double forward) => f =>

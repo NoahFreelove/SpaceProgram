@@ -89,7 +89,7 @@ public sealed partial class SceneRenderer
         foreach (var body in _order)
         {
             var planet = body.Instance; if (!_surfaces.TryGetValue(planet.Name, out var surface) || surface.Shape.Radius != planet.Radius || surface.Shape.Ground is null != body.Shape.Ground is null) { if (surface is not null) Forget(surface); _surfaces[planet.Name] = surface = Awaited(planet) ?? new(body.Shape); }
-            surface.Reshape(body.Shape); FrustumPlanes(planet.Orientation, planes);
+            surface.Reshape(body.Shape); surface.Melt = MeltOf(body); FrustumPlanes(planet.Orientation, planes);
             surface.Update(planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position), planes, 1 / _frame.Quality.W, Settings.CellPixels * _crowding, step, _terrainFrame, _orders);
         }
         SelectAwaited(planes, step); _factory.Publish(_orders);

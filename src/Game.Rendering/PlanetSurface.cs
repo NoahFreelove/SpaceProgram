@@ -76,6 +76,9 @@ internal sealed class PlanetSurface(SurfaceShape shape)
     /// <summary>Selects tiles for a camera and orders what is missing.</summary>
     /// <param name="planes">Side planes of the view frustum in body axes, camera at the origin, pointing inwards.</param>
     /// <param name="morphStep">Share of the way from parent to child covered this frame; 1 switches at once.</param>
+    /// <summary>What moves this ground up and down as it is drawn, so that nothing is left out that can be seen.</summary>
+    internal MoltenWorld? Melt { get; set; }
+
     internal void Update(in Vec3d cameraBodyFixed, ReadOnlySpan<Vector4> planes, double pixelsPerRadian, double cellPixels, float morphStep, long frame, List<TileOrder> orders)
     {
         _camera = cameraBodyFixed; _pixelsPerRadian = pixelsPerRadian; _cellPixels = cellPixels; planes.CopyTo(_planes); _step = morphStep; _frame = frame; _orders = orders;
@@ -89,7 +92,7 @@ internal sealed class PlanetSurface(SurfaceShape shape)
     {
         tile.LastUsed = _frame; double radius = Shape.Radius, edge = TerrainTile.EdgeMeters(radius, tile.Id.Depth), cell = edge / TerrainTile.Grid; bool flat = Shape.Ground is null;
         // A coarse tile can step over a peak that its children will find.
-        double unseen = flat ? 0 : Math.Min(Shape.Amplitude, cell * .7);
+        double unseen = flat ? 0 : Math.Min(Shape.Amplitude, cell * .7); if (Melt is { } melt) unseen += melt.Moved(tile.Direction, Math.Min(1, tile.BoundRadius / radius));
         if (_eye > _occluder && BeyondHorizon(_cameraDirection, _eyeAngle, _occluder, tile.Direction, tile.BoundRadius / tile.Origin.Length, radius + tile.MaxHeight + unseen)) { tile.Morph = 1; return; }
         inView = inView && InView(tile, unseen); double distance = (_camera - tile.Origin).Length, near = Math.Max(1, distance - tile.BoundRadius); tile.Distance = near;
         double pixels = flat ? cell * cell / (8 * radius) / near * _pixelsPerRadian / .4 * _cellPixels : cell / near * _pixelsPerRadian;
