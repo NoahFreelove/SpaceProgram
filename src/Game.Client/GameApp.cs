@@ -58,6 +58,9 @@ internal sealed class GameServices
     public required ContentDatabase Content { get; init; }
     public required GameSettings Settings { get; init; }
     public required PartCatalog Parts { get; init; }
+    /// <summary>What the player decided about mods.</summary>
+    public ModCare Mods { get => _mods ??= new(Content.Found); init => _mods = value; }
+    private ModCare? _mods;
     public required SceneRenderer Renderer { get; init; }
     public required UiHost Ui { get; init; }
     public required KeyMap Keys { get; init; }
@@ -74,7 +77,7 @@ internal sealed class GameServices
 /// <remarks>Everything a screen does runs inside <see cref="FixedTick"/>, <see cref="FrameUpdate"/> or <see cref="Render"/>, and each of them hands what
 /// it catches to <see cref="Failed"/>. Input that arrives between them waits, because an exception cannot cross the window library.</remarks>
 internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null, RenderOptions? options = null,
-    StartGuard? guard = null, Watchman? watch = null) : IEngineApp
+    StartGuard? guard = null, Watchman? watch = null, ModCare? care = null) : IEngineApp
 {
     private GameServices _services = null!;
     private IPlatformContext _context = null!;
@@ -110,7 +113,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         _services = new()
         {
             App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui, Keys = new(settings) { Pad = pad },
-            Audio = new(content, settings, silent: Scripted), Input = context.Input!, Pad = pad, IsCapture = Scripted,
+            Audio = new(content, settings, silent: Scripted), Input = context.Input!, Pad = pad, IsCapture = Scripted, Mods = care ?? new(content.Found),
         };
         if (!Scripted) { context.Window.FocusChanged += on => pad.Deck.Listening = on; pad.Deck.Changed += PadChanged; Follow(context.Input!); }
         Kit.Sound = sound => _services.Audio.PlayUi(sound); if (Scripted) renderer.Quality = QualityOf(settings.Graphics, renderer); else ApplyDisplay();
@@ -147,6 +150,9 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (_hidden != _services.Pad.InUse) { _hidden = _services.Pad.InUse; mouse.Cursor.CursorMode = _hidden ? CursorMode.Hidden : CursorMode.Normal; }
     }
 
+    /// <summary>A few words over whatever screen comes next.</summary>
+    internal void Say(string text) => _notices.Add(text, Theme.Accent, 8);
+    internal IEnumerable<string> Said => _notices.Texts;
     /// <summary>Replaces the current screen before the next frame.</summary>
     internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
     internal void Exit() => loop.RequestExit();

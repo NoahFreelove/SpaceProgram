@@ -289,10 +289,12 @@ internal sealed partial class FlightScreen : IScreen
     {
         if (Companion is { } companion) { companion.QuickLoad(); return; }
         if (GameFlow.Saves.Find(SaveStore.QuickSave) is not { } entry) { Hud.Notify("There is no quicksave yet", Theme.Warning); return; }
-        if (GameFlow.TryRead(_services, GameFlow.Saves, entry, out var session) is { } problem) { Hud.Notify(problem, Theme.Danger); return; }
-        // The launch of this flight is not the launch of that one.
-        if (entry.Written != _quicksaved) { _launch = null; IsAnotherFlight = true; }
-        Resume(session!); Hud.Notify("Quicksave loaded", Theme.Good);
+        if (GameFlow.Load(_services, GameFlow.Saves, entry, Overlays, session =>
+        {
+            // The launch of this flight is not the launch of that one.
+            if (entry.Written != _quicksaved) { _launch = null; IsAnotherFlight = true; }
+            Resume(session); Hud.Notify("Quicksave loaded", Theme.Good);
+        }) is { } problem) Hud.Notify(problem, Theme.Danger);
     }
 
     // ---- ending a flight ------------------------------------------------

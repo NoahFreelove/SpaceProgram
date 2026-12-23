@@ -8,6 +8,8 @@ lists what could not be checked.
 not wait for the conditions under "What would change my mind". Its sandbox, limits and tests stand as written. Mods can no longer
 replace fonts (finding F1). Still open: the address for security reports.
 
+**Built.** Step 1, and since 2026-12-23 step 2. What it is like for players and authors is in [the modding guide](MODDING.md).
+
 ## Summary
 
 **Recommendation.** Keep mods as data, and make data able to do more. Do not run mod authors' C#, in any
@@ -277,6 +279,8 @@ credits too. *Size:* small. Changes in about ten existing files and one new test
 If you want the smallest useful piece first: fonts from core, `--no-mods` and the catch-all.
 
 ### Step 2. The player is in charge
+
+**Built 2026-12-23.** The one thing left out is version requirements on dependencies. Labels are *Content* for now; the one for scripts comes with them.
 
 - **On and off** for each mod. New mods start off.
 - **One file.** A mod can be installed from a zip. We read it entry by entry with limits, as
