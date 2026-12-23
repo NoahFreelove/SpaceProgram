@@ -14,8 +14,8 @@ namespace Game.Core.Flight;
 /// gets the new ones too, and whatever stands there is set down on them.
 /// </summary>
 /// <remarks>
-/// This is done for one change only: dune fields that had straight edges and now have the ones of <see cref="DuneShape.Ragged"/>.
-/// Ground that differs in anything else, because something came down there or a pad was put up, is left as the save has it.
+/// This is done for one change only: dune fields that had straight edges and are now drawn with <see cref="DuneShape.Ragged"/> ones.
+/// Ground that differs in anything but its dunes, because something came down there or a pad was put up, is left as the save has it.
 /// </remarks>
 internal static class NewGround
 {
@@ -25,23 +25,23 @@ internal static class NewGround
     /// <summary>The simulation with today's ground, or null if it has it already.</summary>
     internal static string? Of(WorldDefinition world, SaveGame.LoadResult loaded, string simulation)
     {
-        StarSystem? today = null; double time = loaded.Clock.CurrentSeconds; var changed = new Dictionary<string, double>(StringComparer.Ordinal);
+        StarSystem? today = null; double time = loaded.Clock.CurrentSeconds; var changed = new Dictionary<string, DuneShape>(StringComparer.Ordinal);
         foreach (var body in loaded.System.Bodies)
         {
-            if (body.Terrain?.Shape is not { Dunes: { Ragged: 0 } dunes } shape || body.Remade) continue;
+            if (body.Terrain?.Shape is not { Dunes.Ragged: 0 } shape || body.Remade) continue;
             if ((today ??= world.Build()).Bodies.FirstOrDefault(b => b.Name == body.Name)?.Terrain is not { Shape.Dunes: { Ragged: > 0 } drawn } fresh) continue;
-            if (Text(body.Terrain.Value with { Shape = shape with { Dunes = dunes with { Ragged = drawn.Ragged } } }) != Text(fresh)) continue;
-            if (!loaded.Controller.Vessels.Any(v => v.Mode == VesselMode.Physics && v.Parent == body && Height(v, time) < Low)) changed[body.Name] = drawn.Ragged;
+            if (Text(body.Terrain.Value with { Shape = shape with { Dunes = drawn } }) != Text(fresh)) continue;
+            if (!loaded.Controller.Vessels.Any(v => v.Mode == VesselMode.Physics && v.Parent == body && Height(v, time) < Low)) changed[body.Name] = drawn;
         }
         if (changed.Count == 0) return null; var root = JsonNode.Parse(simulation)!; Draw(root, changed); return root.ToJsonString();
     }
     private static string Text(in TerrainModel ground) => JsonSerializer.Serialize(ground);
     private static double Height(Vessel v, double time) { Vec3d at = v.ParentRelativeState(time).Position; return at.Length - v.Parent.SurfaceRadiusAt(v.Parent.Rotation?.ToBodyFixed(at, time) ?? at); }
-    private static void Draw(JsonNode? node, Dictionary<string, double> changed)
+    private static void Draw(JsonNode? node, Dictionary<string, DuneShape> changed)
     {
         if (node is JsonArray list) { foreach (var item in list) Draw(item, changed); return; }
         if (node is not JsonObject body) return;
-        if (body["Terrain"]?["Shape"]?["Dunes"] is JsonObject dunes && (string?)body["Name"] is { } name && changed.TryGetValue(name, out double ragged)) dunes["Ragged"] = ragged;
+        if (body["Terrain"]?["Shape"] is JsonObject shape && (string?)body["Name"] is { } name && changed.TryGetValue(name, out var dunes)) shape["Dunes"] = JsonSerializer.SerializeToNode(dunes);
         foreach (var (_, inner) in body) if (inner is JsonObject or JsonArray) Draw(inner, changed);
     }
 }
@@ -56,10 +56,11 @@ public sealed partial class FlightSession
     /// <summary>Sets down on the ground as it is now whatever stood on the ground as it was.</summary>
     private bool StandOnNewGround(StarSystem before)
     {
-        double time = Clock.CurrentSeconds; foreach (var body in System.Bodies) if (body.Terrain?.Shape?.Dunes?.Ragged != before[body.Name].Terrain?.Shape?.Dunes?.Ragged) Controller.ReseatLandedVessels(body);
+        double time = Clock.CurrentSeconds; bool Changed(CelestialBody body) => body.Terrain?.Shape?.Dunes != before[body.Name].Terrain?.Shape?.Dunes;
+        foreach (var body in System.Bodies) if (Changed(body)) Controller.ReseatLandedVessels(body);
         foreach (var craft in _crafts.Where(c => c.Vessel.Mode == VesselMode.Landed))
         {
-            var v = craft.Vessel; var body = v.Parent; var was = before[body.Name]; if (body.Terrain?.Shape?.Dunes?.Ragged == was.Terrain?.Shape?.Dunes?.Ragged) continue;
+            var v = craft.Vessel; var body = v.Parent; var was = before[body.Name]; if (!Changed(body)) continue;
             Vec3d spot = v.LandedBodyFixedPosition.Normalized(); if (StartSpots.IsWater(was, spot) != StartSpots.IsWater(body, spot)) return false;
             if (craft.Afloat) continue;
             // Turned with the ground, it rests on the same feet as before. What is left to rock into place does so here.

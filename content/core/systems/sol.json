@@ -85,7 +85,7 @@
             ],
             "mountains": { "beltScaleMeters": 560000, "coverage": 0.22, "scaleMeters": 38000, "heightMeters": 4700, "smallestMeters": 20 },
             "hills": { "scaleMeters": 15000, "heightMeters": 270, "smallestMeters": 1.5, "plains": 0.2, "gain": 0.5, "erosion": 10 },
-            "dunes": { "spacingMeters": 1500, "heightMeters": 70, "regionMeters": 260000, "coverage": 0.35, "minLatitude": 12, "maxLatitude": 38, "ragged": 1 },
+            "dunes": { "spacingMeters": 1500, "heightMeters": 70, "regionMeters": 420000, "coverage": 0.42, "minLatitude": 20, "maxLatitude": 42, "ragged": 1 },
             "canyons": { "scaleMeters": 170000, "widthMeters": 5000, "depthMeters": 900, "coverage": 0.12 },
             "polarCaps": { "latitude": 72, "thicknessMeters": 350 },
             "plateaus": [
