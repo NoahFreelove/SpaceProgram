@@ -54,6 +54,8 @@ public sealed class RunningScript
     /// <summary>The craft whose computer it runs on. Null for one that belongs to a mod and watches the flight as a whole.</summary>
     public string? Craft { get; internal set; }
     public ScriptState State { get; internal set; }
+    /// <summary>It has come to an end, one way or another.</summary>
+    public bool IsOver => Machine is null && State != ScriptState.Away;
     /// <summary>What it has printed last, and what has become of it.</summary>
     public IReadOnlyList<string> Lines => _lines;
     /// <summary>What went wrong, in one line, with the file and the line in it.</summary>

@@ -80,6 +80,7 @@ public static class GameInterface
         [
             new("name", Word, "", m => m.Text(m.T.VesselName)),
             new("mass", Kg, "", m => m.T.MassKg),
+            new("weight", N, "what the world here pulls it down with; `craft.weight / craft.max_thrust` is the throttle that carries it", m => m.T.MassKg * m.Body.GravitationalParameter / m.T.Position.LengthSquared),
             new("throttle", Share, "", m => m.T.Throttle),
             new("thrust", N, "of the engines now", m => m.T.ThrustNewtons),
             new("max_thrust", N, "of the engines at full throttle, at this height", m => m.T.MaxThrustNewtons),

@@ -34,7 +34,8 @@ internal sealed partial class FlightHud
         // Quiet until the pointer comes near: then the ring of modes is all there.
         bool near = services.Settings.Instruments == HowMuch.Full || Panels.Everything || Panels.Hands || Vector2.Distance(ImGuiNET.ImGui.GetIO().MousePos, center) < shell + 6; _ring += ((near ? 1 : 0) - _ring) * (1 - MathF.Exp(-_seconds * 12));
         var back = Canvas.Background; back.Disc(center, radius + 24, Theme.Color(new Vector4(.03f, .047f, .078f, .55f))); if (_ring > .02f) back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .7f * _ring)));
-        var guide = services.Settings.GuideMarks ? session.Guide : null;
+        // Advice is for the hand on the stick, and that is not there while a program flies.
+        var guide = services.Settings.GuideMarks && session.Computer.Pilot is null ? session.Guide : null;
         DrawBall(canvas, session, t, target, center, radius, guide); DrawDials(canvas, t, center, radius + 13, guide);
         DrawModes(canvas, session, t, target, center, radius + 39);
         Shut(Instrument.Ball, false); return (min.Y, limit, landing);
@@ -139,10 +140,10 @@ internal sealed partial class FlightHud
 
     private void DrawMode(Canvas canvas, FlightSession session, FlightTelemetry t, bool target, SasMode mode, Vector2 at)
     {
-        at = Canvas.Snap(at); bool on = session.Controls.Sas == mode, usable = CanHold(session, t, target, mode);
+        at = Canvas.Snap(at); var held = session.Controls.Sas; bool on = held == mode || held == SasMode.Course && mode == SasMode.Hold, usable = CanHold(session, t, target, mode);
         const float r = 13.5f; if (!usable && _ring < .02f) return;
         if (Kit.Hit("sas" + (int)mode, at - new Vector2(r), new(r * 2), out bool hovered, out float glow) && usable)
-            session.Controls.Sas = on ? SasMode.Off : mode;
+            session.Controls.Sas = held == mode ? SasMode.Off : mode;
         if (hovered) Kit.Tooltip(Describe(mode, usable), Title(mode));
         var color = Icons.ColorOf(Icons.Of(mode));
         canvas.Disc(at, r, Theme.Color(on ? Theme.Mix(new(.06f, .085f, .13f, 1), color, .3f) : new Vector4(.05f, .075f, .115f, .5f + .5f * _ring)));

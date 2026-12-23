@@ -1,0 +1,46 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Engine.Platform;
+using Game.Client.Flight;
+using Game.Client.Screens;
+using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Core.Scripts;
+
+namespace Game.Client.Capture;
+
+// The computer of the craft: its page, and what is on the screen while a program flies.
+internal static partial class CaptureScenes
+{
+    [CaptureGroup]
+    private static IEnumerable<CaptureScene> ProgramScenes()
+    {
+        void Hold(IScreen screen, int _) => ((FlightScreen)screen).FixedTick();
+        void Start(FlightScreen f, string id) => f.Session.Computer.Start(ScriptLibrary.Programs(f.Session.Content).First(p => p.Id == id));
+        void Own(GameServices s, string file, string text) { string folder = OwnPrograms.For(s).Folder; Directory.CreateDirectory(folder); File.WriteAllText(Path.Combine(folder, file), text); }
+        const string Hover = "-- Stays ten metres above the ground.\nship.hold(\"up\")\nwhile true do\n  local wrong = 10 - flight.hight\n  ship.throttle(craft.weight / craft.max_thrust + 0.1 * wrong)\n  wait(0.1)\nend\n";
+
+        yield return new("programs", s => Cockpit(s, "first-light", LaunchKind.Pad, f => f.Hud.ToggleDrawer(Drawer.Computer)), Hold);
+        yield return new("programs-flying", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), Hold);
+        // Nothing but the sign, which is how most of a flight like this looks.
+        yield return new("programs-sign", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 9000); }), Hold);
+        yield return new("programs-hand", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), (screen, i) => { if (i == 10) ((FlightScreen)screen).Session.Controls.Throttle *= .9; Hold(screen, i); });
+        yield return new("programs-wrong", s =>
+        {
+            Own(s, "hover.lua", Hover); Own(s, "burn-later.lua", "-- Burns in ten minutes, when nobody is looking.\n");
+            return Cockpit(s, "first-light", LaunchKind.Pad, f => { f.Hud.ToggleDrawer(Drawer.Computer); f.Hud.OpenProgram(f.Session, "hover.lua"); });
+        }, Hold);
+        yield return Played("programs-pad", s => StageFlight(s, LaunchKind.Pad, 0), PadPrograms);
+        var knock = new SampleMod("night-shift", "The Night Shift", "1.2.0", "Jo Kettle", "Somebody keeps you company on the dark side.",
+            ("scripts/night.json", """[ { "id": "night", "name": "The night shift", "starts": "EachFlight", "may": ["Speak", "Career"] }, { "id": "drift", "name": "Drift home", "may": ["Fly"] } ]"""), ("missions/night.json", "[]"));
+        yield return ModPage("mods-scripts", [Trolley, Seas], (folder, _) => { Install(folder, knock); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "night.lua"), "wait(1)"); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "drift.lua"), "wait(1)"); }, pick: "night-shift");
+    }
+
+    private static IEnumerable<object> PadPrograms(Hand h)
+    {
+        var t = new Thumbs(h); yield return h.Seconds(1); yield return t.Do(GameAction.PartList, 20); for (int i = 0; i < 3; i++) yield return t.Tap(PadButton.RightBumper); yield return t.Shot("page", 20);
+        yield return t.Choose("Start"); yield return t.Shot("started", 60); yield return h.Seconds(20); yield return t.Shot("flying", 5); yield return t.Choose("Stop"); yield return t.Shot("stopped", 20);
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
 using Engine.Core;
@@ -81,9 +82,11 @@ public sealed partial class FlightComputer
         var texts = new Dictionary<string, string?>(StringComparer.Ordinal); var read = program.Read;
         var script = new RunningScript(this, program with { Read = file => texts.TryGetValue(file, out string? known) ? known : texts[file] = read(file) }, craft) { Texts = texts }; _scripts.Add(script);
         if (craft is not null && _scripts.Count(s => s.Craft == craft && s.Machine is not null) >= MostPrograms) { Fail(script, $"{MostPrograms} programs are running already"); return script; }
-        try { script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); }
+        try { script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
         return script;
     }
+    /// <summary>One of a mod that watches every flight, from the top.</summary>
+    public void StartAgain(RunningScript script) { if (script.Craft is null && ScriptLibrary.Find(Session.Content, script.Program.Pack!, script.Program.Id) is { } program) Start(program, null); }
     public void Stop(RunningScript script)
     {
         if (script.Machine is null) return; if (Pilot == script) Release(); script.End(ScriptState.Stopped);
@@ -111,7 +114,7 @@ public sealed partial class FlightComputer
     {
         ulong hash = 14695981039346656037; foreach (char c in $"{program.Pack}/{program.Id}/{Session.World.Id}/{Session.Active.VesselName}/{Now}/{Career?.Seed}") hash = (hash ^ c) * 1099511628211; return (long)hash;
     }
-    private static Func<string, string?> FindModule(ScriptProgram program) => name => program.Read(name.Replace('.', '/') + ScriptLibrary.Extension);
+    private static Func<string, string?> FindModule(ScriptProgram program) => name => { try { return program.Read(name.Replace('.', '/') + ScriptLibrary.Extension); } catch (InvalidDataException) { return null; } };
 
     // ---- the controls
 

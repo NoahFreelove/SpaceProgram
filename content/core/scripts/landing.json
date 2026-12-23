@@ -1,6 +1,6 @@
 {
   "id": "landing",
   "name": "Landing without air",
-  "description": "From a low orbit down to the ground of a world that has no air.",
+  "description": "From a low orbit to the ground.",
   "may": ["Fly"]
 }

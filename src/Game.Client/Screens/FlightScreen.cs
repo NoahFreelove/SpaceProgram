@@ -247,6 +247,7 @@ internal sealed partial class FlightScreen : IScreen
             case GameAction.PreviousCraft: Session.SwitchCraft(-1); break;
             case GameAction.NextCraft: Session.SwitchCraft(1); break;
             case GameAction.PartList: Hud.ToggleDrawer(Drawer.Parts); break;
+            case GameAction.Computer: Hud.ToggleDrawer(Drawer.Computer); break;
             case GameAction.FlightLog: ShowSummary(); break;
             case GameAction.ShowEverything: Hud.Visible = true; Hud.Panels.Everything = !Hud.Panels.Everything; break;
             case GameAction.ToggleHud: Hud.Visible = !Hud.Visible; break;

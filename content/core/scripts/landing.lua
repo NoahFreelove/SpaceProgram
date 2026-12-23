@@ -29,7 +29,7 @@ end
 -- 3. Fall, and push against the way we are going whenever that is too fast.
 while not flight.landed do
   if flight.horizontal_speed > 0.5 then ship.hold("surface_retrograde") else ship.hold("up") end
-  local hover = body.gravity / craft.max_acceleration -- the throttle that carries our weight
+  local hover = craft.weight / craft.max_thrust -- the throttle that carries us
   local too_fast = flight.surface_speed - safe_speed()
   ship.throttle(hover + 2 * too_fast / craft.max_acceleration)
   if craft.stage_spent then ship.stage() end

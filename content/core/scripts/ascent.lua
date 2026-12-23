@@ -19,9 +19,8 @@ end
 -- 1. Up, and not too fast: a push of 1.9 times our weight is plenty.
 while (orbit.apoapsis or 0) < orbit_height do
   if craft.stage_spent then ship.stage() end
-  local weight = craft.mass * body.gravity
   local nearly_there = 0.05 + (orbit_height * 1.01 - (orbit.apoapsis or 0)) / 4000
-  ship.throttle(math.min(1.9 * weight / craft.max_thrust, nearly_there))
+  ship.throttle(math.min(1.9 * craft.weight / craft.max_thrust, nearly_there))
   ship.point(climb_angle(), heading)
   wait(0.1)
 end
