@@ -231,4 +231,17 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    /// <summary>Whoever opened the map for the first time saw a planet, and on two days of three his own craft was behind it.</summary>
+    [Fact]
+    public void TheFirstLookAtTheMapShowsWhereTheCraftIs()
+    {
+        using var probe = new ScreenProbe(capture: true);
+        for (int i = 0; i < 8; i++)
+        {
+            using var screen = new FlightScreen(probe.Services, TestWorld.Flight(LaunchKind.Orbit)); var session = screen.Session; session.RequestedWarp = 100; double until = session.Clock.CurrentSeconds + i * 240; while (session.Clock.CurrentSeconds < until) session.Tick();
+            probe.Frame(screen); screen.ToggleMap(); screen.Map.Frame(session); double now = session.Clock.CurrentSeconds; Engine.Core.Vec3d center = session.Vessel.Parent.AbsolutePosition(now), craft = session.Vessel.AbsolutePosition(now) - center, eye = screen.Map.Camera.State.WorldPosition - center;
+            var way = (craft - eye).Normalized(); double along = -Engine.Core.Vec3d.Dot(eye, way), miss = (eye + way * along).Length; Assert.True(along > (craft - eye).Length || miss > session.Vessel.Parent.Radius, $"Behind the planet after {i * 4} minutes.");
+        }
+    }
 }
