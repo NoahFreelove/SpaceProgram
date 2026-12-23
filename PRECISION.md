@@ -3912,4 +3912,15 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
   gives it in one tick: 0.0008 m/s on Terra. Slower than 0.05 m/s and 0.02 rad/s is slow. That says little on a small world, where one that is tipping over is slow too, so
   lying still means at most 0.1 s of the local pull in speed and 0.04 s/m times the pull in turning, for 100 ticks. If the centre of mass is beside all contacts
   it takes 500 ticks. One that is slow for 3,000 ticks rests in any case, as on the ground.
-- **Measured** with 160 landers dropped on landers, up to 3 m off centre and up to 69° tilted, on Luna, Rust, Terra and Pebble: all came to rest, 42 of them on top, after 4 to 74 s.
+- **Hulls that touch are solved together.** Each contact keeps the sum of what it has pushed, and in 12 rounds each corrects that sum up or down as the others take over
+  (never below zero, friction never above its share). Contacts up to 1 cm apart are in it as well, allowed to close by just that gap within the tick. Before, only
+  touching corners counted and none could take a push back: a capsule with a flat shield rocked on a flat roof from edge to edge for ever.
+- **Wheels let go of a craft that leans on another one**, unless somebody has a hand on the stick or an engine runs. Holding its attitude it stood on an edge for ever.
+- **Measured** with 320 craft dropped on others, up to 3 m off centre and up to 69° tilted, on Luna, Rust, Terra and Pebble: all came to rest, on average after 2 to 5 s (Pebble 25 to 30 s),
+  the last one after 60 s. Of 160 capsules on a flat cabin 81 stayed on top; of 160 landers on a lander none did, they slide off its round shoulders.
+- **In water** (§93) each hull floats on its own waterline and knows nothing of the others, so two that surface in the same place would lie in each other: by up to 1.2 m, measured. One that
+  has not settled gives way at 1.5 m/s in the direction in which the axes of the two hulls are nearest, and does not settle before they are clear. If the axes cross, one goes one way and
+  the other the other. Resting on a hull that swims is as above, once that hull has settled. It does not sink deeper under the load. Of 76 capsules dropped on hulls and on their own stage in the sea, all settled, none overlapped, and saves came back the same.
+- **On new ground** under an old save (§93), craft on the ground are seated first and turned with it; what lies on them keeps its place on their hull, to the last bit of a rotation, and is let down with them. If that
+  would make somebody fall over, or a craft lies across several hulls that moved differently, the old ground stays; spent stages simply fall.
+- **The green ring** needs a level place that is dry in the middle and at six points 15 m around it, and not a frozen sea.
