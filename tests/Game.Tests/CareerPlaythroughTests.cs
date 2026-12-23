@@ -43,7 +43,7 @@ public class CareerPlaythroughTests(ITestOutputHelper output)
     [InlineData("push-luna night-school ask-luna the-streets print-it-all open-the-gate we-went", 0)]
     [InlineData("empty-the-hut second-stove sell-the-table the-hill print-the-small-one send-them-home go-outside", 0)]
     [InlineData("go-and-meet-it three-masts ask-path the-streets print-it-all an-ordinary-shift it-will-miss", 0)]
-    [InlineData("push-luna umbrellas ask-luna the-streets", .8)] [InlineData("empty-the-hut three-masts sell-the-table the-hill", .8)]
+    [InlineData("push-luna umbrellas ask-luna the-streets", .8)] [InlineData("empty-the-hut three-masts sell-the-table sell-the-tables the-hill", .8)]
     public void ACareerCanBePlayedToTheEpilogue(string answer, double clumsiness) => PlayToTheEnd(answer.Split(' ')[0] + (clumsiness > 0 ? "-clumsy" : ""), answer, clumsiness, null);
 
     /// <summary>A career somebody has begun, perhaps with an older version, goes on to the end: set the second variable to a save, or to a folder of them.</summary>

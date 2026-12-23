@@ -77,7 +77,7 @@ internal sealed partial class CareerPlayer
         foreach (var m in C.ActiveMissions.Where(m => m.Choices.Count > 0).ToArray())
         {
             var open = m.Choices.Where(C.IsOpen).ToArray(); var wish = m.Choices.FirstOrDefault(c => _answers.Contains(c.Id)); bool keeps = C.DueDate(m) is null;
-            if (m.Id == "the-roof") wish = m.Choices[C.State.Funds < 150000 ? 0 : 1];
+            if (m.Id == "the-roof" && wish is null) wish = m.Choices.First(c => c.Id == (C.State.Funds < 150000 ? "sell-it" : "keep-it"));
             // What has no date on it is left until it can be had without going short of the next rocket. The rest is settled with what there is.
             if (wish is null || !open.Contains(wish) || keeps && !Spare(wish)) { if (keeps && m.Choices.Any(c => c.When is not null)) continue; wish = open.LastOrDefault(Spare) ?? open[^1]; }
             Write($"  DECIDES {m.Title}: {wish.Label}"); C.Choose(m.Id, wish.Id); Listen();

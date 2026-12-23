@@ -186,6 +186,9 @@
     { "speaker": "okafor", "text": "Alistair. Is any of this legal?" },
     { "speaker": "pemberton-ash", "text": "I have nineteen years' standing with the Treasury and I am told it takes them about six weeks to read a letter. We need five." },
     { "speaker": "varga", "text": "I take back everything I have said about you in the canteen. Most of it." } ] },
+  { "id": "choice-tables", "on": "choiceMade", "when": { "subject": "sell-the-tables" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "varga", "text": "Who insures the sea?" },
+    { "speaker": "pemberton-ash", "text": "Nobody, Mr. Varga. They insure everything that stands next to it." } ] },
   { "id": "choice-keep", "on": "choiceMade", "when": { "subject": "keep-it" }, "priority": 3, "once": true, "speaker": "varga", "say": [ "Good. I have a kettle plumbed in here that nobody knows about. Forget I said this." ] },
 
   { "id": "failed-heel", "on": "missionFailed", "when": { "subject": "the-heel" }, "priority": 3, "once": true, "speaker": "varga", "say": [ "No. It is too late to start now. I have done the sum with the good pencil and with the bad pencil. I am sorry. I would like to be by myself in the shed, and I would like somebody to come and knock in an hour." ] },
