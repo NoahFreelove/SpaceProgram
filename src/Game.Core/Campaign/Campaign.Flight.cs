@@ -127,7 +127,7 @@ public sealed partial class Campaign
         };
         foreach (string id in State.Flight.Crew) { var c = State.Crew[id]; c.Status = CrewStatus.Flying; c.Vessel = request.Name; c.Flights++; }
         foreach (var mission in ActiveMissions.Where(m => m.Root is not null)) AttemptFor(mission, request.Name);
-        Attach(session); Signal("flightBegan", request.Name); Drain();
+        session.Computer.Rest(); Attach(session); Signal("flightBegan", request.Name); Drain();
         return session;
     }
 
@@ -144,7 +144,7 @@ public sealed partial class Campaign
         State.Vessels.Remove(vessel); State.World = null; Regroup(session);
         State.Flight = left.Flight with { StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
         foreach (string id in State.Flight.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;
-        Attach(session);
+        session.Computer.Rest(); Attach(session);
         return session;
     }
 
@@ -152,8 +152,8 @@ public sealed partial class Campaign
 
     private void Attach(FlightSession session)
     {
-        if (_session is not null) _session.EventRaised -= OnFlightEvent;
-        _session = session; _incoming.Clear(); _lastClock = session.Clock.CurrentSeconds; session.EventRaised += OnFlightEvent;
+        if (_session is not null) { _session.EventRaised -= OnFlightEvent; _session.Computer.Career = null; }
+        _session = session; session.Computer.Career = this; _incoming.Clear(); _lastClock = session.Clock.CurrentSeconds; session.EventRaised += OnFlightEvent;
         _facts = new(session, Record, Content.Parts, State, Content.Home);
         // Whatever happened while nobody was flying is history by now, not news.
         _phases = session.Bodies.Events?.States.Select(s => s.Phase).ToArray() ?? [];
@@ -163,7 +163,7 @@ public sealed partial class Campaign
         CountCraters(session); _wasLanded = session.Telemetry.Mode == VesselMode.Landed; _wasAt = session.Vessel.Parent.Name;
         _wasAbove = session.Telemetry.AltitudeDatum > _facts.AtmosphereTop; Record.Bodies.Add(_wasAt);
     }
-    private void Detach() { if (_session is not null) _session.EventRaised -= OnFlightEvent; _session = null; _facts = null; _incoming.Clear(); _beside = null; State.Detour = null; }
+    private void Detach() { if (_session is not null) { _session.EventRaised -= OnFlightEvent; _session.Computer.Career = null; } _session = null; _facts = null; _incoming.Clear(); _beside = null; State.Detour = null; }
     private void OnFlightEvent(FlightEvent e) => _incoming.Add(e);
     private void Signal(string name, string subject = "", double magnitude = 0) => _facts!.Signals.Add(new(name, subject, magnitude, _facts.Body.Name));
     private void SignalOnce(string name, string subject = "", double magnitude = 0, string? key = null) { if (Record.Given.Add(key ?? name)) Signal(name, subject, magnitude); }

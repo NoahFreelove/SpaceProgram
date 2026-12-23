@@ -1,0 +1,6 @@
+{
+  "id": "ascent",
+  "name": "Ascent to orbit",
+  "description": "From the launch pad into a low, round orbit.",
+  "may": ["Fly"]
+}

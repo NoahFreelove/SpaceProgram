@@ -33,12 +33,20 @@ public sealed partial class FlightSession
         {
             SasMode.Prograde => Unit(velocity, .01), SasMode.Retrograde => Unit(-velocity, .01),
             SasMode.Normal => Unit(normal), SasMode.AntiNormal => Unit(-normal),
-            SasMode.RadialOut => radial, SasMode.RadialIn => -radial,
+            SasMode.RadialOut => radial, SasMode.RadialIn => -radial, SasMode.Course => Course(radial),
             SasMode.Maneuver => Telemetry.Orbit is { } o && Plan.NextBurnVector(o.Elements, Clock) is { } burn ? Unit(burn) : null,
             SasMode.Target => TargetState() is { } a ? Unit(a.Position - state.Position) : null,
             SasMode.AntiTarget => TargetState() is { } b ? Unit(state.Position - b.Position) : null,
             _ => null,
         };
+    }
+
+    /// <summary>Where the ordered course lies as seen from here.</summary>
+    private Vec3d Course(in Vec3d up)
+    {
+        Vec3d east = Vec3d.Cross(Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY, up); east = east.LengthSquared > 1e-12 ? east.Normalized() : Vec3d.UnitX;
+        double pitch = Controls.CoursePitch * Math.PI / 180, heading = Controls.CourseHeading * Math.PI / 180;
+        return (up * Math.Sin(pitch) + (Vec3d.Cross(up, east) * Math.Cos(heading) + east * Math.Sin(heading)) * Math.Cos(pitch)).Normalized();
     }
 
     /// <summary>The target's position and velocity relative to the craft's parent body, or null without a valid target.</summary>
@@ -126,8 +134,8 @@ public sealed partial class FlightSession
 
     private Vec3d Command(FlightCraft craft, in AttitudeState attitude, in InertiaTensor inertia, in Vec3d authority, in Vec3d disturbance, double dt)
     {
-        var stick = new Vec3d(Math.Clamp(Controls.Pitch, -1, 1), Math.Clamp(Controls.Roll, -1, 1), Math.Clamp(Controls.Yaw, -1, 1));
-        bool hands = Controls.HasRotationInput && double.IsFinite(stick.X + stick.Y + stick.Z);
+        var held = Hands; var stick = new Vec3d(Math.Clamp(held.X, -1, 1), Math.Clamp(held.Y, -1, 1), Math.Clamp(held.Z, -1, 1));
+        bool hands = held != Vec3d.Zero && double.IsFinite(stick.X + stick.Y + stick.Z);
         // Caught ports square the craft up by themselves; wheels that held on to the old attitude would only fight them.
         if (!hands && IsHeld(craft)) { _hold = null; return Vec3d.Zero; }
         if (Controls.Sas == SasMode.Off)

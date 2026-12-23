@@ -65,6 +65,8 @@ internal static class Universe
         var craft = Take(padWorld, "Vessels", "Name", name); var orbit = craft["Orbit"]!; orbit["Epoch"] = (double)orbit["Epoch"]! + (tick - pad.Clock.TickCount) * FlightSession.TickSeconds;
         Array(universe, "Vessels").Add(craft); var crafts = Array(before, "crafts"); crafts.Add(Take(root, "crafts", "vesselName", name));
         before.Remove("crafts"); root["crafts"] = crafts; root["startTick"] = tick;
+        // Scripts of mods go on from one flight to the next, and programs wait on the craft they were left on.
+        if (world is not null && !alone && before["computer"] is { } computer) { before.Remove("computer"); root["computer"] = computer; }
         return FlightSession.Load(content, Close(root, universe));
     }
 

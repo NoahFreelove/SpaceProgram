@@ -311,6 +311,11 @@ public sealed class ContentDatabase
         return list;
     }
 
+    private readonly ConcurrentDictionary<(string Pack, string Name), string?> _texts = new();
+    /// <summary>A text that a pack in use has besides its JSON, or null. It is read once, so that it stays the same while the game runs.</summary>
+    /// <param name="name">Inside the pack, with <c>/</c> between folders.</param>
+    internal string? TextOf(string pack, string name) => _texts.GetOrAdd((pack, name), at => Packs.FirstOrDefault(p => p.Manifest.Id == at.Pack)?.Files is { } files && files.Find(at.Name) is not null ? files.ReadText(at.Name) : null);
+
     /// <summary>Entries of a category in id order; empty when no pack defines any.</summary>
     public IReadOnlyCollection<ContentEntry> Entries(string category) =>
         _entries.TryGetValue(category, out var entries) ? entries.Values : [];
