@@ -18,7 +18,8 @@ public sealed partial class FlightSession
     private const int SaveVersion = 3, OldestReadable = 2;
     private sealed record CraftSnapshot(string VesselName, CraftBlueprint Blueprint, CraftState State, PartStatus[] Status, bool IsDebris, HullCondition Condition, bool GearDeployed,
         bool HasControl, bool Clamped, bool Afloat, bool Settled, int SettleTicks, Vec3d Topple, bool WasInAir, bool ReachedOrbit, bool HotWarned, bool StressWarned, bool Ignited,
-        Vec3d SunDirection, double Sunlight, PlannedManeuver[] Plan, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SunSeen[]? MoreSuns = null);
+        Vec3d SunDirection, double Sunlight, PlannedManeuver[] Plan, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SunSeen[]? MoreSuns = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FlightCraft.Contact? Touch = null);
     private sealed record Snapshot(int Version, string WorldId, string? EventSetId, string Simulation, CraftSnapshot[] Crafts, string Active,
         long StartTick, long RequestedWarp, bool Paused, double Throttle, SasMode Sas, SpeedFrame Frame, bool Rcs, bool Lights,
         PlannedManeuver[] Plan, string? Target, QuatD? Hold, bool Connected, double AntennaWatts, FlightHistory.Snapshot? History = null,
@@ -32,7 +33,7 @@ public sealed partial class FlightSession
     /// <summary>Exact snapshot: loading and saving again produces the same text.</summary>
     public string Save() => JsonSerializer.Serialize(new Snapshot(SaveVersion, World.Id, EventSetId, SaveGame.Save(System, Clock, Controller, Bodies),
         _crafts.Select(c => new CraftSnapshot(c.VesselName, c.Loadout.Assembly.Blueprint, c.Loadout.State, c.Loadout.Status, c.IsDebris, c.Condition, c.GearDeployed,
-            c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.StressWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray(), c.MoreSuns.Length > 0 ? c.MoreSuns : null)).ToArray(),
+            c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.StressWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray(), c.MoreSuns.Length > 0 ? c.MoreSuns : null, c.Touch)).ToArray(),
         Active.VesselName, StartTick, RequestedWarp, Paused, Controls.Throttle, Controls.Sas, Controls.Frame, Controls.Rcs, Controls.Lights, Plan.Nodes.ToArray(), Target,
         _hold, _connected, _antennaWatts, History.Save(), _company.Count > 0 ? _company.ToArray() : null, Transfer, _port, _targetPort, RequestedWarp == _autoWarp ? WarpTarget : null, Start,
         Controls.Sas == SasMode.Course ? [Controls.CoursePitch, Controls.CourseHeading] : null, _computer?.Save(), _blasts.Count > 0 ? _blasts.ToArray() : null), GameJson.Options);
@@ -70,12 +71,12 @@ public sealed partial class FlightSession
             {
                 Vessel = vessel, Condition = c.Condition, GearDeployed = c.GearDeployed, HasControl = c.HasControl, Clamped = c.Clamped, Afloat = c.Afloat, Settled = c.Settled,
                 SettleTicks = c.SettleTicks, Topple = c.Topple, WasInAir = c.WasInAir, ReachedOrbit = c.ReachedOrbit, HotWarned = c.HotWarned, StressWarned = c.StressWarned, Ignited = c.Ignited,
-                SunDirection = c.SunDirection, Sunlight = c.Sunlight, MoreSuns = c.MoreSuns ?? [], StoredPlan = c.Plan ?? [],
+                SunDirection = c.SunDirection, Sunlight = c.Sunlight, MoreSuns = c.MoreSuns ?? [], Touch = c.Touch, StoredPlan = c.Plan ?? [],
             };
             if (Math.Abs(vessel.MassKg - craft.Loadout.MassKg) > 1e-9 * (craft.Loadout.DryMassKg + craft.Loadout.FuelCapacityKg))
                 throw new InvalidDataException($"Fuel and vessel mass disagree for '{c.VesselName}'.");
             // Before anything floated, a craft stood on the water as on a floor.
-            if (craft.Afloat && vessel.Mode == VesselMode.Landed && !IsHeldByWater(vessel)) { craft.Settled = false; craft.SettleTicks = 0; }
+            if (craft.Afloat && vessel.Mode == VesselMode.Landed && vessel.RestsOn.Count == 0 && !IsHeldByWater(vessel)) { craft.Settled = false; craft.SettleTicks = 0; }
             _crafts.Add(craft);
         }
         Active = _crafts.SingleOrDefault(c => c.VesselName == s.Active) ?? throw new InvalidDataException("Save has no active craft.");

@@ -90,6 +90,15 @@ internal static partial class CaptureScenes
         }, Hold, 12);
         yield return Swims("capsule", 7, 8, new("pod", "command-S"), new("shield", "shield-S", "pod"), new("chute", "chute-S", "pod", DesignSocket.Top));
         yield return Swims("rocket", 20, 9, new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("t", "tank-S-long", "pod"), new("t2", "tank-S-long", "t"), new("e", "vacuum-S", "t2"));
+        // A capsule that let go of its last stage just before the water and came down on it.
+        yield return new("afloat-stage", s =>
+        {
+            var flight = Visiting(s, new("swimmer", "Swimmer", [new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("d", "decoupler-S", "pod"), new("t", "tank-S-short", "d")]), "Terra", 0, 139.2, 24); var v = flight.Vessel; var craft = flight.Active.Loadout;
+            craft.State = craft.State with { Tanks = [.. craft.State.Tanks.Select(x => x with { MassKg = 0 })] }; flight.Controller.SetMassProperties(v, craft.Mass()); flight.Controller.SwitchToPhysics(v); flight.Controller.MoveApart(v, null, flight.Telemetry.Up * 300);
+            QuatD upright = QuatD.FromToRotation(Vec3d.UnitY, flight.Telemetry.Up); flight.Controller.SetAttitude(v, upright, upright.Conjugate().Rotate(v.Parent.Rotation!.Value.AngularVelocity)); flight.Deploy("chute");
+            for (int i = 0; i < 9000 && flight.Telemetry.AltitudeTerrain > 60; i++) flight.Tick(); flight.Stage(); for (int i = 0; i < 3000; i++) flight.Tick();
+            var screen = new FlightScreen(s, flight); FromSun(screen, 130, 9, 10); return screen;
+        }, Hold, 12);
         yield return Landed("rust", "Rust", 9, 60, 28, 120);
         yield return Landed("rust-canyon", "Rust", -23.31, 108.37, -55, 255, 24, 3, compass: true);
         yield return Landed("rust-dunes", "Rust", -45.4, 112.6, -28, 80, 24, 3, compass: true);

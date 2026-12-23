@@ -10,15 +10,31 @@ public sealed partial class SimulationModeController
     public void SetGroundContactPoints(Vessel vessel, IReadOnlyList<Vec3d> points)
     {
         RequireRegistered(vessel); ArgumentNullException.ThrowIfNull(points);
+        Vec3d before = HullOrigin(vessel);
         vessel.SetGroundContactPointsInternal(points);
-        if (points.Count == 0 && vessel.Mode == VesselMode.Landed)
+        if (points.Count == 0 && vessel.Mode == VesselMode.Landed && vessel.RestsOn.Count == 0)
         {
             var direction = vessel.LandedBodyFixedPosition.Normalized();
             vessel.EnterLanded(direction * vessel.Parent.SurfaceRadiusAt(direction),
                 vessel.TouchdownSpeed, vessel.LandedBodyFixedOrientation);
         }
         else ReseatGround(vessel);
+        LetFallIfMoved(vessel, before);
         RescheduleTransition(vessel);
+    }
+    /// <summary>Moves a landed vessel over the surface, as a hull drifts in water, and seats it again where it gets to.
+    /// It keeps its attitude, so this is for metres and not for journeys. Tick-boundary operation.</summary>
+    /// <param name="offset">Metres, parent-inertial axes. What points up or down in it is lost.</param>
+    /// <exception cref="InvalidOperationException">The vessel is not landed, or lies on another one.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The offset is longer than 100 m or not finite.</exception>
+    public void Drift(Vessel vessel, in Vec3d offset)
+    {
+        RequireRegistered(vessel);
+        if (vessel.Mode != VesselMode.Landed || vessel.RestsOn.Count > 0) throw new InvalidOperationException($"'{vessel.Name}' does not stand on the surface, so it cannot drift over it.");
+        if (!(offset.Length <= 100)) throw new ArgumentOutOfRangeException(nameof(offset));
+        Vec3d before = HullOrigin(vessel), at = vessel.LandedBodyFixedPosition, moved = (at + (vessel.Parent.Rotation?.ToBodyFixed(offset, _clock.CurrentSeconds) ?? offset)).Normalized();
+        vessel.MoveLandedInternal(moved * (vessel.GroundContactPoints.Count > 0 ? at.Length : vessel.Parent.SurfaceRadiusAt(moved)));
+        ReseatGround(vessel); LetFallIfMoved(vessel, before); RescheduleTransition(vessel);
     }
     private static double GroundEntryRadius(Vessel vessel) => vessel.GroundContactPoints.Count == 0
         ? 0 : vessel.Parent.HighestSurfaceRadius + vessel.GroundContactExtent + vessel.CenterOfMass.Length + 1;
@@ -56,7 +72,7 @@ public sealed partial class SimulationModeController
     }
     private void ReseatGround(Vessel vessel)
     {
-        if (vessel.Mode != VesselMode.Landed || vessel.GroundContactPoints.Count == 0) return;
+        if (vessel.Mode != VesselMode.Landed || vessel.GroundContactPoints.Count == 0 || vessel.RestsOn.Count > 0) return;
         double time = _clock.CurrentSeconds;
         var state = vessel.ParentRelativeState(time);
         var orientation = vessel.ParentRelativeAttitude(time).Orientation;

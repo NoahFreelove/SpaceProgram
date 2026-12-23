@@ -135,7 +135,9 @@ public sealed partial class FlightSession
 
     // ---- touching ------------------------------------------------------
 
-    private readonly List<HullContact> _contacts = [];
+    private readonly List<HullContact> _contacts = [], _near = [];
+    /// <summary>A gap this small may close within a step, metres.</summary>
+    private const double NearlyTouching = .01;
 
     /// <summary>After a step: ports pull, hulls push.</summary>
     private void Mingle(double dt)
@@ -155,6 +157,7 @@ public sealed partial class FlightSession
                 if (a.Vessel.Mode == VesselMode.Landed) (a, b) = (b, a);
                 Bump(a, b, dt);
             }
+        ComeToRest();
     }
 
     /// <summary>Both hulls around the second one's centre of mass, the first moved by a vector.</summary>
@@ -196,31 +199,35 @@ public sealed partial class FlightSession
         { back = dt * (1 - (double)k / steps); var (hullA, hullB) = Place(a, b, drift * -back); HullShape.Meet(hullA, hullB, 0, _contacts); }
         if (_contacts.Count == 0) return;
         Vessel? free = two.Mode == VesselMode.Physics ? two : null; if (back > 0) Controller.MoveApart(one, free, drift * -back);
+        // What is about to touch counts too, or a craft would rock from one edge of a flat bottom to the other for ever.
+        var (nearA, nearB) = Place(a, b, Vec3d.Zero); _near.Clear(); HullShape.Meet(nearA, nearB, NearlyTouching, _near); if (_near.Count == 0) _near.AddRange(_contacts);
         Vec3d here = two.ParentRelativeState(time).Position, arm = one.ParentRelativeState(time).Position - here; double hardest = 0;
         HullContact worst = _contacts[0], deepest = _contacts[0];
         Vec3d Slip(in HullContact c) => one.PhysicsVelocity + Spin(one, c.Point - arm) - (free?.PhysicsVelocity ?? q.Velocity) - (free is null ? Vec3d.Zero
             : Spin(free, c.Point));
-        var wanted = new double[_contacts.Count];
-        for (int i = 0; i < wanted.Length; i++)
+        foreach (var c in _contacts)
         {
-            var c = _contacts[i]; Vec3d slip = Slip(c); double speed = Vec3d.Dot(slip, c.Normal); wanted[i] = speed < -.5 ? -Bounce * speed : 0;
+            Vec3d slip = Slip(c); double speed = Vec3d.Dot(slip, c.Normal); if (c.Depth > deepest.Depth) deepest = c;
             if (speed < 0) { double hit = -speed + Grip * (slip - c.Normal * speed).Length; if (hit > hardest) { hardest = hit; worst = c; } }
-            if (c.Depth > deepest.Depth) deepest = c;
         }
-        for (int round = 0; round < 8; round++)
+        // Every round corrects what the others did, back as well as forth, so that together they neither pull nor add speed.
+        var wanted = new double[_near.Count]; var pushed = new double[wanted.Length]; var held = new Vec3d[wanted.Length];
+        for (int i = 0; i < wanted.Length; i++)
+        { var c = _near[i]; double speed = Vec3d.Dot(Slip(c), c.Normal); wanted[i] = c.Depth < 0 ? c.Depth / dt : speed < -.5 ? -Bounce * speed : 0; }
+        for (int round = 0; round < 12; round++)
             for (int i = 0; i < wanted.Length; i++)
             {
-                var c = _contacts[i]; Vec3d slip = Slip(c); double speed = Vec3d.Dot(slip, c.Normal); if (speed >= wanted[i] - 1e-12) continue;
-                double push = (wanted[i] - speed) / Give(one, free, c.Point - arm, c.Point, c.Normal);
-                Vec3d impulse = c.Normal * push, along = slip - c.Normal * speed;
-                if (along.Length > 1e-9) { Vec3d way = along.Normalized(); impulse -= way * Math.Min(Grip * push,
-                    along.Length / Give(one, free, c.Point - arm, c.Point, way)); }
-                Controller.Push(one, free, impulse, here + c.Point);
+                var c = _near[i]; Vec3d slip = Slip(c); double push = Math.Max(0, pushed[i] + (wanted[i] - Vec3d.Dot(slip, c.Normal)) / Give(one, free, c.Point - arm, c.Point, c.Normal)), change = push - pushed[i];
+                pushed[i] = push; if (change != 0) Controller.Push(one, free, c.Normal * change, here + c.Point);
+                slip = Slip(c); Vec3d along = slip - c.Normal * Vec3d.Dot(slip, c.Normal); if (push <= 0 && held[i] == Vec3d.Zero || along.Length < 1e-9) continue;
+                Vec3d way = along.Normalized(), hold = held[i] - way * (along.Length / Give(one, free, c.Point - arm, c.Point, way)); if (hold.Length > Grip * push) hold *= Grip * push / hold.Length;
+                Controller.Push(one, free, hold - held[i], here + c.Point); held[i] = hold;
             }
         if (deepest.Depth > .002) Controller.MoveApart(one, free, deepest.Normal * (deepest.Depth - .002));
 
-        // Lying against each other is not a collision; only the first knock is.
-        if (hardest > .1 && !JustBumped(CompanyOf(a, b)))
+        // Lying against each other is not a collision, nor is the weight of one that lies on the ground; only the first knock is.
+        double weight = free is null ? 1.5 * dt * one.Parent.GravitationalParameter / p.Position.LengthSquared : 0; if (free is null) Knock(a, hardest);
+        if (hardest > .1 + weight && !JustBumped(CompanyOf(a, b)))
         {
             Note(new(a.VesselName, b.VesselName, TouchedAt: Clock.TickCount));
             var (subject, other) = b == Active ? (b, a) : (a, b);

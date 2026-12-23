@@ -3903,14 +3903,36 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
   The save keeps its old ground, and is asked again next time, if somebody flies lower than 5 km over it, or if anybody would fall over, lean more than 20° or change between land and water. The tests use saves written by the game before the change.
 - **Night in the clouds.** Clouds are reckoned in sunlight and multiplied by it at the end. Moonlight and starlight went in without being divided by it first, and came out eight times too bright. By day it was little: the clouds over the pad are now darker by at most 7 of 255.
 
-## §94 — Looking for the tick at which something begins (2026-12-23)
+## §94 — At rest on something that is not the ground (2026-12-23)
+
+- **A craft that lies on another one is LANDED where it is**, not set down on the terrain below it (`SimulationModeController.SettleOn`). Its place is body-fixed like
+  any other landed one, so it is the same number after any warp. It falls again, in PHYSICS, on the tick on which something it lies on takes off, is removed, is turned, or moves by
+  more than 1 mm; reseating on unchanged ground moves a craft by 1e-10 m. When a crater lowers the ground, it goes down by exactly as much as what is below it.
+- **When it lies still is a rule of the game.** Hulls that touch are pushed apart once a tick, so a craft at rest keeps moving at the scale of what gravity
+  gives it in one tick: 0.0008 m/s on Terra. Slower than 0.05 m/s and 0.02 rad/s is slow. That says little on a small world, where one that is tipping over is slow too, so
+  lying still means at most 0.1 s of the local pull in speed and 0.04 s/m times the pull in turning, for 100 ticks. If the centre of mass is beside all contacts
+  it takes 500 ticks. One that is slow for 3,000 ticks rests in any case, as on the ground.
+- **Hulls that touch are solved together.** Each contact keeps the sum of what it has pushed, and in 12 rounds each corrects that sum up or down as the others take over
+  (never below zero, friction never above its share). Contacts up to 1 cm apart are in it as well, allowed to close by just that gap within the tick. Before, only
+  touching corners counted and none could take a push back: a capsule with a flat shield rocked on a flat roof from edge to edge for ever.
+- **Wheels let go of a craft that leans on another one**, unless somebody has a hand on the stick or an engine runs. Holding its attitude it stood on an edge for ever.
+- **Measured** with 320 craft dropped on others, up to 3 m off centre and up to 69° tilted, on Luna, Rust, Terra and Pebble: all came to rest, on average after 2 to 5 s (Pebble 25 to 30 s),
+  the last one after 60 s. Of 160 capsules on a flat cabin 81 stayed on top; of 160 landers on a lander none did, they slide off its round shoulders.
+- **In water** (§93) each hull floats on its own waterline and knows nothing of the others, so two that surface in the same place would lie in each other: by up to 1.2 m, measured. One that
+  has not settled gives way at 1.5 m/s in the direction in which the axes of the two hulls are nearest, and does not settle before they are clear or its 40 s are over. If the axes cross, one goes one way and
+  the other the other. Resting on a hull that swims is as above, once that hull has settled. It does not sink deeper under the load. Of 76 capsules dropped on hulls and on their own stage in the sea, all settled, none overlapped, and saves came back the same.
+- **On new ground** under an old save (§93), craft on the ground are seated first and turned with it; what lies on them keeps its place on their hull, to the last bit of a rotation, and is let down with them. If that
+  would make somebody fall over, or a craft lies across several hulls that moved differently, the old ground stays; spent stages simply fall.
+- **The green ring** needs a level place that is dry in the middle and at six points 15 m around it, and not a frozen sea.
+
+## §95 — Looking for the tick at which something begins (2026-12-23)
 
 - **Back in strides that double.** `TrajectoryPredictor` finds an entry roughly and then steps back to its first tick. It did so by 256 ticks at a time. The rough hit can be late by a good part of the time a craft takes through
   the sphere, and the reach of a pair of suns is weeks wide: 347,667 looks for a hint 90 million ticks late, each of them Kepler's equation twice, some hundred times for one trip. A plan for a craft from outside did not come back within minutes.
   The strides now double (`TickSearch`), so a hint of any age costs fewer than 100 looks, and a plan from outside takes some 25 ms. The answer is the same tick as before; only where the first tick of all is already inside, it is 0 and no longer 1.
 - **A path from outside** (`OpenPath`) is written down as place and velocity at a distance, from the direction and speed it had between the stars. Its speed, lowest point and direction come out right to 1e-9.
 
-## §95 — A career in two systems: two clocks (2026-12-23)
+## §96 — A career in two systems: two clocks (2026-12-23)
 
 - **No clock runs across the gap.** A ship that leaves for the Kitchen is under way for three million years, 2.9e13 s. A double resolves 4 ms there, and at 7 km/s a craft would shake by nearly thirty metres. So the other system keeps
   its own clock (`CareerPlace`), which goes by its own epoch, and the years between are a number in a text. The time at home does not move while somebody flies there, and theirs does not while somebody flies at home.

@@ -9,8 +9,6 @@ namespace Game.Client.Flight;
 // The way down: drift, time to the ground, slope, when to brake and whether the parachute would survive.
 internal sealed partial class FlightHud
 {
-    private const double GentleSlope = 8, SteepSlope = 15;
-
     /// <summary>Sits on top of the altitude panel while the craft is on its way to the ground. Returns its top edge.</summary>
     private float? DrawLanding(FlightSession session, FlightTelemetry t, Vector2 bottomLeft, float width)
     {
@@ -37,7 +35,7 @@ internal sealed partial class FlightHud
         Kit.EndPanel(); return min.Y;
     }
     private static Vector4 SlopeColor(LandingReadout l) =>
-        l.Water ? Propellant : l.SlopeDegrees < GentleSlope ? Theme.Good : l.SlopeDegrees < SteepSlope ? Theme.Warning : Theme.Danger;
+        l.Water ? Propellant : l.SlopeDegrees < FlightSession.GentleSlope ? Theme.Good : l.SlopeDegrees < FlightSession.SteepSlope ? Theme.Warning : Theme.Danger;
 
     /// <summary>Seen from above with the pilot's right to the right: the needle shows which way the ground slides past.</summary>
     private static void DrawDrift(Canvas canvas, LandingReadout landing, Vector2 center, float radius)
