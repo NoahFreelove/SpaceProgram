@@ -90,11 +90,12 @@ internal static class Kit
 
     /// <summary>An invisible clickable region; draw whatever belongs there afterwards.</summary>
     /// <param name="minor">Something to read or a tab, and not what anybody comes here for.</param>
-    internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null, bool minor = false)
+    /// <param name="slides">Left and right change it, which <see cref="Focus.Slide"/> tells.</param>
+    internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null, bool minor = false, bool slides = false)
     {
         Note(id, min, size); ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size); hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        var focus = Focus.Item(id, ImGui.GetItemID(), min, size, tip: tip, minor: minor); hovered |= focus.On; clicked |= focus.Pressed;
+        var focus = Focus.Item(id, ImGui.GetItemID(), min, size, slides: slides, tip: tip, minor: minor); hovered |= focus.On; clicked |= focus.Pressed;
         glow = Hover(hovered || ImGui.IsItemFocused() && NavigationVisible); if (clicked) Sound?.Invoke(UiSound.Click);
         if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort)) Tooltip(tip);
         return clicked;

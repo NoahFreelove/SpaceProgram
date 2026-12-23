@@ -33,7 +33,8 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
     private bool _continued;
     internal override string Title => summary.Title;
     internal override Vector2 Size => new(page is null ? 900 : 1010, Math.Max(summary.Cause is null ? 450 : 520, page is null ? 0 : page.Height + 196));
-    internal override bool CloseButton => choices.Continue is not null;
+    internal override bool CloseButton => HasBack;
+    internal override bool HasBack => choices.Continue is not null;
     internal override void Closed() { if (!_continued) { _continued = true; choices.Continue?.Invoke(); } }
     internal override bool KeyDown(OverlayStack stack, Key key)
     {

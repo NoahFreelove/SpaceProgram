@@ -4,7 +4,7 @@
     "summary": "Photograph the company the Visitor keeps.",
     "briefing": [
       "It weighs half what Terra does and it's about as wide as a hair. I can't photograph a hair at four hundred million kilometres. But it's still got its flock, those fourteen specks, and I can count those.",
-      "I need a long exposure from high up, clear of Terra's glare. Get above two thousand kilometres, turn off anything that shines (U for the lamps), and open the shutter from the science panel (B)."
+      "I need a long exposure from high up, clear of Terra's glare. Get above two thousand kilometres, turn off anything that shines ({ToggleLights} for the lamps), and open the shutter from the science panel ({Programme})."
     ],
     "debrief": [ "Eleven. There were fourteen in the spring. And in the middle, where they're all going round, nothing. A really clean nothing. I had it printed the size of the wall, and I've had to ask people to stop touching the middle." ],
     "advance": { "funds": 5000 }, "reward": { "funds": 14000, "science": 90, "reputation": 8 },
@@ -81,7 +81,7 @@
     "summary": "Land on Luna's trailing side and listen to the ground.",
     "briefing": [
       "She goes round with one shoulder always in front. So there is always a back, and in the middle of the back, on the equator at ninety degrees east, is a flat place. I call it the Heel. That is where you push from.",
-      "But I will not bolt the biggest machine I ever made to a floor I have not knocked on. Take a seismometer. Land by the Heel, start it from the science panel (B), and let it listen. If she is cracked under there we would not be pushing her, we would be splitting her."
+      "But I will not bolt the biggest machine I ever made to a floor I have not knocked on. Take a seismometer. Land by the Heel, start it from the science panel ({Programme}), and let it listen. If she is cracked under there we would not be pushing her, we would be splitting her."
     ],
     "debrief": [ "Eleven kilometres down and not one crack. I have moored ships to worse. All right! Now I build it, and you find the money, and neither of us tells the other how it is going." ],
     "advance": { "funds": 12000 }, "reward": { "funds": 18000, "science": 60, "reputation": 6 },
@@ -261,14 +261,14 @@
     "summary": "Fly a probe right up to the Visitor before it reaches us.",
     "briefing": [
       "This is the one that costs what a building costs. It's a box about so big. It can feel a teacup move at a thousand kilometres, and there are two, because Varga dropped the first one and it was fine.",
-      "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty: a burn of about 1,800 metres per second, and one small correction halfway. The map (M) knows where it will be. I gave it the numbers.",
+      "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty: a burn of about 1,800 metres per second, and one small correction halfway. The map ({ToggleMap}) knows where it will be. I gave it the numbers.",
       "Get inside five thousand kilometres and take the gravity trace. Not closer than you need to. At that range it's just heavy. A lot nearer and it's, um, not a place any more."
     ],
     "variants": [
       { "when": { "flags": { "good-year": "masts", "weighed": "well" } }, "cost": 45000,
         "briefing": [
           "This was going to be the one that cost what a building costs. But we've got the masts, so the box doesn't have to know where it is, we can tell it. And Varga's still got the spring from the scales. So it's really just a box. Pemberton-Ash has asked me to say that again slowly.",
-          "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty, and plan it on the map (M) like a trip to Rust: a burn of about 1,800 metres per second, and one small correction halfway.",
+          "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty, and plan it on the map ({ToggleMap}) like a trip to Rust: a burn of about 1,800 metres per second, and one small correction halfway.",
           "Get inside five thousand kilometres and take the gravity trace. Not closer than you need to. At that range it's just heavy. A lot nearer and it's, um, not a place any more."
         ] },
       { "when": { "flags": { "good-year": "masts" } }, "cost": 70000,
@@ -289,7 +289,7 @@
     ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-met" }, { "type": "setFlag", "name": "window-flown" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
-    "estimate": { "deltaV": 5500, "hint": "In orbit, open the map, press ; and pick the Visitor: the planner knows the last day and offers the dates that are in time for it. The stock craft Long Letter has the legs. It goes by at ten kilometres a second, so have the science panel (B) open when it says \"Here it comes\"." }
+    "estimate": { "deltaV": 5500, "hint": "In orbit, open the map, press {PlanTrip} and pick the Visitor: the planner knows the last day and offers the dates that are in time for it. The stock craft Long Letter has the legs. It goes by at ten kilometres a second, so have the science panel ({Programme}) open when it says \"Here it comes\"." }
   },
 
   // The long wait. Every one of these may be left lying; none of them opens or closes anything else.
@@ -433,7 +433,7 @@
     "summary": "Be up there when it goes by.",
     "briefing": [
       "What we were going to do, we have done. The Visitor is keeping its own timeline and I have stopped trying to improve it.",
-      "Somebody should be up there with their eyes open when it comes. That is all. For once the mission is to look. Put a craft in low orbit, press the full stop to hurry the clock, and take a book. Or stay here with us. There are sandwiches."
+      "Somebody should be up there with their eyes open when it comes. That is all. For once the mission is to look. Put a craft in low orbit, press {WarpUp} to hurry the clock, and take a book. Or stay here with us. There are sandwiches."
     ],
     "variants": [
       { "when": { "flags": { "night": "home" } },

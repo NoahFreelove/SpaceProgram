@@ -133,7 +133,7 @@ internal sealed class PreflightOverlay(string name, IReadOnlyList<PreflightNote>
     }
 }
 
-/// <summary>Keys and mouse in the hangar.</summary>
+/// <summary>Keys and mouse in the hangar, or the buttons of a pad.</summary>
 internal sealed class HangarHelpOverlay : Overlay
 {
     private static readonly (string Input, string Does)[] Mouse =
@@ -144,14 +144,16 @@ internal sealed class HangarHelpOverlay : Overlay
             ("Shift + right drag", "Move the view up and down"), ("Scroll", "Zoom to the pointer"),
         ("Esc", "Let go, or open the menu"),
     ];
+    private static readonly PadPage[] Pages = [PadPage.Hangar, PadPage.HangarLeft, PadPage.Menus]; private int _page;
     internal override string Title => "Working in the hangar";
-    internal override Vector2 Size => new(860, 500);
+    internal override Vector2 Size => new(860, Focus.Shown ? 700 : 500);
     internal override bool KeyDown(OverlayStack stack, Key key)
     {
         if (stack.Services.Keys.ActionFor(key) != GameAction.Help) return false; stack.Pop(); return true;
     }
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
+        if (Focus.Shown) { PadPicture.DrawPages(stack.Services.Pad, canvas, min, size, Pages, ref _page); return; }
         float half = (size.X - 48) / 2, y = min.Y; Kit.Caption(canvas, new(min.X, y + 6), half, "Mouse"); y += 28;
         foreach (var (input, does) in Mouse)
         {

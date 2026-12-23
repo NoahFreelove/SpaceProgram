@@ -71,7 +71,7 @@ public class InterfaceTests
     [Fact]
     public void HintsNameRealActions()
     {
-        foreach (var hint in TestWorld.Content.All<CoachHint>("hints")) foreach (Match token in Regex.Matches(hint.Text, @"\{(\w+)\}")) Assert.True(Enum.TryParse<GameAction>(token.Groups[1].Value, out _), $"{hint.Id}: {token.Value}");
+        foreach (var hint in TestWorld.Content.All<CoachHint>("hints")) foreach (Match token in Regex.Matches(hint.Text, @"\{(\w+)\}")) Assert.True(Enum.TryParse<GameAction>(token.Groups[1].Value, out _) || KeyMap.Gestures.ContainsKey(token.Groups[1].Value), $"{hint.Id}: {token.Value}");
     }
 
     [Fact]

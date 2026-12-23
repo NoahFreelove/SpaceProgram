@@ -13,7 +13,7 @@
     "advance": { "funds": 12000 }, "reward": { "funds": 28000, "science": 90, "reputation": 14 },
     "objectives": [ { "type": "reach", "body": "Rust", "within": 5000000 } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Rust", "text": "Take the picture" }, "reward": { "science": 20, "reputation": 3 } } ],
-    "estimate": { "deltaV": 4800, "hint": "In orbit, press ; on the map and pick Rust. The planner shows when the trip is cheap, about 1,100 m/s, and waiting for a good day is most of the skill. A few days out it asks for a second, small burn. Bring something to charge the batteries." }
+    "estimate": { "deltaV": 4800, "hint": "In orbit, press {PlanTrip} on the map and pick Rust. The planner shows when the trip is cheap, about 1,100 m/s, and waiting for a good day is most of the skill. A few days out it asks for a second, small burn. Bring something to charge the batteries." }
   },
   {
     "id": "the-leak", "title": "The Leak", "kind": "Story", "act": 3, "order": 15, "giver": "pemberton-ash", "autoAccept": true,
@@ -76,7 +76,7 @@
           { "type": "altitude", "max": 15000, "body": "Veil" }, { "type": "proximity", "to": "vessel", "maxDistance": 25000000 } ] },
         "reward": { "funds": 8000, "science": 40, "reputation": 5 }, "actions": [ { "type": "setFlag", "name": "veil", "value": "heard" } ] }
     ],
-    "estimate": { "deltaV": 7000, "hint": "Plumb Line does it in two halves. The planner (; on the map) knows the way, about 1,200 m/s. Stop in orbit 200 km up, lower Pe to 30 km, and let the stone go with Space. Then ] takes you to the ship: burn prograde until its Pe is out of the air. ] again, and ride the stone down, tail first, parachute out below 50 km. One craft on its own can still do it by spending all it has against its motion." }
+    "estimate": { "deltaV": 7000, "hint": "Plumb Line does it in two halves. The planner ({PlanTrip} on the map) knows the way, about 1,200 m/s. Stop in orbit 200 km up, lower Pe to 30 km, and let the stone go with {Stage}. Then {NextCraft} takes you to the ship: burn prograde until its Pe is out of the air. {NextCraft} again, and ride the stone down, tail first, parachute out below 50 km. One craft on its own can still do it by spending all it has against its motion." }
   },
   {
     "id": "combed-sand", "title": "Combed Sand", "kind": "Story", "act": 3, "order": 30, "giver": "adeyemi",
@@ -90,7 +90,7 @@
     "advance": { "funds": 14000 }, "reward": { "funds": 34000, "science": 130, "reputation": 16 },
     "objectives": [ { "type": "land", "body": "Rust", "maxSpeed": 12 } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Rust", "situation": "landed", "text": "Photograph the ground beside it" }, "reward": { "science": 30 } } ],
-    "estimate": { "deltaV": 5900, "hint": "What air there is will slow you, and then it will run out of ideas at about the worst moment. Open the parachute anyway (C), and finish on the engine. The stock craft Sandpiper was drawn for this." }
+    "estimate": { "deltaV": 5900, "hint": "What air there is will slow you, and then it will run out of ideas at about the worst moment. Open the parachute anyway ({DeployParachutes}), and finish on the engine. The stock craft Sandpiper was drawn for this." }
   },
   {
     "id": "forty-one-seconds", "title": "Forty-One Seconds", "kind": "Program", "act": 3, "order": 40, "giver": "halloran",
@@ -105,7 +105,7 @@
     "advance": { "funds": 14000 }, "reward": { "funds": 20000, "science": 140, "reputation": 12 },
     "objectives": [ { "type": "reach", "body": "Cinder", "within": 10000000 } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "gravity-trace", "body": "Cinder", "text": "Record a gravity trace on the way past" }, "reward": { "science": 30 } } ],
-    "estimate": { "deltaV": 5900, "hint": "From an orbit of Veil it costs 1,400 to 2,400 m/s, depending on how long you care to wait, and the planner (; on the map) knows the days. The observatory lists what is out there and gives you its controls. From Terra it takes a new craft and a good deal more: falling towards the Sun is not free, and Cinder's path is tilted." }
+    "estimate": { "deltaV": 5900, "hint": "From an orbit of Veil it costs 1,400 to 2,400 m/s, depending on how long you care to wait, and the planner ({PlanTrip} on the map) knows the days. The observatory lists what is out there and gives you its controls. From Terra it takes a new craft and a good deal more: falling towards the Sun is not free, and Cinder's path is tilted." }
   },
   {
     "id": "one-long-table", "title": "One Long Table", "kind": "Story", "act": 3, "order": 45, "giver": "halloran", "autoAccept": true,
@@ -149,7 +149,7 @@
     "objectives": [ { "type": "reach", "body": "Goliath" }, { "type": "orbit", "body": "Goliath", "text": "Stay: enter orbit" } ],
     "bonus": [ { "objective": { "type": "together", "text": "Be in orbit with 1,000 m/s still in the tanks", "of": [
         { "type": "orbit", "body": "Goliath" }, { "type": "measure", "field": "deltaV", "min": 1000 } ] }, "reward": { "funds": 9000, "science": 30, "reputation": 2 } } ],
-    "estimate": { "deltaV": 6000, "hint": "About 2,000 m/s from low orbit on a good day, which the planner (; on the map) will find, and then patience. Pass him low, some 1,000 km up: there a burn of 300 m/s against your motion is enough to be caught, and 900 more pulls the far end in. Panels are no use out there; take a generator and a dish. The stock craft Long Letter has both." }
+    "estimate": { "deltaV": 6000, "hint": "About 2,000 m/s from low orbit on a good day, which the planner ({PlanTrip} on the map) will find, and then patience. Pass him low, some 1,000 km up: there a burn of 300 m/s against your motion is enough to be caught, and 900 more pulls the far end in. Panels are no use out there; take a generator and a dish. The stock craft Long Letter has both." }
   },
   {
     "id": "three-small-worlds", "title": "Three Small Worlds", "kind": "Program", "act": 3, "order": 60, "giver": "adeyemi", "acrossFlights": true,
@@ -211,7 +211,7 @@
     "advance": { "funds": 6000 }, "reward": { "funds": 12000, "science": 120, "reputation": 8 },
     "objectives": [ { "type": "reach", "body": "Crumb", "within": 500000 } ],
     "onComplete": [ { "type": "setFlag", "name": "crumb" } ],
-    "estimate": { "deltaV": 6400, "hint": "From an orbit round Goliath it is 400 to 800 m/s and a few days, depending on where everything is: the planner (; on the map) treats Crumb as the moon it is. Mind the gravel." }
+    "estimate": { "deltaV": 6400, "hint": "From an orbit round Goliath it is 400 to 800 m/s and a few days, depending on where everything is: the planner ({PlanTrip} on the map) treats Crumb as the moon it is. Mind the gravel." }
   },
   {
     "id": "past-the-last-light", "title": "Past the Last Light", "kind": "Story", "act": 3, "order": 80, "giver": "halloran",
@@ -242,6 +242,6 @@
         { "type": "reach", "body": "Sable" }, { "type": "carry", "part": { "is": { "id": "balance" } }, "name": "the Kitchen Scales" } ] },
         "reward": { "funds": 24000, "science": 90, "reputation": 8 }, "actions": [ { "type": "setFlag", "name": "weighed", "value": "well" } ] } ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-weighed" }, { "type": "setAct", "amount": 4 } ],
-    "estimate": { "deltaV": 6000, "hint": "Steelyard goes up first and waits in a low orbit. Clydesdale finds her, docks nose to nose, and burns for both when the planner (; on the map) says: about 2,240 m/s, which is all she has. Then undock, take Steelyard's controls (]) and correct the aim on the way. One very large rocket can do it alone. So can a Long Letter, without the scales." }
+    "estimate": { "deltaV": 6000, "hint": "Steelyard goes up first and waits in a low orbit. Clydesdale finds her, docks nose to nose, and burns for both when the planner ({PlanTrip} on the map) says: about 2,240 m/s, which is all she has. Then undock, take Steelyard's controls ({NextCraft}) and correct the aim on the way. One very large rocket can do it alone. So can a Long Letter, without the scales." }
   }
 ]

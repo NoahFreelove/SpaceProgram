@@ -107,7 +107,7 @@ internal sealed partial class FlightHud
             "Turns this craft so that the two ports look at each other, and keeps it so")) session.Controls.Sas = facing ? SasMode.Hold : SasMode.Dock;
         if (others)
         {
-            ImGui.SetCursorScreenPos(new(min.X + 20 + w, y)); string tip = $"Another door of {d.Craft} ({KeyOf(GameAction.NextPort)}). You can also click the port itself";
+            ImGui.SetCursorScreenPos(new(min.X + 20 + w, y)); string tip = $"Another door of {d.Craft} ({KeyOf(GameAction.NextPort)}).{(Focus.Shown ? "" : " You can also click the port itself")}";
             if (Kit.Button("Next port", new(w, 27), tip: tip)) session.NextTargetPort();
         }
         Kit.EndPanel(); return min.Y;
@@ -295,7 +295,7 @@ internal sealed partial class FlightHud
         var (at, facing) = FrameOf(session, whose, now);
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         Outline(canvas, view, whose.Loadout, under, at, facing, fits ? Theme.Target : Theme.Text with { W = .45f });
-        Kit.Tooltip(port ? fits ? "Click to dock here" : "Nothing aboard fits this one" : $"Click to target {whose.VesselName}", port ? under.Definition.Name
+        Kit.Tooltip(port ? fits ? "Dock here" : "Nothing aboard fits this one" : $"Make {whose.VesselName} the target", port ? under.Definition.Name
             : whose.VesselName);
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) session.SelectTarget(whose.VesselName, fits ? under.Id : null);
         return true;

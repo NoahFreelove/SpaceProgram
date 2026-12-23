@@ -271,10 +271,12 @@ internal sealed partial class MapView : IDisposable
         {
             var spot = Spot(o.DepartureSeconds, o.Window?.TotalDeltaV ?? least); bool on = o == option; canvas.Disc(spot, on ? 5 : 3.2f, Theme.Color(on ? Theme.Accent : ReachColor(plan, o, session)));
         }
-        if (Kit.Hit("dates", at, new(w, height), out bool over, out _) && plan.Options.MinBy(o => Math.Abs(Spot(o.DepartureSeconds, 0).X - ImGui.GetIO().MousePos.X)) is { } picked) _chosen = picked.DepartureSeconds;
+        if (Kit.Hit("dates", at, new(w, height), out bool over, out _, slides: true) && !Ui.Focus.Shown && plan.Options.MinBy(o => Math.Abs(Spot(o.DepartureSeconds, 0).X - ImGui.GetIO().MousePos.X)) is { } picked) _chosen = picked.DepartureSeconds;
+        if (Ui.Focus.Slide(ImGui.GetItemID()) is var step and not 0)
+        { var days = plan.Options.OrderBy(o => o.DepartureSeconds).ToList(); _chosen = days[Math.Clamp(days.FindIndex(o => o == option) + step, 0, days.Count - 1)].DepartureSeconds; }
         if (over)
         {
-            double when = from + span * Math.Clamp((ImGui.GetIO().MousePos.X - at.X) / w, 0, 1); var c = costs.MinBy(k => Math.Abs(k.DepartureSeconds - when));
+            double when = from + span * Math.Clamp(((Ui.Focus.Shown ? Spot(option.DepartureSeconds, 0).X : ImGui.GetIO().MousePos.X) - at.X) / w, 0, 1); var c = costs.MinBy(k => Math.Abs(k.DepartureSeconds - when));
             Kit.Tooltip(double.IsFinite(c.DeltaV) ? $"{Format.DeltaV(c.DeltaV)} to get there{(plan.Arrival == TripArrival.Pass ? "" : " and stop")}" : "No way there", Capital(_hud!.CalendarOf(session).Day(c.DepartureSeconds)));
         }
         return at.Y + height + 5;

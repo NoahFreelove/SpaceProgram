@@ -23,7 +23,7 @@ internal sealed partial class MapView
     /// <summary>Draws every node and its handles. Returns true while the mouse belongs to one of them.</summary>
     private bool DrawNodes(Canvas canvas, MapProjection view, FlightSession session, double now, bool free)
     {
-        var io = ImGui.GetIO(); bool busy = false; if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) { _grab = -1; _moving = false; }
+        var io = ImGui.GetIO(); bool busy = OnHandle = false; if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) { _grab = -1; _moving = false; }
         if (_plan is null) return false;
         for (int i = 0; i < Math.Min(session.Plan.Nodes.Count, _plan.NodeLegs.Count); i++)
         {
@@ -46,14 +46,14 @@ internal sealed partial class MapView
                 if (over && hot >= 0 && (io.MousePos - at).Length() < 11) hot = -1;
                 if (hot >= 0)
                 {
-                    busy = true; ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    busy = OnHandle = true; ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                     if (_grab < 0 && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _grab = hot; services.Audio.PlayUi(UiSound.Click); }
-                    double change = io.MouseWheel != 0 ? Math.Sign(io.MouseWheel) * Steps[_step] : 0;
+                    double change = Math.Sign(io.MouseWheel + _notch) * Steps[_step]; _notch = 0;
                     if (_grab >= 0)
                         change += ManeuverGizmo.Rate(ManeuverGizmo.Pull(io.MousePos, at,
                             handles[_grab / 2] * (_grab % 2 == 0 ? 1 : -1))) * io.DeltaTime;
                     if (change != 0) Edit(session, node with { DeltaVPnr = ManeuverGizmo.Adjust(node.DeltaVPnr, hot, change) });
-                    if (_grab < 0) Kit.Tooltip($"Drag to change, or scroll for {Steps[_step]:0.#} m/s steps", HandleNames[hot]);
+                    if (_grab < 0) Kit.Tooltip(services.Keys.Expand("{Hold} to change, or {notch} for ") + $"{Steps[_step]:0.#} m/s steps", HandleNames[hot]);
                 }
                 for (int h = 0; h < 6; h++)
                 {
@@ -183,7 +183,7 @@ internal sealed partial class MapView
             if (!_picked.StartsWith("body:", StringComparison.Ordinal) && !_picked.StartsWith("craft:", StringComparison.Ordinal)) _picked = null;
             return;
         }
-        var lines = mark.Detail.Split('\n').Where(l => !l.StartsWith("Double-click", StringComparison.Ordinal)).ToArray();
+        var lines = mark.Detail.Split('\n');
         bool meet = mark.Object is { } it && session.Crafts.Any(c => c.VesselName == it && c != session.Active && !c.IsDebris);
         var size = new Vector2(224, 46 + lines.Length * 17 + 40 + (meet ? 34 : 0)); var screen = ImGui.GetIO().DisplaySize;
         var min = mark.At + new Vector2(18, 16); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18;

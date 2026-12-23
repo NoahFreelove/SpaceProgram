@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Engine.Core;
+using Engine.Platform;
 using Engine.Sim;
 using Game.Client.Audio;
 using Game.Client.Ui;
@@ -48,6 +49,10 @@ internal sealed partial class MapView(GameServices services)
         var names = new List<string> { session.Vessel.Parent.Name, session.Active.VesselName }; if (session.Target is { } target) names.Add(target);
         names.AddRange(session.System.Bodies.Select(b => b.Name)); names = names.Distinct().ToList(); FocusOn(session, names[(names.IndexOf(Focus ?? names[0]) + 1) % names.Count]);
     }
+    /// <summary>The pointer is on a handle of a burn, which a wheel or a step of the cross moves by one notch.</summary>
+    internal bool OnHandle { get; private set; }
+    internal void Notch(int by) => _notch = by;
+    private int _notch;
     internal void Scroll(float notches) => _goal = Math.Clamp((_goal > 0 ? _goal : Camera.Distance) * Math.Pow(1.25, -notches), 500, 1e13);
     internal void Turn(IMouse mouse, bool allowed) => Camera.Update(mouse, allowed, services.Settings);
 
@@ -111,7 +116,7 @@ internal sealed partial class MapView(GameServices services)
         foreach (var m in _marks) { float d = (m.At - mouse).Length() - (m.Object is null ? 0 : 2); if (d < best) { best = d; hit = m; } }
         if (hit is not null)
         {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); canvas.Ring(hit.At, 11, Theme.Color(hit.Color, .8f), 1.4f); if (_picked != hit.Key) Kit.Tooltip(hit.Detail, hit.Title);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); canvas.Ring(hit.At, 11, Theme.Color(hit.Color, .8f), 1.4f); if (_picked != hit.Key) Kit.Tooltip(hit.Detail + (hit.Object is null ? "" : "\n" + services.Keys.Expand("{Twice} to focus")), hit.Title);
             if (hit.Object is not null && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) { FocusOn(session, hit.Object); _picked = null; services.Audio.PlayUi(UiSound.Confirm); }
             else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _picked = _picked == hit.Key ? null : hit.Key; if (_picked is not null) Lead("card", true); services.Audio.PlayUi(UiSound.Click); }
             return;
@@ -123,7 +128,7 @@ internal sealed partial class MapView(GameServices services)
             {
                 var path = new ConicPath(leg.Leg.Elements); long first = Math.Max(session.Clock.TickCount + 1, leg.StartTick + 1), tick = ManeuverGizmo.TickAt(path, anomaly, first, first, leg.EndTick - 1, session.Clock); double time = session.Clock.ToSeconds(new(tick));
                 canvas.Disc(at, 5, Theme.Color(Theme.Accent)); canvas.Ring(at, 9, Theme.Color(Theme.Accent, .7f), 1.4f); ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Kit.Tooltip($"{Format.Distance(path.At(path.AnomalyAt(time)).Length - leg.Body.Radius)} up, in {_hud?.CalendarOf(session).Duration(time - now)}", "Click to plan a burn here");
+                Kit.Tooltip($"{Format.Distance(path.At(path.AnomalyAt(time)).Length - leg.Body.Radius)} up, in {_hud?.CalendarOf(session).Duration(time - now)}", $"{services.Keys.Say("Click", PadButton.South)} to plan a burn here");
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { var node = new PlannedManeuver(tick, Vec3d.Zero); session.Plan.Add(node); _node = session.Plan.Nodes.ToList().IndexOf(node); _picked = null; Lead("node", true); services.Audio.PlayUi(UiSound.Confirm); }
                 return;
             }
@@ -176,7 +181,7 @@ internal sealed partial class MapView(GameServices services)
             if (_solids.Any(s => s.Center != c && OrbitLines.Hidden(c, s.Center, s.Radius))) continue;
             bool target = body.Name == session.Target; var color = target ? Theme.Target : body.Parent is null ? new Vector4(1, .87f, .55f, 1) : Theme.Text; if (radius is > 5 and < 600) Limb(canvas, view, c, body.Radius, Theme.Color(color, .16f)); if (Visuals.WorldEventVisuals.IsDark(body)) canvas.Ring(at, 7, Theme.Color(Theme.Danger), 1.6f); else if (radius < 5) canvas.Disc(at, body.Parent is null ? 5 : 3.5f, Theme.Color(color));
             if (target) Icons.Draw(canvas, Icon.Target, at, Math.Max(13, radius + 9), Theme.Color(Theme.Target), 1.6f);
-            var orbit = body.Orbit; string detail = $"{Format.Distance((world - own).Length)} away" + (orbit is { } e ? $"\nPeriod {calendar.Duration(e.Period)}" : "") + (body.Atmosphere is null ? "" : "\nHas an atmosphere") + "\nDouble-click to focus";
+            var orbit = body.Orbit; string detail = $"{Format.Distance((world - own).Length)} away" + (orbit is { } e ? $"\nPeriod {calendar.Duration(e.Period)}" : "") + (body.Atmosphere is null ? "" : "\nHas an atmosphere") ;
             _marks.Add(new("body:" + body.Name, at, body.Name, detail, color, Object: body.Name)); if (radius < view.Size.Y) Tag(canvas, radius > 13 ? at + new Vector2(0, radius) : at, body.Name, color, radius > 13);
         }
         foreach (var craft in session.Crafts)
@@ -185,7 +190,7 @@ internal sealed partial class MapView(GameServices services)
             var vessel = session.VesselOf(craft); if (!view.TryProject(vessel.AbsolutePosition(now), out var at) || !view.OnScreen(at, 20)) continue;
             bool active = craft == session.Active, target = craft.VesselName == session.Target; var color = active ? Theme.Good : target ? Theme.Target : Theme.Dim; bool hidden = _solids.Any(s => OrbitLines.Hidden(view.ToCamera(vessel.AbsolutePosition(now)), s.Center, s.Radius)); float opacity = hidden ? .35f : 1;
             canvas.Diamond(at, 7.5f, Theme.Color(new Vector4(.01f, .02f, .03f, .8f * opacity))); canvas.Diamond(at, 5.5f, Theme.Color(color, opacity)); if (active) canvas.DiamondOutline(at, 10, Theme.Color(color, opacity * .7f), 1.3f);
-            _marks.Add(new("craft:" + craft.VesselName, at, craft.VesselName, active ? "Your craft\nDouble-click to focus" : $"{Format.Distance((vessel.AbsolutePosition(now) - own).Length)} away", color, Object: craft.VesselName)); if (active || target) Tag(canvas, at, craft.VesselName, color with { W = opacity }, false);
+            _marks.Add(new("craft:" + craft.VesselName, at, craft.VesselName, active ? "Your craft" : $"{Format.Distance((vessel.AbsolutePosition(now) - own).Length)} away", color, Object: craft.VesselName)); if (active || target) Tag(canvas, at, craft.VesselName, color with { W = opacity }, false);
         }
     }
 

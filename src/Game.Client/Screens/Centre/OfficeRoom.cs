@@ -237,7 +237,7 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
             {
                 var m = Campaign.Find(id)!;
                 letters.Add(new(id, m.Title, Career.Day(done.TimeSeconds), m.Giver,
-                    [.. m.Briefing.Select(b => ((string?)null, b)), .. m.Debrief.Select(d => ((string?)m.Giver, d))]));
+                    [.. m.Briefing.Select(b => ((string?)null, Services.Keys.Expand(b))), .. m.Debrief.Select(d => ((string?)m.Giver, d))]));
             }
             if (Campaign.Content.Texts.ContainsKey($"act-{act}"))
             {

@@ -33,7 +33,9 @@ internal sealed partial class FlightScreen
         if (Overlays.PadDown(press)) { _hands = false; return; }
         if (press.Tap) { if (_hands) Focus.TakeTab(press); return; }
         if (_hands && press.Layer == PadLayer.None && press.Button is not (PadButton.LeftBumper or PadButton.RightBumper) && Focus.Take(press)) return;
-        if (press.Repeat || press.Stick) return;
+        if (press.Stick) return;
+        if (MapOpen && Map.OnHandle && press is { Layer: PadLayer.None, Button: PadButton.Up or PadButton.Down }) { Map.Notch(press.Button == PadButton.Up ? 1 : -1); return; }
+        if (press.Repeat) return;
         switch (press.Chord)
         {
             case { Button: PadButton.Start, Layer: PadLayer.None }: Overlays.Push(new PauseMenu(this)); return;
@@ -103,7 +105,7 @@ internal sealed partial class FlightScreen
         if (PadScrolls) { }
         else if (pad.Layer == PadLayer.Left) Zoom((float)(pad.View.Y * ZoomSpeed * seconds));
         else if (MapOpen) Map.Camera.Turn(view.X, view.Y); else if (Watch.Active) Watch.Turn(view.X, view.Y); else Camera.Turn(view.X, view.Y);
-        if (MapOpen && !_hands && pad.Layer == PadLayer.None) Zoom((float)(((pad.Held(PadButton.Up) ? 1 : 0) - (pad.Held(PadButton.Down) ? 1 : 0)) * ZoomSpeed * seconds));
+        if (MapOpen && !_hands && pad.Layer == PadLayer.None && !Map.OnHandle) Zoom((float)(((pad.Held(PadButton.Up) ? 1 : 0) - (pad.Held(PadButton.Down) ? 1 : 0)) * ZoomSpeed * seconds));
         Point(pad, (float)seconds);
         if (pad.Layer == PadLayer.Right && !MapOpen && !Session.Controls.Rcs && Session.Active.Loadout.HasThrusters && pad.Main.Length() > .5f && _clock - _asked > 6)
         { _asked = _clock; Hud.Notify($"The thrusters are off. {Hud.KeyOf(GameAction.ToggleRcs)} turns them on", Theme.Warning); }

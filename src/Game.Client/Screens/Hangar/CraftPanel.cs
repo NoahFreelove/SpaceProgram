@@ -272,7 +272,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
                 Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, hot), strength), 1.3f);
         }
         if (items.Count == 0)
-            canvas.Text(Fonts.Small, new((min.X + max.X) / 2, min.Y + 30 + Cell / 2), "Drag something here", Theme.Color(Theme.Faint), new(.5f, .5f));
+            canvas.Text(Fonts.Small, new((min.X + max.X) / 2, min.Y + 30 + Cell / 2), Focus.Shown ? "Nothing yet" : "Drag something here", Theme.Color(Theme.Faint), new(.5f, .5f));
         for (int i = 0; i < items.Count; i++)
             DrawItem(canvas, items[i], min + new Vector2(8 + i % Columns(size.X) * (Cell + 4), 30 + i / Columns(size.X) * (Cell + 4)), lit, strength);
         ImGui.PopID();

@@ -15,6 +15,8 @@ internal abstract class Overlay
     internal abstract string Title { get; }
     internal virtual Vector2 Size => new(720, 560);
     internal virtual bool CloseButton => true;
+    /// <summary>False when one of its buttons has to be chosen, because there is nothing to go back to.</summary>
+    internal virtual bool HasBack => true;
     /// <summary>Keys typed while <see cref="Listening"/> go to <see cref="KeyDown"/> only.</summary>
     internal virtual bool Listening => false;
     /// <param name="min">Top left of the space below the title.</param>
@@ -75,7 +77,7 @@ internal sealed class OverlayStack(GameServices services)
     /// <summary>What the pad does here, where the cross to close it would be. The rarest come last and are left out first.</summary>
     private static void DrawButtons(Overlay top, Canvas canvas, Vector2 at, float room)
     {
-        var all = new List<(string, string)> { (PadGlyphs.Of(PadButton.East), "Back"), (PadGlyphs.Of(PadButton.South), "Choose") }; if (Focus.CanScroll) all.Add((PadGlyphs.View(StickWay.Along), "Scroll"));
+        var all = new List<(string, string)> { (PadGlyphs.Of(PadButton.South), "Choose") }; if (top.HasBack) all.Insert(0, (PadGlyphs.Of(PadButton.East), "Back")); if (Focus.CanScroll) all.Add((PadGlyphs.View(StickWay.Along), "Scroll"));
         all.AddRange(top.Buttons); while (all.Count > 1 && PadBar.Width(all) > room) all.RemoveAt(all.Count - 1);
         all.Reverse(); PadBar.Draw(canvas, at, all, 1, false);
     }

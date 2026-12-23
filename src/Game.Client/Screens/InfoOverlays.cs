@@ -10,15 +10,17 @@ using ImGuiNET;
 
 namespace Game.Client.Screens;
 
-/// <summary>F1: every control, with the keys as they are bound now.</summary>
+/// <summary>F1: every control, with the keys as they are bound now, or the buttons for whoever holds a pad.</summary>
 internal sealed class HelpOverlay : Overlay
 {
     private static readonly (string Input, string Does)[] Mouse = [("Right drag", "Look around"), ("Scroll", "Zoom"), ("Click a part", "See and operate it"), ("Click the orbit", "Plan a burn on the map"), ("Double-click", "Focus a body on the map"), ("Esc", "Menu, or close a panel")];
+    private static readonly PadPage[] Pages = [PadPage.Cockpit, PadPage.CockpitLeft, PadPage.CockpitRight, PadPage.Map, PadPage.Menus]; private int _page;
     internal override string Title => "Controls";
-    internal override Vector2 Size => new(900, 830);
+    internal override Vector2 Size => new(900, Focus.Shown ? 720 : 830);
     internal override bool KeyDown(OverlayStack stack, Silk.NET.Input.Key key) { if (stack.Services.Keys.ActionFor(key) != GameAction.Help) return false; stack.Pop(); return true; }
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
+        if (Focus.Shown) { PadPicture.DrawPages(stack.Services.Pad, canvas, min, size, Pages, ref _page); return; }
         var keys = stack.Services.Keys; ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("help", size + new Vector2(12, 8)); ImGui.PopStyleVar(); Focus.Region(); var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); float width = (size.X - 48) / 2, lowest = 0; const float cap = 104, line = 26;
         foreach (var (groups, column) in SettingsOverlay.Columns())
         {

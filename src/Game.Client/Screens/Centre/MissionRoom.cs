@@ -137,7 +137,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         var paper = Canvas.Window; float at = origin.Y; float text = Math.Min(width, 720);
         if (done is not null && m is not null && m.Debrief.Count > 0)
         {
-            foreach (string p in m.Debrief) at = Paper.Write(paper, Fonts.Body, new(origin.X, at), text, p, Paper.Ink, 21) + 10;
+            foreach (string p in m.Debrief) at = Paper.Write(paper, Fonts.Body, new(origin.X, at), text, Services.Keys.Expand(p), Paper.Ink, 21) + 10;
             at += 6; paper.Rule(new(origin.X, at), text, Theme.Color(Paper.Rule)); at += 16;
         }
         if (done is not null) at = DrawSettled(paper, new(origin.X, at), text, done, m); else if (m is not null)
@@ -184,7 +184,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         }
         if (m.Estimate.Hint.Length == 0) return y;
         y += 10; canvas.Label(new(at.X, y), "Pencilled in the margin", Theme.Color(Paper.Faded));
-        return Paper.Write(canvas, Fonts.Body, new(at.X, y + 20), width, m.Estimate.Hint, Paper.Faded, 20);
+        return Paper.Write(canvas, Fonts.Body, new(at.X, y + 20), width, Services.Keys.Expand(m.Estimate.Hint), Paper.Faded, 20);
     }
     private static void Box(Canvas canvas, Vector2 c, ObjectiveState state, bool bonus)
     {
@@ -327,7 +327,7 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
         canvas.Fill(min + new Vector2(0, face), min + new Vector2(face, face + 3), Theme.Color(color));
         float y = min.Y + face + 18; canvas.Text(Fonts.Strong, new(min.X, y), who?.Name ?? "", Theme.Color(color));
         y += 24;
-        foreach (string l in Fonts.Small.Wrap(speaker == mission.Giver ? mission.Briefing[^1] : who?.Role ?? "", side))
+        foreach (string l in Fonts.Small.Wrap(speaker == mission.Giver ? centre.Services.Keys.Expand(mission.Briefing[^1]) : who?.Role ?? "", side))
         {
             if (y > min.Y + size.Y - 12) break; canvas.Text(Fonts.Small, new(min.X, y), l, Theme.Color(Theme.Dim)); y += 17;
         }

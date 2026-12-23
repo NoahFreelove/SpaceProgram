@@ -77,7 +77,7 @@ internal sealed partial class CareerFlight
         var work = Work(); if (work.Count > 0)
         {
             y += 6; canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 12;
-            canvas.Label(new(x, y), work.Count > 1 ? "Missions · click to follow" : "Mission", Theme.Color(Theme.Dim));
+            canvas.Label(new(x, y), work.Count > 1 ? "Missions · pick one to follow" : "Mission", Theme.Color(Theme.Dim));
             y += 18;
             foreach (var m in work.OrderBy(m => m.Title, StringComparer.Ordinal))
             {
