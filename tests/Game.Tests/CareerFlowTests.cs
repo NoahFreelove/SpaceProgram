@@ -100,6 +100,24 @@ public sealed class CareerFlowTests : IDisposable
     }
 
     [Fact]
+    public void AnEarlierFlightDoesNotTakeTheQuicksaveAndTheWayBackOfALaterOne()
+    {
+        var clock = new DateTime(2026, 5, 1, 18, 0, 0, DateTimeKind.Utc); _store.Now = () => clock += TimeSpan.FromHours(1);
+        var career = Begin(); Launch(career, "Hopper 1"); Fly(career, 5); Assert.True(career.Save()); career.EndFlight();
+        career.Wait(career.Calendar.DaySeconds); Launch(career, "Hopper 2"); Fly(career, 5); Assert.True(career.Save(CareerStore.Quick)); Assert.True(career.Save());
+
+        // Within one flight every way back stays open.
+        var same = _store.GoBack(CampaignWorld.Content, career.Folder, CareerStore.Quick); Assert.Equal("Hopper 2", same.State.Flight!.Vessel);
+        Assert.True(same.CanUnlaunch); Assert.True(_store.Has(career.Folder, CareerStore.Quick));
+
+        var entry = _store.Earlier(career.Folder).First(e => e.Situation == "Hopper 1 is flying"); var old = _store.GoBack(CampaignWorld.Content, career.Folder, entry.File);
+        Assert.Equal("Hopper 1", old.State.Flight!.Vessel); Assert.False(old.CanUnlaunch); Assert.False(_store.Has(career.Folder, CareerStore.Quick));
+        // Both states of the later flight can still be gone back to.
+        var left = _store.Earlier(career.Folder).Select(e => Reopen(career, e.File)).ToArray();
+        Assert.Contains(left, c => c.Flight is null && c.State.TimeSeconds == career.State.Flight!.LaunchedAt); Assert.Contains(left, c => c.State.Flight?.Vessel == "Hopper 2");
+    }
+
+    [Fact]
     public void ALaunchThatIsRefusedCostsNothing()
     {
         var career = Begin(); double before = career.State.Funds;

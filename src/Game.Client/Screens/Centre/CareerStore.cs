@@ -183,6 +183,37 @@ internal sealed class CareerStore(string directory)
         catch (InvalidDataException) { Mark(path, false); throw; }
     }
 
+    /// <summary>Opens an earlier state to go on from. That is a step as well, and one that can be taken back.</summary>
+    /// <exception cref="InvalidDataException">See <see cref="Read"/>.</exception>
+    internal Career GoBack(ContentDatabase content, string folder, string file)
+    {
+        var career = Read(content, folder, file); KeepForLong(folder);
+        // What belongs to another flight would lead into that one.
+        if (career.State.Flight is { } flight) foreach (string other in new[] { Quick, Launch }) if (other != file && Has(folder, other) && !IsOf(flight, folder, other)) FileAway(folder, other);
+        return career;
+    }
+    /// <summary>Whether a quicksave was made in this flight, or a state from before a launch directly before it.</summary>
+    private bool IsOf(FlightRecord flight, string folder, string file)
+    {
+        try
+        {
+            var state = JsonNode.Parse((string)JsonNode.Parse(File.ReadAllText(PathOf(folder, file)))!["campaign"]!)!;
+            return file == Launch ? (double?)state["timeSeconds"] == flight.LaunchedAt
+                : (string?)state["flight"]?["vessel"] == flight.Vessel && (double?)state["flight"]?["launchedAt"] == flight.LaunchedAt;
+        }
+        catch (Exception ex) when (SafeFile.IsFileError(ex) || ex is JsonException or InvalidOperationException or FormatException or NullReferenceException) { return false; }
+    }
+    /// <summary>Puts a state among the copies from longer ago, under the time it was made.</summary>
+    private void FileAway(string folder, string file)
+    {
+        try
+        {
+            var made = File.GetLastWriteTimeUtc(PathOf(folder, file)); while (Has(folder, OlderFile(made))) made = made.AddSeconds(1);
+            File.Move(PathOf(folder, file), PathOf(folder, OlderFile(made)));
+        }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{folder}/{file}: {ex.Message}"); }
+    }
+
     private Career Parse(ContentDatabase content, string folder, string text)
     {
         Envelope envelope;
