@@ -59,7 +59,9 @@ public sealed partial class FlightSession
     /// <summary>One step of the electrical budget, then whether the craft still obeys.</summary>
     private void Systems(FlightCraft craft, double dt, double wheelWatts)
     {
-        var loadout = craft.Loadout; bool longCoast = dt > 100 * TickSeconds, look = longCoast || Clock.TickCount % 25 == 0;
+        var loadout = craft.Loadout; long ticks = (long)Math.Round(dt / TickSeconds);
+        // Twice a second, whatever number of ticks the steps are taken in.
+        bool longCoast = dt > 100 * TickSeconds, look = longCoast || Clock.TickCount / 25 != (Clock.TickCount - ticks) / 25;
         if (look) { Look(craft); _connected = Reaches(craft, out _antennaWatts); }
         double made = Generated(craft, longCoast);
         // Without an orbit to average over, a sunlit surface has day and night in the same proportion.

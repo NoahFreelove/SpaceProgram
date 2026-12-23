@@ -219,6 +219,16 @@ public class FlightRulesTests
         Assert.True(f.Telemetry.HasControl); Assert.True(Has(log, FlightEventKind.PowerRestored)); Assert.True(f.Telemetry.PowerWatts > 0);
     }
 
+    [Theory]
+    [InlineData(10)] [InlineData(50)] [InlineData(100)] [InlineData(1000)]
+    public void NightFallsUnderEveryWarpWhateverTheTickItBeganOn(long warp)
+    {
+        var (f, _) = Fly(Catalog.Build(Stock("postcard")), LaunchKind.Orbit); while (f.Clock.TickCount % 25 != 7) f.Tick();
+        double end = f.Clock.CurrentSeconds + f.Telemetry.Orbit!.PeriodSeconds; bool day = false, night = false;
+        while (f.Clock.CurrentSeconds < end) { f.RequestedWarp = warp; f.Tick(); Assert.Equal(warp, f.AppliedWarp); day |= f.Telemetry.Sunlight > .5; night |= f.Telemetry.Sunlight == 0; }
+        Assert.True(day); Assert.True(night);
+    }
+
     [Fact]
     public void ACrewStillFliesWithFlatBatteriesButItsWheelsStop()
     {
