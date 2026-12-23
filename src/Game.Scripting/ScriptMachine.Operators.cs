@@ -70,7 +70,7 @@ public sealed partial class ScriptMachine
         var handler = Metamethod(a, op == Op.Negate ? Meta.Negate : op == Op.BitNot ? Meta.BitNot : Meta.Length); if (!handler.IsNil) { CallMeta(co, handler, a, a, to, 1); return; }
         if (op == Op.Length) { co.Stack[to] = a.Tag is Table t ? t.Count : throw CannotCalculate(co, op, a, default); return; }
         if (!Numbers.Coerce(a, out var x, Meter) || op == Op.BitNot && x.AsWhole is null) throw CannotCalculate(co, op, a, default);
-        co.Stack[to] = op == Op.BitNot ? ~x.AsWhole!.Value : x.IsWhole ? unchecked(-x.Bits) : -x.Double;
+        if (op == Op.BitNot) co.Stack[to] = ~x.AsWhole!.Value; else if (x.IsWhole) co.Stack[to] = unchecked(-x.Bits); else co.Stack[to] = -x.Double;
     }
 
     /// <summary>Jumps to <paramref name="target"/> if a &lt; b (or a &lt;= b) is <paramref name="when"/>.</summary>

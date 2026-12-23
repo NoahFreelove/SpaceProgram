@@ -142,6 +142,7 @@ internal sealed class Patterns(ScriptMachine machine)
             case 'u': found = char.IsAsciiLetterUpper(letter); break;
             case 'w': found = char.IsAsciiLetterOrDigit(letter); break;
             case 'x': found = char.IsAsciiHexDigit(letter); break;
+            case 'z': found = c == 0; break; // from older versions of Lua, which still take it
             default: return name == c;
         }
         return char.IsAsciiLetter((char)name) ? char.IsAsciiLetterUpper((char)name) ? !found : found : name == c;

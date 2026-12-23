@@ -23,7 +23,7 @@ internal static partial class Library
             if (!c[0].IsWhole || !c[1].IsWhole) { c.Return(Number(c, 0) % Number(c, 1)); return; }
             if (c[1].Bits == 0) throw Bad(c, 1, "a number other than zero"); c.Return(c[1].Bits == -1 ? 0 : c[0].Bits % c[1].Bits);
         });
-        Add("math.modf", c => { double x = Number(c, 0), whole = Math.Truncate(x); c.Return(whole); c.Return(double.IsInfinity(x) ? 0.0 : x - whole); });
+        Add("math.modf", c => { double x = Number(c, 0), whole = Math.Truncate(x); if (Numbers.ToWhole(whole, out long exact)) c.Return(exact); else c.Return(whole); c.Return(double.IsInfinity(x) ? 0.0 : x - whole); });
         Add("math.tointeger", c => { Need(c, 0); c.Return(Numbers.Coerce(c[0], out var n, c.Meter) && n.AsWhole is { } whole ? whole : default(ScriptValue)); });
         Add("math.type", c => { Need(c, 0); if (c[0].AsNumber is null) c.Return(default(ScriptValue)); else c.Return(c[0].IsWhole ? WholeName : RealName); });
         Add("math.ult", c => c.Return((ulong)Whole(c, 0) < (ulong)Whole(c, 1)));
@@ -39,7 +39,7 @@ internal static partial class Library
             c.Return(unchecked((long)((ulong)low + bits)));
         }, 4);
         // Without a number this does nothing: chance comes from the game's seed, never from the clock.
-        Add("math.randomseed", c => { if (c.Count == 0) return; Number(c, 0); c.Machine.RandomState = (ulong)(c[0].AsWhole ?? c[0].Bits); });
+        Add("math.randomseed", c => { if (c.Count == 0) return; Number(c, 0); c.Machine.RandomState = (ulong)(c[0].AsWhole ?? (c[0].AsNumber is double.NaN ? 0 : c[0].Bits)); });
     }
     private static readonly ScriptString WholeName = ScriptString.Constant("integer"), RealName = ScriptString.Constant("float");
 

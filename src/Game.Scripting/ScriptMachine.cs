@@ -15,16 +15,18 @@ public sealed partial class ScriptMachine
     private const int Spare = 6; // room above a function's registers for calling a metamethod
 
     internal readonly Meter Meter; internal readonly ScriptCall Call; internal readonly ScriptHost Host;
-    internal readonly Table Globals; internal readonly Table TextMeta;
+    // These three change only when a save is loaded.
+    internal Table Globals { get; private set; }
+    internal Table TextMeta { get; private set; }
     /// <summary>The parts of the library that are written in Lua, for the parts in C# to fall back on.</summary>
-    internal readonly Table Helpers;
+    internal Table Helpers { get; private set; }
     internal ulong RandomState;
     internal readonly Patterns Patterns;
     private readonly List<Chunk> _chunks = []; private readonly List<ScriptTask> _tasks = []; private readonly Dictionary<string, ScriptFields> _fields = new(StringComparer.Ordinal);
     private readonly Func<string, string?>? _findModule;
     private int _lastId, _countNumber, _coroutines, _nextCoroutineCount, _sourceLength;
-    private ScriptTask? _running; private bool _inHost;
-    private ScriptValue[] _carried = new ScriptValue[8]; private int _carriedCount;
+    private ScriptTask? _running; private bool _inHost, _isReading;
+    private ScriptValue[] _carried = new ScriptValue[ScriptCall.FirstResults]; private int _carriedCount;
     private readonly List<HeapObject> _found = [];
 
     public ScriptLimits Limits { get; }
@@ -104,7 +106,7 @@ public sealed partial class ScriptMachine
 
     /// <summary>Something that can run beside others of the same machine: the main part, or the answer to an event. It can be used again and again.</summary>
     /// <param name="name">For the game, to find it in <see cref="Tasks"/> after loading a save.</param>
-    public ScriptTask NewTask(string name) { var task = new ScriptTask(this, name, new(NextId())); Meter.Allocate(Coroutine.ObjectBytes); _tasks.Add(task); return task; }
+    public ScriptTask NewTask(string name) { var task = new ScriptTask(this, name, new(NextId()) { Status = CoroutineStatus.Dead }); Meter.Allocate(Coroutine.ObjectBytes); _tasks.Add(task); return task; }
     public void Remove(ScriptTask task) { task.Stop(); _tasks.Remove(task); }
 
     public ScriptValue GetGlobal(string name) => Globals.Get(ScriptString.Constant(name));
@@ -144,8 +146,9 @@ public sealed partial class ScriptMachine
     /// chain of tables is no danger.</summary>
     internal long CountMemory()
     {
-        _countNumber++; _found.Clear(); _coroutines = 0; long bytes = 0; foreach (var c in _chunks) bytes += c.Bytes;
-        Find(Globals); Find(TextMeta); Find(Helpers); foreach (var t in _tasks) { Find(t.Root); if (t.Current is not null) Find(t.Current); foreach (var v in t.Results) Find(v); }
+        if (_isReading) return long.MaxValue / 2; // a save that holds this much is refused
+        _countNumber++; _found.Clear(); _coroutines = 0; long bytes = 16L * (_carried.Length + Call.Results.Length); foreach (var c in _chunks) bytes += c.Bytes;
+        Find(Globals); Find(TextMeta); Find(Helpers); foreach (var t in _tasks) { bytes += t.Bytes; Find(t.Root); if (t.Current is not null) Find(t.Current); foreach (var v in t.Results) Find(v); }
         foreach (var v in _carried.AsSpan(0, _carriedCount)) Find(v); _carried.AsSpan(_carriedCount).Clear();
         foreach (var v in Call.Results.AsSpan(0, Call.Returned)) Find(v); Call.Results.AsSpan(Call.Returned).Clear();
         while (_found.Count > 0)

@@ -7,6 +7,7 @@ internal static partial class Library
     private const string Source = """
         function tostring(v)
           local s = metafield(v, "__tostring")(v)
+          if type(s) == "number" then return s .. "" end
           if type(s) ~= "string" then error("the '__tostring' of this table has to return a text, but it returned a " .. type(s)) end
           return s
         end

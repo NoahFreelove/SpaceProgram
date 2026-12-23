@@ -66,7 +66,7 @@ public sealed partial class ScriptMachine
                     if (other.Status != CoroutineStatus.Suspended)
                     {
                         string why = other.Status == CoroutineStatus.Dead ? "this coroutine has already finished" : "this coroutine is already running"; if (native.Special == Special.Wrapped) throw new ScriptError(why);
-                        Call.Returned = 0; Call.Return(false); Call.Return(why); Deliver(co, Call.Results.AsSpan(0, 2), to, wanted, after, target); Call.Returned = 0; return;
+                        Call.Returned = 0; Call.Return(false); Call.Return(why); Deliver(co, Call.Results.AsSpan(0, 2), to, wanted, after, target); Call.Clear(); return;
                     }
                     Mark(co, native.Special == Special.Resume ? Marker.Resume : Marker.Wrapped, slot + 1 + count, to, wanted, after, target, Meter, Limits.Calls);
                     var values = co.Stack.AsSpan(slot + 2, count - 1); other.Resumer = co; int pending = other.Pending;
@@ -93,7 +93,7 @@ public sealed partial class ScriptMachine
                 var task = _running!; task.Status = ScriptStatus.Waiting; task.WaitingFor = native.Name; task.WaitNote = Call.WaitNote; task.Keep(co.Stack.AsSpan(slot + 1, count)); co.NativeTop = 0;
             }
             else Deliver(co, Call.Results.AsSpan(0, Call.Returned), to, wanted, after, target);
-            Call.Returned = 0; return;
+            Call.Clear(); return;
         }
     }
 
@@ -126,11 +126,13 @@ public sealed partial class ScriptMachine
                 values = Carry(values, null); co.Die(); co = resumer; co.Status = CoroutineStatus.Running; _running!.Current = co;
             }
             ref Frame m = ref co.Frames[co.Depth - 1]; if (m.Marker == Marker.None) throw ScriptError.Damaged();
-            if (m.Marker is not (Marker.Wrapped or Marker.Waiting)) values = Carry(values, m.Marker != Marker.Handler);
+            if (m.Marker == Marker.Handler) values = Carry(values.Length > 0 ? values[..1] : new ScriptValue[1], false);
+            else if (m.Marker is not (Marker.Wrapped or Marker.Waiting)) values = Carry(values, true);
             co.NativeTop = Math.Max(co.NativeTop, m.Top); co.Depth--; to = m.Return; wanted = m.Wanted; after = m.After; target = m.Target;
         }
-        _carriedCount = 0; co.NativeTop = 0;
+        ClearCarried(); co.NativeTop = 0;
     }
+    private void ClearCarried() { _carriedCount = 0; if (_carried.Length > ScriptCall.FirstResults) _carried = new ScriptValue[ScriptCall.FirstResults]; }
 
     /// <summary>Copies values to where no stack is reused, with true or false before them if asked.</summary>
     private ReadOnlySpan<ScriptValue> Carry(ReadOnlySpan<ScriptValue> values, bool? before)
@@ -156,7 +158,7 @@ public sealed partial class ScriptMachine
     /// <summary>Takes an error to whoever catches it. False if nobody does; the task has failed then.</summary>
     private bool Unwind(ScriptTask task, ScriptError error)
     {
-        Meter.Charge(ErrorCost); _carriedCount = 0; Call.Returned = 0; var co = task.Current!; co.NativeTop = 0;
+        Meter.Charge(ErrorCost); ClearCarried(); Call.Clear(); var co = task.Current!; co.NativeTop = 0;
         if (error.Kind != ScriptErrorKind.Runtime || !IsCaught(co)) { Fail(task, error); return false; }
         ScriptValue value = error.Value is { } given ? Placed(co, given, error.Level) : ScriptValue.Of(ScriptString.Create(Place(co, error.Level) + error.Message, Meter));
         while (true)

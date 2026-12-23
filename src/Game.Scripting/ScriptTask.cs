@@ -34,7 +34,7 @@ public sealed class ScriptTask
     /// <summary>Instructions the last <see cref="Run"/> took.</summary>
     public long Used { get; internal set; }
 
-    internal ScriptTask(ScriptMachine machine, string name, Coroutine root) { Machine = machine; Name = name; Root = root; Root.Status = CoroutineStatus.Dead; }
+    internal ScriptTask(ScriptMachine machine, string name, Coroutine root) { Machine = machine; Name = name; Root = root; }
 
     /// <summary>Gets ready to run a function from its beginning. Whatever the task was doing before is forgotten.</summary>
     public void Start(in ScriptValue function, params ReadOnlySpan<ScriptValue> arguments)
@@ -59,6 +59,9 @@ public sealed class ScriptTask
 
     /// <summary>Forgets what it was doing.</summary>
     public void Stop() { Machine.Stop(this); Status = ScriptStatus.Idle; Problem = null; WaitingFor = null; Keep([]); }
+
+    internal long Bytes => 16L * _results.Length;
+    internal int Capacity { get => _results.Length; set => _results = new ScriptValue[value]; }
 
     internal void Keep(ReadOnlySpan<ScriptValue> values)
     {

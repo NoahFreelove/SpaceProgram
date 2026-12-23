@@ -13,7 +13,7 @@ public sealed partial class ScriptMachine
     internal void Run(ScriptTask task, long budget, bool goesOn)
     {
         if (_running is not null) throw new InvalidOperationException("A script cannot be run from inside a function that a script of the same machine has called.");
-        _running = task; _budget = budget; _goesOn = goesOn; Meter.Left += budget; ScriptError? error = null;
+        _running = task; _budget = budget; _goesOn = goesOn; Meter.Left += budget; long before = Meter.Left; ScriptError? error = null;
         try
         {
             while (true)
@@ -33,7 +33,7 @@ public sealed partial class ScriptMachine
         {
             // Only a mistake in the game's own function gets here with this set. It is the game's to report; the script is over.
             if (_inHost) { _inHost = false; Fail(task, new("the game made a mistake in a function this script called")); }
-            task.Used = budget - Meter.Left; Meter.Left = Math.Min(Meter.Left, 0); _running = null;
+            task.Used = before - Meter.Left; Meter.Left = Math.Min(Meter.Left, 0); _running = null;
         }
     }
 

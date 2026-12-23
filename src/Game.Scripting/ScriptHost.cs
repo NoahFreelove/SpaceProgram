@@ -92,6 +92,7 @@ public sealed class ScriptFields
 {
     private readonly ScriptValue[] _names;
     internal readonly Table Table;
+    internal int Count => _names.Length;
     internal ScriptFields(Table table, string[] names) { Table = table; _names = Array.ConvertAll(names, n => ScriptValue.Of(ScriptString.Constant(n))); }
     /// <summary>By the place of the field in <see cref="ScriptHost.Table"/>. This is the quick way.</summary>
     public ScriptValue this[int field] { get => Table.Get(_names[field]); set => Table.Put(_names[field], value); }
@@ -106,7 +107,10 @@ public sealed class ScriptCall
     internal Native Function = null!;
     /// <summary>How many arguments the script gave.</summary>
     public int Count { get; internal set; }
-    internal ScriptValue[] Results = new ScriptValue[8]; internal int Returned;
+    internal const int FirstResults = 64;
+    internal ScriptValue[] Results = new ScriptValue[FirstResults]; internal int Returned;
+    /// <summary>Room for very many results is given back at once, so that what a call costs never depends on the calls before it.</summary>
+    internal void Clear() { Returned = 0; if (Results.Length > FirstResults) Results = new ScriptValue[FirstResults]; }
     /// <summary>Instead of returning, go on with this function and the same arguments.</summary>
     internal Closure? Instead;
     internal bool IsWaiting; internal long WaitNote;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace Game.Scripting;
 
@@ -29,9 +30,18 @@ public sealed partial class ScriptMachine
         }
         return "";
     }
-    internal string PlaceOfCaller(int level) => Place(_running!.Current!, level);
-    private ScriptValue Placed(Coroutine co, in ScriptValue value, int level) =>
-        value.Tag is ScriptString s && level > 0 && Place(co, level) is { Length: > 0 } place ? ScriptValue.Of(ScriptString.Create(place + s, Meter)) : value;
+    /// <summary>What <c>error</c> was given, with the place before it if it is a text. As in Lua, there is none if it was not a script that called
+    /// <c>error</c>: <c>pcall(error, "x")</c> gives exactly "x".</summary>
+    private ScriptValue Placed(Coroutine co, in ScriptValue value, int level)
+    {
+        if (value.Tag is not ScriptString s || level <= 0) return value;
+        for (int i = co.Depth - 1; i >= 0; i--)
+        {
+            ref readonly Frame f = ref co.Frames[i]; if (f.Function is { Code.Chunk.IsLibrary: true }) continue; if (--level > 0) continue;
+            return f.Function is null ? value : ScriptValue.Of(ScriptString.Create($"{f.Function.Code.Chunk.Name}:{LineOf(f)}: {s}", Meter));
+        }
+        return value;
+    }
 
     private ScriptProblem Describe(ScriptTask task, ScriptError error)
     {
@@ -51,8 +61,22 @@ public sealed partial class ScriptMachine
         if (error.Value is { } value)
             message = value.Tag is ScriptString s ? s.ToString() : value.Tag is Table t && t.Get(ScriptString.Constant("message")).Tag is ScriptString inside ? inside.ToString()
                 : value.IsNil ? "the script stopped with 'error' and gave no reason" : $"the script stopped with 'error' and gave {value} instead of a text";
-        if (error.Level == 0) (file, line, source) = (null, 0, null);
+        // An error that was caught and passed on has the place where it happened before it. That is the one worth showing.
+        while (PlaceIn(message, out int length) is { } before) (file, line, source, message) = (before.File, before.Line, before.Source, message[length..]);
         return new(error.Kind, message, file, line, source, trace);
+    }
+
+    /// <summary>Reads <c>ascent.lua:14: </c> at the start of a message, if there is a file of that name.</summary>
+    private (string File, int Line, string? Source)? PlaceIn(string message, out int length)
+    {
+        length = 0;
+        foreach (var chunk in _chunks)
+        {
+            int at = chunk.Name.Length; if (message.Length <= at + 1 || message[at] != ':' || !message.StartsWith(chunk.Name, StringComparison.Ordinal)) continue;
+            int end = message.IndexOf(": ", at + 1, StringComparison.Ordinal); if (end < 0 || end > at + 10 || !int.TryParse(message.AsSpan(at + 1, end - at - 1), NumberStyles.None, CultureInfo.InvariantCulture, out int line)) continue;
+            length = end + 2; return (chunk.Name, line, chunk.Line(line));
+        }
+        return null;
     }
 
     // ---- what

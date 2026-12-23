@@ -24,6 +24,7 @@
     <Project Path="src/Game.Client/Game.Client.csproj" />
     <Project Path="src/Game.Core/Game.Core.csproj" />
     <Project Path="src/Game.Rendering/Game.Rendering.csproj" />
+    <Project Path="src/Game.Scripting/Game.Scripting.csproj" />
     <Project Path="src/Engine.Core/Engine.Core.csproj" />
     <Project Path="src/Engine.Platform/Engine.Platform.csproj" />
     <Project Path="src/Engine.Rendering/Engine.Rendering.csproj" />

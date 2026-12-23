@@ -27,7 +27,7 @@ internal sealed class Table : HeapObject
 
     internal Table? Metatable;
     /// <summary>A bit for each metamethod that is known not to be in this table.</summary>
-    private uint _absent;
+    internal uint Absent;
     /// <summary>Set by the host: scripts can read it but not change it.</summary>
     internal bool ReadOnly;
     internal string? HostName;
@@ -41,7 +41,7 @@ internal sealed class Table : HeapObject
     }
 
     internal long Bytes => ObjectBytes + (Items.Length == 0 ? 0 : ArrayBytes + (long)Items.Length * ItemBytes) + NodesBytes(Nodes.Length);
-    private static long NodesBytes(int capacity) => capacity == 0 ? 0 : ArrayBytes + (long)capacity * NodeBytes + (capacity > SmallNodes ? ArrayBytes + (long)capacity * BucketBytes : 0);
+    internal static long NodesBytes(int capacity) => capacity == 0 ? 0 : ArrayBytes + (long)capacity * NodeBytes + (capacity > SmallNodes ? ArrayBytes + (long)capacity * BucketBytes : 0);
     private static int Capacity(int wanted) { int capacity = 4; while (capacity < wanted) capacity *= 2; return capacity; }
 
     // ---- reading
@@ -95,8 +95,8 @@ internal sealed class Table : HeapObject
     /// <summary>The value of a metamethod, or nil. That there is none is remembered.</summary>
     internal ScriptValue Metamethod(Meta which)
     {
-        uint bit = 1u << (int)which; if ((_absent & bit) != 0) return default;
-        var value = Get(MetaNames.All[(int)which]); if (value.IsNil) _absent |= bit; return value;
+        uint bit = 1u << (int)which; if ((Absent & bit) != 0) return default;
+        var value = Get(MetaNames.All[(int)which]); if (value.IsNil) Absent |= bit; return value;
     }
 
     // ---- writing
@@ -171,7 +171,7 @@ internal sealed class Table : HeapObject
             return;
         }
         else if (value.IsNil) return;
-        Nodes[at].Value = value; _live++; _absent = 0; if (key.Tag == ScriptValue.Whole) _wholeKeys++;
+        Nodes[at].Value = value; _live++; Absent = 0; if (key.Tag == ScriptValue.Whole) _wholeKeys++;
     }
 
     private void Link(int node)
@@ -256,6 +256,7 @@ internal sealed class Table : HeapObject
         if (count > items.Length || used > nodes.Length || count > 0 && items[count - 1].IsNil) return false;
         for (int i = 0; i < used; i++)
         {
+            if (_meter.Left < 0) return false; // thousands of keys made to collide
             var key = nodes[i].Key; if (key.IsNil || key.IsReal && (double.IsNaN(key.Double) || Numbers.ToWhole(key.Double, out _))) return false;
             int hash = HashOf(key.Tag, key.Bits); if (Find(key, hash) >= 0) return false;
             bool whole = key.Tag == ScriptValue.Whole, live = !nodes[i].Value.IsNil;

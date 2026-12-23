@@ -13,6 +13,8 @@ internal static partial class Library
     internal static IReadOnlyDictionary<string, Native> All => Natives;
     internal static readonly Native Next, NextItem;
     private static readonly Chunk Compiled;
+    /// <summary>The table that is kept when a save meets a program that has changed.</summary>
+    internal static readonly ScriptString Storage = ScriptString.Constant("storage");
     private static readonly ScriptString Modules = ScriptString.Constant("modules"), IndexName = ScriptString.Constant("__index");
 
     static Library()
@@ -43,7 +45,7 @@ internal static partial class Library
         {
             var function = new ScriptValue(m.NewClosure(code, [])); if (code.Name!.Contains('.') || code.Name == "require") Put(code.Name, function); else m.Helpers.Put(ScriptString.Constant(code.Name), function);
         }
-        m.Helpers.Put(Modules, m.NewTable()); m.TextMeta.Put(IndexName, tables["string"]);
+        m.Globals.Put(Storage, m.NewTable()); m.Helpers.Put(Modules, m.NewTable()); m.TextMeta.Put(IndexName, tables["string"]);
         var math = tables["math"]; Constant("pi", Math.PI); Constant("huge", double.PositiveInfinity); Constant("maxinteger", long.MaxValue); Constant("mininteger", long.MinValue);
         tables["utf8"].Put(ScriptString.Constant("charpattern"), ScriptString.Constant(new byte[] { (byte)'[', 0, (byte)'-', 0x7F, 0xC2, (byte)'-', 0xFD, (byte)']', (byte)'[', 0x80, (byte)'-', 0xBF, (byte)']', (byte)'*' }));
         void Constant(string name, ScriptValue value) => math.Put(ScriptString.Constant(name), value);

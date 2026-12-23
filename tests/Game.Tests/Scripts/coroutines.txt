@@ -1,0 +1,59 @@
+start	1	2
+suspended	true	3
+got	10
+suspended	true	20
+got	x	y
+true	end	99
+dead	false
+1	2	3
+true
+1
+4
+9
+false	inside
+dead
+false	5
+false	wrapped
+true	false	caught
+true	1
+true	false	after
+true	fine
+false
+false	true
+running	true	true	false
+false
+thread	true	true
+normal
+true	in
+true	out
+true	in done
+dead
+true
+true	true	dead
+true	dead	false
+foo
+r1
+add
+r2
+lt
+true
+cat
+r4
+cat
+abr5
+eq
+false
+arg
+r7
+len
+r8
+kv
+iter
+loop	1	2
+iter
+over
+165
+6
+3	0	1	4
+0
+4
