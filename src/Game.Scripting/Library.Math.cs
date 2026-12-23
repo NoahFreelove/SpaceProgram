@@ -23,7 +23,7 @@ internal static partial class Library
             if (!c[0].IsWhole || !c[1].IsWhole) { c.Return(Number(c, 0) % Number(c, 1)); return; }
             if (c[1].Bits == 0) throw Bad(c, 1, "a number other than zero"); c.Return(c[1].Bits == -1 ? 0 : c[0].Bits % c[1].Bits);
         });
-        Add("math.modf", c => { double x = Number(c, 0), whole = Math.Truncate(x); if (Numbers.ToWhole(whole, out long exact)) c.Return(exact); else c.Return(whole); c.Return(double.IsInfinity(x) ? 0.0 : x - whole); });
+        Add("math.modf", c => { if (c[0].IsWhole) { c.Return(c[0]); c.Return(0.0); return; } double x = Number(c, 0), whole = Math.Truncate(x); if (Numbers.ToWhole(whole, out long exact)) c.Return(exact); else c.Return(whole); c.Return(double.IsInfinity(x) ? 0.0 : x - whole); });
         Add("math.tointeger", c => { Need(c, 0); c.Return(Numbers.Coerce(c[0], out var n, c.Meter) && n.AsWhole is { } whole ? whole : default(ScriptValue)); });
         Add("math.type", c => { Need(c, 0); if (c[0].AsNumber is null) c.Return(default(ScriptValue)); else c.Return(c[0].IsWhole ? WholeName : RealName); });
         Add("math.ult", c => c.Return((ulong)Whole(c, 0) < (ulong)Whole(c, 1)));
@@ -90,7 +90,7 @@ internal static partial class Library
         });
         Add("utf8.offset", c =>
         {
-            var s = Text(c, 0); long n = Whole(c, 1), at = FromEnd(Whole(c, 2, n > 0 ? 1 : s.Length + 1), s.Length) - 1, from = at; if (at < 0 || at > s.Length) throw Bad(c, 2, "a place in the text");
+            var s = Text(c, 0); long n = Whole(c, 1), at = FromEnd(Whole(c, 2, n >= 0 ? 1 : s.Length + 1), s.Length) - 1, from = at; if (at < 0 || at > s.Length) throw Bad(c, 2, "a place in the text");
             if (n == 0) { while (at > 0 && Continues(s, at)) at--; c.Return(at + 1); return; }
             if (Continues(s, at)) throw new ScriptError($"utf8.offset: place {at + 1} is in the middle of a character");
             if (n < 0) while (n < 0 && at > 0) { do at--; while (at > 0 && Continues(s, at)); n++; }
@@ -99,7 +99,7 @@ internal static partial class Library
         });
         Add("#utf8_step", c =>
         {
-            var s = Text(c, 0); long at = Whole(c, 1); if (at > 0) while (Continues(s, at)) at++; if (at >= s.Length) { c.Return(default(ScriptValue)); return; }
+            var s = Text(c, 0); long at = Whole(c, 1); long from = at; if (at > 0) while (Continues(s, at)) at++; c.Meter.Charge(at - from >> 1); if (at >= s.Length) { c.Return(default(ScriptValue)); return; }
             int code = Decode(s.Bytes, (int)at, out _); if (code < 0) throw new ScriptError($"utf8.codes: there is no UTF-8 character at place {at + 1}"); c.Return(at + 1); c.Return(code);
         });
     }

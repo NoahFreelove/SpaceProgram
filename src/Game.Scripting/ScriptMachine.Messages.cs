@@ -118,10 +118,10 @@ public sealed partial class ScriptMachine
 
     private ScriptError CannotCalculate(Coroutine co, Op op, in ScriptValue a, in ScriptValue b)
     {
-        bool bits = op is >= Op.BitAnd and <= Op.ShiftRight or Op.BitNot; bool Suits(in ScriptValue v) => Numbers.Coerce(v, out var n, Meter) && (!bits || n.AsWhole is not null);
+        bool bits = op is >= Op.BitAnd and <= Op.ShiftRight or Op.BitNot; bool Suits(in ScriptValue v) => bits ? v.AsWhole is not null : Numbers.Coerce(v, out _, Meter);
         bool second = op is not (Op.Negate or Op.BitNot or Op.Length) && Suits(a); var wrong = second ? b : a; int operand = second ? 2 : 1;
         if (wrong.AsNumber is not null) return new($"{(Named(co, operand) is { } name ? $"{name} is {wrong}" : wrong.ToString())}, and only whole numbers can be used with '{Sign(op)}'");
-        return new($"{Is(co, operand, wrong)}, so it cannot be used with '{Sign(op)}'{Suggestion(co, operand, wrong)}");
+        return new($"{Is(co, operand, wrong)}, so it cannot be used with '{Sign(op)}'{(bits && Numbers.Coerce(wrong, out _, Meter) ? ". Use tonumber(...)" : Suggestion(co, operand, wrong))}");
     }
 
     private ScriptError CannotJoin(Coroutine co, in ScriptValue wrong, int operand) =>

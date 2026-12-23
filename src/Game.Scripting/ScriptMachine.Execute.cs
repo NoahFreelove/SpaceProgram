@@ -286,8 +286,10 @@ public sealed partial class ScriptMachine
     }
 
     /// <summary>Checks the numbers of a 'for' and turns the last one into how often the loop goes round. False if it does not at all.</summary>
-    private static bool PrepareLoop(Span<ScriptValue> r)
+    private bool PrepareLoop(Span<ScriptValue> r)
     {
+        // As in Lua, a text that looks like a number will do, but it makes this a loop with fractions.
+        for (int n = 0; n < 3; n++) if (r[n].Tag is ScriptString && Numbers.Coerce(r[n], out var number, Meter)) { r[n] = number.AsNumber!.Value; }
         ReadOnlySpan<string> names = ["first number", "last number", "step"];
         for (int n = 0; n < 3; n++) if (r[n].AsNumber is null) throw new ScriptError($"the {names[n]} of a 'for' has to be a number, but it is {r[n]}");
         if (r[2].AsNumber == 0) throw new ScriptError("the step of this 'for' is 0, so it would never end");
@@ -304,7 +306,7 @@ public sealed partial class ScriptMachine
             r[1] = unchecked((long)times); r[3] = first; return true;
         }
         for (int n = 0; n < 3; n++) r[n] = r[n].AsNumber!.Value;
-        if (!(r[2].Double > 0 ? r[0].Double <= r[1].Double : r[0].Double >= r[1].Double)) return false;
+        if (r[2].Double > 0 ? r[1].Double < r[0].Double : r[0].Double < r[1].Double) return false;
         r[3] = r[0]; return true;
     }
 }

@@ -196,18 +196,24 @@ internal sealed class Parser
 
     private Statement ReadCallOrAssignment()
     {
-        int line = _lexer.Line; if (!Is(Word.Name) && !Is(Word.Open)) throw _lexer.Fail(Unexpected("a statement"));
-        var first = ReadSuffixed();
+        int line = _lexer.Line, start = _lexer.Start; if (!Is(Word.Name) && !Is(Word.Open)) throw _lexer.Fail(Unexpected("a statement"));
+        var first = ReadTarget();
         if (!Is(Word.Assign) && !Is(Word.Comma))
         {
             if (first is Called call) return new CallStatement(line, call);
             throw _lexer.Fail(Is(Word.Equal) ? "'==' only compares. To give a variable a value, write '='"
-                : first is GlobalName or LocalName && _lexer.Kind is Word.Name ? $"'{Source(first.Start, first.End)} {_lexer.Name}' is not a statement"
-                : $"'{Source(first.Start, first.End)}' alone does nothing. Expected '=' or a call, but found {_lexer.Spelling}", _lastLine);
+                : first is GlobalName or LocalName && _lexer.Kind is Word.Name ? $"'{Source(start, _lastEnd)} {_lexer.Name}' is not a statement"
+                : $"'{Source(start, _lastEnd)}' alone does nothing. Expected '=' or a call, but found {_lexer.Spelling}", _lastLine);
         }
         var targets = new List<Expression> { first }; CheckAssignable(first);
-        while (Take(Word.Comma)) { var target = ReadSuffixed(); CheckAssignable(target); targets.Add(target); }
-        Need(Word.Assign, "'='"); var values = ReadList(); NameFunctions(targets.ConvertAll(t => Source(t.Start, t.End)), values); return new Assignment(line, targets, values);
+        while (Take(Word.Comma)) { var target = ReadTarget(); CheckAssignable(target); targets.Add(target); }
+        Need(Word.Assign, "'='"); var values = ReadList(); if (values.Exists(v => v is FunctionValue)) NameFunctions(targets.ConvertAll(t => Source(t.Start, t.End)), values); return new Assignment(line, targets, values);
+    }
+    /// <summary>Something that may turn out to be given a value. That does not work in brackets: '(a) = 1'.</summary>
+    private Expression ReadTarget()
+    {
+        bool inBrackets = Is(Word.Open); var e = ReadSuffixed(); if (inBrackets && _lastLinks == 0 && (Is(Word.Assign) || Is(Word.Comma))) CheckAssignable(new Dots(e.Line, e.Start));
+        return e;
     }
 
     private void CheckAssignable(Expression target)
@@ -301,7 +307,7 @@ internal sealed class Parser
         int line = _lexer.Line, start = _lexer.Start, links = 0; Expression e;
         if (Take(Word.Open))
         {
-            e = ReadExpression(); Close(Word.Close, "')'", "'('", line); if (e is Called or Dots) e = new First(line, start, e);
+            e = ReadExpression(); Close(Word.Close, "')'", "'('", line); if (e is Called or Dots) e = new First(line, start, e); e.End = _lastEnd;
         }
         else if (Is(Word.Name)) { string name = _lexer.Name; Next(); e = Resolve(line, start, name); e.End = _lastEnd; }
         else throw _lexer.Fail(Unexpected("a value"));
@@ -314,11 +320,12 @@ internal sealed class Parser
                 case Word.OpenBracket: { Next(); var key = ReadExpression(); Close(Word.CloseBracket, "']'", "'['", line); e = new Indexed(line, start, e, key); break; }
                 case Word.Colon: { Next(); var method = NeedName("the name of a method"); if (!StartsArguments) throw _lexer.Fail($"expected '(' after ':{method}', but found {_lexer.Spelling}"); e = new Called(line, start, e, ScriptString.Constant(method), ReadArguments()); break; }
                 case Word.Open or Word.Text or Word.OpenBrace: e = new Called(line, start, e, null, ReadArguments()); break;
-                default: return e;
+                default: _lastLinks = links; return e;
             }
             e.End = _lastEnd; if (++links > MostNested) throw _lexer.Fail("this chain is too long. Give a part of it a name of its own");
         }
     }
+    private int _lastLinks;
     private bool StartsArguments => _lexer.Kind is Word.Open or Word.Text or Word.OpenBrace;
 
     private List<Expression> ReadArguments()
