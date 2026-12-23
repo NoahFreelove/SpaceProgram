@@ -164,7 +164,9 @@ public static class TripPlanner
         if (passing && Passage.NextMeeting(target, now) is { } end) trip = trip with { Until = (end.World.Name, end.Seconds), ArriveBy = end.Seconds - InHand };
         if (here == target) return AtTheTarget(start, trip, home);
         // On the ground, or on the way back to it, there is nothing to burn yet; but the dates and the costs can be told all the same.
-        bool grounded = here.Parent is not null && !start.Steady && (start.Orbit is not { } o || !o.IsHyperbolic && o.PeriapsisRadius < here.ClearRadius && o.ApoapsisRadius < here.SoiRadius);
+        bool grounded = here.Parent is not null && !start.Steady && (start.Orbit is not { } o || !o.IsHyperbolic && o.PeriapsisRadius < here.ClearRadius && o.ApoapsisRadius < here.SoiRadius)
+            // The way to a moon may well start from inside the air, or come back to it, as long as the moon comes first.
+            && !(trip.Route[0].Kind == TripHopKind.ToMoon && start.Orbit is { } path && Meeting(here, path, start.Clock, start.Clock.Now, system[trip.Route[0].To]) is { } first && first.Seconds < now + TimeToPeriapsis(path, now));
         var from = grounded ? start with { Orbit = LowOrbit(here, now) } : start; if (grounded) trip = trip with { AscentDeltaV = TransferEstimates.Ascent(here) };
         var planned = trip.Route[0].Kind switch
         {
@@ -253,7 +255,9 @@ public static class TripPlanner
     {
         var here = start.Here; var orbit = start.Orbit!.Value; var clock = start.Clock; double now = clock.CurrentSeconds;
         var gate = start.System[trip.Route[0].To]; double pass = PassFor(gate, target, wanted); progress?.Report(.1);
-        if (here.Parent is not null && start.Steady && orbit.Eccentricity <= .5)
+        // The way there from a high orbit is nearly round as well, so what counts first is whether this one leads there already.
+        var course = Meeting(here, orbit, clock, clock.Now, gate);
+        if (here.Parent is not null && start.Steady && orbit.Eccentricity <= .5 && course is null)
         {
             if (TransferPlanner.ToMoon(here, orbit, clock, gate, pass) is not { } burn) return trip with { Step = TripStep.Leave, Problem = $"No way to {gate.Name} was found from this orbit." };
             var after = After(here, orbit, burn, clock); var there = Meeting(here, after, clock, new(burn.Node.Tick), gate);
@@ -261,7 +265,7 @@ public static class TripPlanner
             return trip with { Step = TripStep.Leave, Burn = burn, Options = [new(burn.AtSeconds, (burn.ArrivalSeconds ?? burn.AtSeconds) - burn.AtSeconds, burn.DeltaV, stop, home)] };
         }
         // Already on the way there, or drifting. The course may be good as it is.
-        var course = Meeting(here, orbit, clock, clock.Now, gate); double? low = course?.Orbit.PeriapsisRadius - gate.Radius; progress?.Report(.3); cancel.ThrowIfCancellationRequested();
+        double? low = course?.Orbit.PeriapsisRadius - gate.Radius; progress?.Report(.3); cancel.ThrowIfCancellationRequested();
         var near = Nearest(here, orbit, gate, now, trip.ArriveBy + InHand); double left = Math.Max(1200, near.TimeSeconds - now);
         bool passing = trip.Arrival == TripArrival.Pass; trip = trip with { PassSpeed = near.RelativeSpeed };
         if (passing && course is null && near.TimeSeconds - now < 600) return trip with { Step = TripStep.Correct, Problem = $"{gate.Name} is behind you and going away. It does not come round again in time to be worth waiting for." };
@@ -306,6 +310,8 @@ public static class TripPlanner
         return trip with { Step = TripStep.Coast, Options = [new(now, there is null ? 0 : start.Clock.ToSeconds(there.StartTick) - now, 0, stop, home)] };
     }
 
+        // The moon is round the other side and the craft too fast to wait for it: stop at the planet first, and go from there.
+        if (best is null && course is null && here.Parent is not null && TransferPlanner.Capture(here, orbit, clock) is { } halt) return trip with { Step = TripStep.Settle, Burn = halt };
     private static TripPlan AtTheTarget(TripStart start, TripPlan trip, double home)
     {
         var here = start.Here; var clock = start.Clock; double now = clock.CurrentSeconds, pass = trip.WantedAltitude;
