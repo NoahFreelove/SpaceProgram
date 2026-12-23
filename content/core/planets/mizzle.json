@@ -17,7 +17,7 @@
   },
   "clouds": { "coverage": 0.88, "altitudeMeters": 5200, "color": [0.84, 0.92, 0.94], "windSpeed": 11 },
   "strata": 0.4,
-  "gloss": 0.3,
+  "gloss": 0.17,
   "climate": {
     "equatorCelsius": 21, "poleCelsius": 6, "lapsePerKilometre": 6.5, "moistureScale": 220000, "moistureBias": 0.32, "seed": 41,
     "forest": [0.012, 0.036, 0.018], "grass": [0.04, 0.1, 0.022], "steppe": [0.1, 0.125, 0.04], "desert": [0.2, 0.18, 0.12], "beach": [0.2, 0.185, 0.155], "tundra": [0.09, 0.1, 0.06]

@@ -54,7 +54,9 @@ const mat3 TURN[3] = mat3[3](
     mat3(0.8, -0.36, 0.48, 0.6, 0.48, -0.64, 0.0, 0.8, 0.6));
 
 struct Ground { vec3 normal; vec4 cover, rock; };
+// The middle of a pixel on the rim of a tile can lie outside it, where the sheet holds another tile.
 vec3 onSheet(int slot, vec2 at) {
+    at = clamp(at, 0.0, 1.0);
     float side = float(textureSize(uSlopeMap, 0).x / COLUMNS); vec2 corner = vec2(slot % COLUMNS, slot / COLUMNS % COLUMNS) * side;
     return vec3((corner + at * (side - 1.0) + 0.5) / (side * float(COLUMNS)), float(slot / (COLUMNS * COLUMNS)));
 }

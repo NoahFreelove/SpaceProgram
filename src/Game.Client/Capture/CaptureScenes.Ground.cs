@@ -104,7 +104,12 @@ internal static partial class CaptureScenes
         // The three sorts of country on a world that always turns the same face to its sun, and the edge of the ice.
         yield return Far("teatime-ring", "Teatime", 40, -83, 3, 112, 24, 3); yield return Far("teatime-woods", "Teatime", -34, -84, 3, 102, 24, 3); yield return Far("teatime-noon", "Teatime", 2, 5, 85, 60, 22, 6); yield return Far("teatime-ice", "Teatime", 5, -96, 3, 96, 24, 4);
         // The same at night, looking to where the middle of the galaxy stands so many degrees high, turned aside a little.
+        // Piccadilly and Land's End, by day.
+        yield return Far("haymarket", "Haymarket", -9.8, -85.3, 18, 250, 22, 5); yield return Far("busker", "Busker", 10, 72, 15, 270, 24, 3); yield return Far("last-train", "Last Train", 1, -69.5, 50, 318, 30, 6);
+        yield return Far("mizzle", "Mizzle", -26.6, 63.4, 40, 60, 20, 5); yield return Far("mizzle-fjord", "Mizzle", -27, 64.75, 30, 60, 1200, 10); yield return Far("longships", "Longships", 24.52, 2.2, 25, 130, 24, 5); yield return Far("lantern", "Lantern", 4, 70, 25, 270, 24, 3); yield return Far("doldrum", "Doldrum", 0, 0, 12, 120, 20, 4);
         CaptureScene Night(string name, string body, double latitude, double longitude, double high, double aside, double distance, double pitch) => new(name, s => ByNight(s, body, latitude, longitude, high, aside, distance, pitch), Hold, 12);
+        // And by night, each turned to the middle of its galaxy.
+        yield return Night("haymarket-night", "Haymarket", -9.8, -85.3, 35, 8, 20, -10); yield return Night("last-train-night", "Last Train", 8, -50, 30, 8, 20, -10); yield return Night("longships-night", "Longships", 24.4, 2.2, 38, 0, 20, -14); yield return Night("lantern-night", "Lantern", -10, 20, 34, 0, 20, -10); yield return Night("doldrum-night", "Doldrum", 14, -20, 20, 0, 20, 3);
         yield return new("night", s => { var w = (Environment.GetEnvironmentVariable("SPACE_NIGHT") ?? "Longships,24.8,-3,35,10,20,-8").Split(','); double N(int i) => double.Parse(w[i], System.Globalization.CultureInfo.InvariantCulture); return ByNight(s, w[0], N(1), N(2), N(3), N(4), N(5), N(6)); }, Hold, 12);
         FlightScreen ByNight(GameServices s, string body, double latitude, double longitude, double high, double aside, double distance, double pitch)
         {
