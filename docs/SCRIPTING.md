@@ -403,6 +403,7 @@ table 120. Tables keep some room to grow. What you no longer use costs nothing i
 
 A game can be saved while a script is in the middle of something, and loading goes on at exactly the same point: variables, tables,
 functions, coroutines and all. There is nothing to do for this. The text of your own programs is in the save too, so a flight goes on the same after you have changed the file.
+Only what has been read by then is in there, so put every `require` of your own programs at the top.
 
 One case needs your help. When a new version of your mod has a different script, the old one cannot go on in the middle. The new one then
 starts from its beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to
