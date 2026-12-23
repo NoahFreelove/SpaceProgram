@@ -28,6 +28,20 @@ internal static partial class CaptureScenes
         public void Dispose() => _view.Dispose();
     }
 
+    /// <summary>For the benchmark: Luna a few seconds from Terra. She is sent an hour before and not half a day, for whoever waits.</summary>
+    internal static IScreen Worlds(GameServices services)
+    {
+        var flight = FlightScreen.StockFlight(services, LaunchKind.Orbit); double now = flight.Clock.CurrentSeconds;
+        flight.Bodies.AddEvents(EventScenario.LoadFromJson("{\"events\":[{\"id\":\"soon\",\"trigger\":{\"type\":\"atTime\",\"seconds\":" + (now + 1).ToString("R") + "},\"effects\":[{\"type\":\"promoteNBody\",\"bodies\":[\"Terra\",\"Luna\"],\"aim\":{\"body\":\"Luna\",\"at\":\"Terra\",\"afterSeconds\":3600,\"impactParameter\":0.65}}]}]}", flight.System));
+        for (int guard = 0; guard < 400000 && !(flight.ComingCollision is { } c && c.TimeSeconds - flight.Clock.CurrentSeconds < 4); guard++) { flight.RequestedWarp = flight.ComingCollision is { } near && near.TimeSeconds - flight.Clock.CurrentSeconds < 100 ? 1 : 100; flight.Tick(); }
+        var screen = new FlightScreen(services, flight); screen.WatchEvent(); return screen;
+    }
+    /// <summary>A quarter of a minute as it is, then the fire round the globe until the ground is another one, then three hours in which the air fills with dust.</summary>
+    internal static void Worlds(IScreen screen, int frame)
+    {
+        var flight = (FlightScreen)screen; flight.Session.RequestedWarp = frame < 900 ? 1 : frame < 1500 ? 50 : 1000; flight.FixedTick();
+    }
+
     [CaptureGroup]
     private static IEnumerable<CaptureScene> MeetingFilmScenes()
     {
