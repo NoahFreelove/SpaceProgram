@@ -10,9 +10,11 @@ namespace Game.Core.Flight;
 // Coming to rest on something that is not the ground: a spent stage, a wreck, another craft. It counts as a landing.
 public sealed partial class FlightSession
 {
-    /// <summary>A craft lies still once it has been slower than this for so many ticks, m/s and rad/s. The first is less where things fall
-    /// slowly: it is what a tenth of a second of falling would give.</summary>
-    private const int RestingTicks = 100; private const double RestingSpeed = .05, RestingFall = .1, RestingSpin = .02;
+    /// <summary>Slow, m/s and rad/s. Where things fall slowly a craft that tips over is slow as well, so to lie still it may only be as fast as
+    /// the pull of the ground makes it in these many seconds (radians for each m/s² in the second).</summary>
+    private const double SlowSpeed = .05, SlowSpin = .02, StillFall = .1, StillTurn = .04;
+    /// <summary>Ticks of lying still that make it rest, and that many when its weight seems to hang over an edge.</summary>
+    private const int StillTicks = 100, HangingTicks = 500;
     /// <summary>Ticks without a touch after which the next one is a new landing, and the gap that still counts as touching, metres.</summary>
     private const int TouchMemory = 250; private const double TouchGap = .02;
 
@@ -21,7 +23,7 @@ public sealed partial class FlightSession
     private void Touch(FlightCraft craft, double speed)
     {
         long now = Clock.TickCount;
-        craft.Touch = craft.Touch is { } t && now - t.Last <= TouchMemory ? new(now - t.Last > 5 ? now : t.Since, now, Math.Max(t.Speed, speed)) : new(now, now, speed);
+        craft.Touch = craft.Touch is { } t && now - t.Last <= TouchMemory ? (now - t.Last > 5 ? new(now, now, now, 0) : t with { Last = now }) with { Speed = Math.Max(t.Speed, speed) } : new(now, now, now, speed);
     }
 
     /// <summary>Lets craft that have come to rest on others count as landed.</summary>
@@ -35,12 +37,13 @@ public sealed partial class FlightSession
             if (touch.Last < now) continue;
             var at = vessel.ParentRelativeState(Clock.CurrentSeconds); Vec3d turning = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
             double pull = vessel.Parent.GravitationalParameter / at.Position.LengthSquared;
-            if ((at.Velocity - Vec3d.Cross(turning, at.Position)).Length > Math.Min(RestingSpeed, RestingFall * pull)
-                || (vessel.Orientation.Rotate(vessel.AngularVelocityBody) - turning).Length > RestingSpin) { craft.Touch = touch with { Since = now }; continue; }
-            if (now - touch.Since < RestingTicks || vessel.Thrusters.Count > 0 && CanLiftOff(craft)) continue;
+            double speed = (at.Velocity - Vec3d.Cross(turning, at.Position)).Length, spin = (vessel.Orientation.Rotate(vessel.AngularVelocityBody) - turning).Length;
+            if (speed > SlowSpeed || spin > SlowSpin) craft.Touch = touch = touch with { Slow = now, Still = now };
+            else if (speed > StillFall * pull || spin > StillTurn * pull) craft.Touch = touch = touch with { Still = now };
+            // One that creeps along for a minute is declared at rest, as it is on the ground.
+            bool enough = now - touch.Slow >= SettleLimit; if (!enough && now - touch.Still < StillTicks || vessel.Thrusters.Count > 0 && CanLiftOff(craft)) continue;
             var below = Below(craft, at.Position.Normalized(), out bool hangs);
-            // One that hangs over an edge is about to fall, however slowly it begins. Wedged in for a minute, it is not.
-            if (below.Count == 0 || below.Any(b => !b.Settled) || hangs && now - touch.Since < SettleLimit) continue;
+            if (below.Count == 0 || below.Any(b => !b.Settled) || hangs && !enough && now - touch.Still < HangingTicks) continue;
             Controller.SettleOn(vessel, [.. below.Select(b => b.Vessel)], touch.Speed);
             if (craft == Active) { Controls.Throttle = 0; RequestedWarp = 1; }
             Quiet(craft); Furl(craft); craft.Touch = null; craft.Topple = Vec3d.Zero; craft.Clamped = false; craft.Settled = true; craft.SettleTicks = 0; craft.Afloat = below.Any(b => b.Afloat);

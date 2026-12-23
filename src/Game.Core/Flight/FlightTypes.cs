@@ -111,8 +111,8 @@ public sealed class FlightCraft(string vesselName, CraftLoadout loadout, bool is
 
     // Rule state carried between ticks and through saves.
     internal bool Settled, WasInAir, ReachedOrbit, HotWarned, StressWarned, Ignited; internal int SettleTicks;
-    /// <summary>Touching a craft that stands on the ground: slow since, last touched at (ticks), and the hardest knock, m/s.</summary>
-    internal Contact? Touch; internal sealed record Contact(long Since, long Last, double Speed);
+    /// <summary>Touching a craft that stands on the ground: slow since, lying still since and last touched at (ticks), and the hardest knock, m/s.</summary>
+    internal Contact? Touch; internal sealed record Contact(long Slow, long Still, long Last, double Speed);
     /// <summary>Topple rate as a rotation vector in the ground's rotating frame, rad/s.</summary>
     internal Vec3d Topple;
     /// <summary>Unit direction to the star in inertial axes and the light reaching the craft, 1 = full sun at the home world.</summary>

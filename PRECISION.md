@@ -3830,3 +3830,14 @@ Light only: nothing here is read by the simulation, and every length stays a dou
   `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
 - **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
   95th of a hundred 3.0; close to a sun 0.5.
+
+## §90 — At rest on something that is not the ground (2026-12-23)
+
+- **A craft that lies on another one is LANDED where it is**, not set down on the terrain below it (`SimulationModeController.SettleOn`). Its place is body-fixed like
+  any other landed one, so it is the same number after any warp. It falls again, in PHYSICS, on the tick on which something it lies on takes off, is removed, is turned, or moves by
+  more than 1 mm; reseating on unchanged ground moves a craft by 1e-10 m. When a crater lowers the ground, it goes down by exactly as much as what is below it.
+- **When it lies still is a rule of the game.** Hulls that touch are pushed apart once a tick, so a craft at rest keeps moving at the scale of what gravity
+  gives it in one tick: 0.0008 m/s on Terra. Slower than 0.05 m/s and 0.02 rad/s is slow. That says little on a small world, where one that is tipping over is slow too, so
+  lying still means at most 0.1 s of the local pull in speed and 0.04 s/m times the pull in turning, for 100 ticks. If the centre of mass is beside all contacts
+  it takes 500 ticks. One that is slow for 3,000 ticks rests in any case, as on the ground.
+- **Measured** with 160 landers dropped on landers, up to 3 m off centre and up to 69° tilted, on Luna, Rust, Terra and Pebble: all came to rest, 42 of them on top, after 4 to 74 s.
