@@ -155,6 +155,22 @@ public class ManeuverTests
         }
     }
 
+    /// <summary>A craft that has made the first burn is lighter for the second, and has less left for it.</summary>
+    [Fact]
+    public void ALaterBurnIsReckonedWithWhatTheEarlierOnesLeave()
+    {
+        var f = TestWorld.Flight(LaunchKind.Orbit); for (int i = 0; i < 3 && f.Telemetry.MaxThrustNewtons <= 0; i++) { f.Stage(); f.Tick(); } double have = f.Telemetry.TotalDeltaV, first = f.Stages[0].DeltaV * .6, second = f.Stages[0].DeltaV * .3;
+        long ahead = (long)(600 / f.Clock.FixedDeltaTime); f.Plan.Set([new(f.Clock.TickCount + ahead, new(first, 0, 0)), new(f.Clock.TickCount + 3 * ahead, new(0, second, 0)), new(f.Clock.TickCount + 5 * ahead, new(have, 0, 0))]);
+        var one = f.PlannedBurn(0); var two = f.PlannedBurn(1); var three = f.PlannedBurn(2); var craft = f.Active.Loadout; double Burn(double deltaV)
+        {
+            double seconds = 0; const double dt = .01;
+            for (double got = 0; got < deltaV; seconds += dt) { double before = craft.MassKg; craft.Burn(1, dt, 0); got += craft.Outputs.Sum(o => o.MaxThrustNewtons * o.Throttle) * dt / ((before + craft.MassKg) / 2); Assert.True(seconds < 1000); }
+            return seconds;
+        }
+        Assert.Equal(have, one.AvailableDeltaV, 6); Assert.Equal(Burn(first), one.Seconds, .1); Assert.Equal(Burn(second), two.Seconds, .1);
+        Assert.Equal(have - first, two.AvailableDeltaV, 6); Assert.Equal(have - first - second, three.AvailableDeltaV, 6); Assert.Equal(double.PositiveInfinity, three.Seconds);
+    }
+
     [Fact]
     public void ClosestApproachFindsTheTrueMinimum()
     {
