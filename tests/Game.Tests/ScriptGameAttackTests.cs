@@ -31,6 +31,14 @@ public sealed class ScriptGameAttackTests : IDisposable
 
     // ---- what the player reads before switching a mod on
 
+    /// <summary>Events are made by the data of the mod, and they can take a world apart. Somebody who reads "events" thinks of something smaller.</summary>
+    [Fact]
+    public void TheWorstThatEventsCanDoIsSaid()
+    {
+        Mod("stone", "wait(1)", "\"Events\""); Assert.Equal("One that runs by itself in every flight. It can set off events in the world, such as an asteroid strike, and nothing else.", Words("stone"));
+        Mod("both", "wait(1)", "\"Speak\", \"Events\""); Assert.Contains("It can speak on the radio and set off events in the world, such as an asteroid strike, and nothing else.", Words("both"));
+    }
+
     /// <summary>The words were taken from "starts" as it is usually written. The game itself reads it more kindly.</summary>
     [Theory, InlineData("\"Starts\": \"EachFlight\""), InlineData("\"STARTS\": \" eachflight\""), InlineData("\"starts\": \"ByHand, EachFlight\"")]
     public void WhatRunsByItselfSaysSoHoweverItIsWritten(string starts)

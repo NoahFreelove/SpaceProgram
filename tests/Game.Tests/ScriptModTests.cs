@@ -35,7 +35,7 @@ public sealed class ScriptModTests : IDisposable
         Assert.Equal("One that runs by itself in every flight. It can speak on the radio and change your career, and nothing else.", Words("story"));
         Assert.Equal("A program that you can start on your craft. It can fly your craft, and nothing else. A hand on the stick always wins.", Words("pilot"));
         Assert.Equal("One that runs by itself in every flight. It reads the instruments and does nothing else.", Words("gauge"));
-        Assert.Equal("One that runs by itself in every flight, and 2 programs for your craft. They can fly your craft, speak on the radio, change your career and set off events in the world, and nothing else. A hand on the stick always wins.", Words("all"));
+        Assert.Equal("One that runs by itself in every flight, and 2 programs for your craft. They can fly your craft, speak on the radio, change your career and set off events in the world, such as an asteroid strike, and nothing else. A hand on the stick always wins.", Words("all"));
         Write("words", "pack.json", """{ "id": "words", "name": "w", "version": "1" }"""); Write("words", "scripts/words.json", """{ "$patch": true, "id": "pilot", "name": "Pilote", "starts": "EachFlight", "may": [ "Career" ] }""");
         Assert.Equal("Changes to scripts that came with the game or with another mod. It has none of its own.", Words("words"));
         var found = FoundMods.In([_root]).Packs.ToDictionary(p => p.Manifest.Id); Assert.Equal([ModLabel.Scripts], found["story"].Labels); Assert.Empty(found["plain"].Labels);

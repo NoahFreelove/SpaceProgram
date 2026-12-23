@@ -48,7 +48,7 @@ internal static partial class CaptureScenes
         }, Hold, 200);
         yield return Played("programs-pad", s => StageFlight(s, LaunchKind.Pad, 0), PadPrograms);
         var knock = new SampleMod("night-shift", "The Night Shift", "1.2.0", "Jo Kettle", "Somebody keeps you company on the dark side.",
-            ("scripts/night.json", """[ { "id": "night", "name": "The night shift", "starts": "EachFlight", "may": ["Speak", "Career"] }, { "id": "drift", "name": "Drift home", "may": ["Fly"] } ]"""), ("missions/night.json", "[]"));
+            ("scripts/night.json", """[ { "id": "night", "name": "The night shift", "starts": "EachFlight", "may": ["Speak", "Career", "Events"] }, { "id": "drift", "name": "Drift home", "may": ["Fly"] } ]"""), ("missions/night.json", "[]"));
         yield return ModPage("mods-scripts", [Trolley, Seas], (folder, _) => { Install(folder, knock); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "night.lua"), "wait(1)"); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "drift.lua"), "wait(1)"); }, pick: "night-shift");
     }
 

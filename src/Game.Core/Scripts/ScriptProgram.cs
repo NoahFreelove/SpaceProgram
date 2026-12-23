@@ -108,7 +108,7 @@ public sealed record ModScripts(bool EachFlight, int ByHand, IReadOnlySet<Script
     {
         if (!HasPrograms) return "Changes to scripts that came with the game or with another mod. It has none of its own.";
         string what = (EachFlight, ByHand) switch { (true, 0) => "One that runs by itself in every flight", (true, 1) => "One that runs by itself in every flight, and a program for your craft", (true, _) => $"One that runs by itself in every flight, and {ByHand} programs for your craft", (_, 1) => "A program that you can start on your craft", (_, 0) => "Something that other scripts use", _ => $"{ByHand} programs that you can start on your craft" };
-        var may = May.Select(r => r switch { ScriptRight.Fly => "fly your craft", ScriptRight.Speak => "speak on the radio", ScriptRight.Career => "change your career", _ => "set off events in the world" }).ToArray();
+        var may = May.Select(r => r switch { ScriptRight.Fly => "fly your craft", ScriptRight.Speak => "speak on the radio", ScriptRight.Career => "change your career", _ => "set off events in the world, such as an asteroid strike" }).ToArray();
         string can = may.Length switch { 0 => "They read the instruments and do nothing else.", 1 => $"They can {may[0]}, and nothing else.", _ => $"They can {string.Join(", ", may[..^1])} and {may[^1]}, and nothing else." };
         return $"{what}. {(EachFlight && ByHand == 0 || ByHand == 1 && !EachFlight ? "It" + can[4..].Replace(" read ", " reads ", StringComparison.Ordinal).Replace(" do ", " does ", StringComparison.Ordinal) : can)}{(May.Contains(ScriptRight.Fly) ? " A hand on the stick always wins." : "")}{(ChangesOthers ? " There are changes to scripts of others too." : "")}";
     }
