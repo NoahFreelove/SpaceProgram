@@ -218,6 +218,19 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
         Assert.Contains(ahead.Legs, l => l.AfterNode == 0 && l.Body.Name == "Veil");
     }
 
+    /// <summary>Most ways to Luna come by a second time a few weeks later. The panel once told how high that one was: 1,883 km, for a burn that passed 22 km over the ground.</summary>
+    [Fact]
+    public void TheFirstPassIsTheOneThatCounts()
+    {
+        var flight = Orbiting(); using var desk = new TripDesk(); desk.Go("Luna"); desk.Finish(flight); desk.Accept(flight, desk.Plan!.Options[0]); desk.Finish(flight); var node = Assert.Single(flight.Plan.Nodes); int twice = 0;
+        for (int i = -60; i <= 60; i++)
+        {
+            var other = node with { DeltaVPnr = node.DeltaVPnr * (1 + i * .0004) }; var ahead = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, [other]);
+            var passes = ahead.Legs.Where(l => l.AfterNode == 0 && l.Body.Name == "Luna").ToArray(); if (passes.Length > 1) twice++; Assert.Same(passes.FirstOrDefault(), ahead.Arrival("Luna"));
+        }
+        Assert.True(twice > 0);
+    }
+
     /// <summary>A change too small for new dates still puts the craft elsewhere on its orbit a hundred turns later. The burn has to be for the orbit it is on.</summary>
     [Fact]
     public void ADateIsWorkedOutAgainForAnOrbitThatHasChangedALittle()

@@ -208,8 +208,7 @@ internal sealed partial class MapView : IDisposable
     {
         double at = session.Clock.ToSeconds(new(node.Tick)); string size = Format.DeltaV(node.Burn?.Remaining.Length ?? node.DeltaVPnr.Length), leads = "";
         if (plan.Route.Any(h => h.Kind == TripHopKind.Across)) leads = $" How high it passes {plan.To} is settled on the way, with a small push.";
-        else if (_plan?.Legs.LastOrDefault(l => l.AfterNode >= 0 && (l.Body.Name == plan.To || plan.Route.Any(h => h.To == l.Body.Name)) && l.Body != session.Vessel.Parent) is { } leg)
-            leads = $" It passes {leg.Body.Name} {Format.Distance(Math.Max(0, leg.Leg.Elements.PeriapsisRadius - leg.Body.Radius))} up.";
+        else if (Arrival(plan.To) is { } leg) leads = leg.Leg.Elements.PeriapsisRadius - leg.Body.Radius is var up and > 0 ? $" It passes {leg.Body.Name} {Format.Distance(up)} up." : $" As it stands it hits {leg.Body.Name}.";
         if (plan.Meeting is not null && _approach is { } near && near.TimeSeconds > at + 5) leads = $" It brings you to {Format.Distance(near.Distance)} from {plan.To}.";
         return at > now ? ("The burn is set", $"{size}, in {calendar.Duration(at - now)}.{leads} Point at the burn mark and open the throttle when the clock says so.") : ("Burn now", $"{size} to go.{leads}");
     }
@@ -384,5 +383,5 @@ internal sealed partial class MapView : IDisposable
     }
 
     /// <summary>The stretch of the present course, burns included, that goes round a world the craft is not at yet.</summary>
-    private PlannedLeg? Arrival(string name) => _plan is { } plan ? plan.Legs.FirstOrDefault(l => l.Body.Name == name && l != plan.Legs[0] && l.AfterNode == plan.Legs[^1].AfterNode) : null;
+    private PlannedLeg? Arrival(string name) => _plan?.Arrival(name);
 }
