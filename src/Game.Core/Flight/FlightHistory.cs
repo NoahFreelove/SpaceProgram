@@ -74,6 +74,9 @@ public sealed class FlightHistory
     private static bool Chatter(FlightEventKind kind) => kind is FlightEventKind.WarpChanged or FlightEventKind.WarpLimited or FlightEventKind.Message
         or FlightEventKind.Ignition or FlightEventKind.Shutdown or FlightEventKind.StageActivated or FlightEventKind.DebrisRemoved or FlightEventKind.Damaged;
 
+    private const int SwitchLimit = 10;
+    private static bool Switch(FlightEventKind kind) => kind is FlightEventKind.GearDeployed or FlightEventKind.GearRetracted or FlightEventKind.PanelsDeployed or FlightEventKind.PanelsRetracted;
+
     /// <summary>Headlines speak for themselves; their subject is an event id nobody should read.</summary>
     private static bool News(FlightEventKind kind) => kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact;
 
@@ -83,6 +86,8 @@ public sealed class FlightHistory
     {
         if (!Chatter(e.Kind) && e.Message.Length > 0)
         {
+            // Legs and panels can go in and out for the whole flight, and that is no reason to forget the rest of it.
+            if (Switch(e.Kind) && _log.Count(l => l.Kind == e.Kind) >= SwitchLimit) _log.RemoveAt(_log.FindIndex(l => l.Kind == e.Kind));
             if (_log.Count >= LogLimit) _log.RemoveAt(0);
             _log.Add(new(missionSeconds, e.Kind, own || News(e.Kind) ? e.Message : $"{e.Subject}: {e.Message}", own));
         }

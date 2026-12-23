@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Scripting;
 
@@ -71,6 +72,12 @@ public sealed class RunningScript
     internal List<ScriptJob> Jobs { get; } = [];
     /// <summary>What it had set when the pilot took over.</summary>
     internal Grip? Had { get; set; }
+    /// <summary>When the player last said that this one may go on, in the numbers of <see cref="PilotsWord"/>.</summary>
+    internal long Given { get; set; }
+    /// <summary>When the screen was last told that it flies.</summary>
+    internal long? ToldAt { get; set; }
+    /// <summary>Instructions that it has had in this step of the game.</summary>
+    internal long Used { get; set; }
     /// <summary>Until this tick it has something to say already.</summary>
     internal long SpeaksUntil { get; set; }
     /// <summary>For one whose mod is away: just as it was in the save.</summary>
@@ -93,11 +100,15 @@ public sealed class RunningScript
     /// <summary>The program itself is over and done with. What it said stays.</summary>
     internal void End(ScriptState state) { State = state; Machine = null; Jobs.Clear(); IsOffControls = false; Had = null; }
 
-    internal void Print(string line)
+    /// <summary>Writes on the screen of the craft: a few lines of ordinary letters, whatever the script sends.</summary>
+    internal void Print(string text)
     {
-        foreach (string part in line.Split('\n')) _lines.Add(part.Length > LineLength ? part[..LineLength] + "..." : part); if (_lines.Count > MostLines) _lines.RemoveRange(0, _lines.Count - MostLines);
+        foreach (string part in text.Split('\n').TakeLast(MostLines))
+        {
+            string line = part.Length > LineLength ? part[..(LineLength - 3)] + "..." : part; _lines.Add(string.Concat(line.Select(c => c == '\t' || FoundMods.IsPrintable(c) ? c : ' ')));
+        }
+        if (_lines.Count > MostLines) _lines.RemoveRange(0, _lines.Count - MostLines);
     }
-    internal void Remember(IEnumerable<string> lines) => _lines.AddRange(lines);
 
     // ---- what it waits for
 
@@ -116,8 +127,9 @@ public sealed class RunningScript
     {
         var machine = Machine!; ScriptValue Told()
         {
-            var t = machine.EmptyTable(); machine.Set(t, "name", machine.Text(e.Name)); machine.Set(t, "time", e.Time); machine.Set(t, "subject", machine.Text(e.Subject)); machine.Set(t, "text", machine.Text(e.Text));
-            machine.Set(t, "amount", e.Amount); if (e.Body is not null) machine.Set(t, "body", machine.Text(e.Body)); return t;
+            ScriptValue Text(string text, int most = 200) => machine.Text(GameInterface.Cut(text, most));
+            var t = machine.EmptyTable(); machine.Set(t, "name", Text(e.Name)); machine.Set(t, "time", e.Time); machine.Set(t, "subject", Text(e.Subject)); machine.Set(t, "text", Text(e.Text, 1000));
+            machine.Set(t, "amount", e.Amount); if (e.Body is not null) machine.Set(t, "body", Text(e.Body)); return t;
         }
         foreach (var job in Jobs) if (WaitsFor(job.Task, e.Name)) job.Task.Answer(Told());
         var list = Listeners(e.Name); int count = machine.Length(list);

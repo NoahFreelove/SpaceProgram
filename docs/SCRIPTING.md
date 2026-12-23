@@ -74,6 +74,9 @@ ship.throttle(0)
 - **Whoever touches the stick has the craft.** Moving the stick, the throttle or the stability system takes the controls from a program at once,
   and the screen says so. The program then waits. **Go on** on its page gives them back, with the throttle and the nose as it had them.
   Gear, lamps, stages and warp do not take over; you can help with those.
+- **That goes for all of them.** No script gets the controls again before you press Go on or start one, however many there are and whichever mod they come from.
+  One that let go of the controls less than a minute ago counts as flying.
+- **A warp that you stop stays stopped.** From then on `ship.warp_to` gives false until the moment it was heading for. A script does not warp past your own warp or past an appointment either.
 - **While a program flies**, its name stands beside the speed.
 - **It follows the same rules as you.** Without crew, charge or whatever else a craft needs to obey, commands do nothing until it obeys again. A stage that you could not fire now, it cannot fire either.
   Every `ship` command gives `true`, or `false` and the reason: `local ok, why = ship.stage()`.
@@ -223,10 +226,10 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `ship.hold(direction)` | Turns the nose there and keeps it there: one of the directions below. | Fly |
 | `ship.steer(pitch, yaw, roll)` | Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it. | Fly |
 | `ship.stage()` | Fires the next stage. | Fly |
-| `ship.gear(down)` | Landing legs out, or in. | Fly |
+| `ship.gear(down)` | Landing legs out, or in. Once a second at most. | Fly |
 | `ship.lights(on)` | The lamps on the outside. | Fly |
 | `ship.thrusters(on)` | The small ones that turn and shift the craft. | Fly |
-| `ship.panels(open)` | Solar panels that fold. | Fly |
+| `ship.panels(open)` | Solar panels that fold. Once a second at most. | Fly |
 | `ship.parachutes()` | Lets go of all that are packed. | Fly |
 | `ship.plan(clock, prograde, normal, up)` | Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world. | Fly |
 | `ship.clear_plan()` | Forgets all planned burns. | Fly |
@@ -235,7 +238,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `say(who, text)` | Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds it takes, or false if there is far too much to say already. | Speak |
 | `career.note(name, value)` | Writes something down in the career: true, false, a number or a text. The flag is called `your-mod.name`, and missions, conversations and texts can wait for it. Gives false outside of a career. | Career |
 | `career.flag(name)` | Reads any flag of the career as a text, those of the game included. Nil if it is not there. |  |
-| `world.tell(flag)` | Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if none are installed in this world. | Events |
+| `world.tell(flag)` | Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if nothing in this world waits for it. | Events |
 
 Directions for `ship.hold`: `attitude`, `prograde`, `retrograde`, `surface_prograde`, `surface_retrograde`, `normal`, `antinormal`, `up`, `down`, `burn`, `target`, `away_from_target`. *Up* is away from the world, *surface* counts the speed over the ground, and *burn* is the next planned one.
 
@@ -281,6 +284,7 @@ end
 - **From flight to flight.** In a career, a script that runs in every flight goes on where it was when the last one ended. Between flights it stands still.
 - **`storage` or `career.note`?** Variables are the script's own, and gone when it is started again. What the story must not forget, and what missions, conversations and
   events should know, belongs in `career.note`. The flag is called after the mod: `career.note("heard", true)` in the mod `knocking` sets `knocking.heard`.
+  A note is called by letters, digits, `-` and `_`. The game keeps notes of its own that begin with `lost.`, `found.` and `seen.`, so a mod with one of these ids cannot write any.
 - **Money, science and reputation** come from the missions and events of your mod, which can wait for such a flag. A script cannot hand them out.
 - **More than one file.** `require "guidance"` reads `scripts/guidance.lua` of the same mod.
 
@@ -375,6 +379,7 @@ Everything is counted. The count depends on the script alone, never on the speed
 | | Limit | What happens |
 | --- | --- | --- |
 | Work in one turn | 4,000 instructions for all scripts together | Nothing is lost: it goes on in the next tick, at the very next instruction |
+| Work in one step of the game | 12,000 for all scripts together, in equal shares. Each turn counts as 100 besides, for reading the instruments | It goes on in the next step. A step is 0.02 seconds for you, however fast time runs |
 | Memory | 2 MB for each script | The script is stopped. `pcall` does not catch this |
 | Coroutines | 64 unfinished at a time | The same |
 | One text | 64 KB | An error like any other |
@@ -383,7 +388,7 @@ Everything is counted. The count depends on the script alone, never on the speed
 | One search with a pattern | 1,000,000 steps | An error like any other |
 | Source text | 256 K characters in all files, 128 KB in one | The script does not load |
 | Programs on one craft | 8 at a time | The ninth does not start |
-| Talk | 60 seconds ahead | `say` gives false |
+| Talk | 60 seconds ahead for all scripts together. They count as you hear them, however fast time runs | `say` gives false |
 | Brackets, blocks and sums inside each other | 180 deep | The script does not load |
 | Local variables and values in between | 250 in one function | The script does not load |
 
@@ -398,6 +403,7 @@ table 120. Tables keep some room to grow. What you no longer use costs nothing i
 
 A game can be saved while a script is in the middle of something, and loading goes on at exactly the same point: variables, tables,
 functions, coroutines and all. There is nothing to do for this. The text of your own programs is in the save too, so a flight goes on the same after you have changed the file.
+Only what has been read by then is in there, so put every `require` of your own programs at the top.
 
 One case needs your help. When a new version of your mod has a different script, the old one cannot go on in the middle. The new one then
 starts from its beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to
@@ -495,13 +501,16 @@ results, counts and saves byte for byte.
 
 **What it takes of a frame.** A step of the game has 20 ms. The numbers in *How much a script may use* and *Time* were chosen by measuring steps on a desktop computer of 2021 (Core i7-11700K), without scripts 0.01 to 0.03 ms:
 
-| | At 1x | At 1,000x |
-| --- | --- | --- |
-| A script that steers | 0.01 ms | 0.2 to 0.33 ms |
-| Scripts that never rest | 0.05 ms | 0.3 to 0.5 ms |
+| | At 1x | At 10x under power | At 100x and above |
+| --- | --- | --- | --- |
+| A script that only waits or steers | 0.01 ms | 0.05 to 0.2 ms | 0.05 to 0.1 ms |
+| Eight that never rest | 0.05 ms | 0.1 ms | 0.15 ms |
+| The same with a craft of 180 parts and sixty stages | 0.4 ms | 0.45 ms | 0.15 ms |
+| Eight that do nothing but the slowest thing there is, powers of odd numbers | 0.25 ms | 0.7 ms | 0.7 ms |
 
-4,000 instructions are some twenty guidance steps. The worst that scripts can do is about a fortieth of a step, so that a computer four times as slow still has nine tenths for the world. The share is
-counted and never timed, because a flight has to come out the same on every computer. Ten turns for each step is what lets a script fly at 10x exactly as at 1x.
+So the worst is a twenty-fifth of a step, and a computer four times as slow still has more than four fifths for the world. These are typical steps. About one in a hundred takes one to three milliseconds, when the memory of full scripts is counted.
+The share is counted and never timed, because a flight has to come out the same on every computer. Ten turns for each step is what lets a script fly at 10x exactly as at 1x. What the stages can do is
+remembered until something about them changes, and while flying it is worked out once in a step; before that, one patient script took 5 ms of a step with the tallest rockets.
 
 **Where it is connected.** `GameInterface` has every reading and command, and the tables on this page are written from it. `FlightComputer` gives the turns and decides who has the controls. `FlightSession` cuts a coast
 short where a wait ends. A script writes to the same `Controls` as the pilot and calls the same methods as the keys; it never sees a position, an orbit or a mode.
