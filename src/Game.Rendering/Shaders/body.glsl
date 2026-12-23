@@ -31,6 +31,7 @@ layout(binding = 10) uniform sampler2D uSkyIrradiance;
 layout(binding = 11) uniform samplerCube uWeather;
 layout(binding = 12) uniform sampler2D uRingProfile;
 layout(binding = 13) uniform sampler3D uCloudNoise;
+layout(binding = 22) uniform samplerCube uLand;      // body-fixed; share of land, and how much rain it gets
 layout(binding = 19) uniform sampler2D uBeltMap;     // angle, radius -> optical depth of the debris
 layout(binding = 20) uniform sampler2D uBeltFine;    // ringlets
 
@@ -152,8 +153,14 @@ float ringShadow(vec3 p) {
     return exp(-3.0 * ringDensity(length(p + uToSun.xyz * t)) / max(0.15, abs(down)));
 }
 
-// Local cloudiness 0..1 from the planet-wide weather map and a mid-sized break-up pattern.
-float cloudCover(float weather, float shape) { return saturate((weather - (1.0 - uClouds.z) * 0.92 + 0.05 + (shape - 0.5) * 0.55) / 0.62); }
+// Coverage beyond 1 describes an unbroken deck, which is smooth instead of lumpy.
+float cloudDeck() { return saturate((uClouds.z - 0.9) * 2.5); }
+// What the weather map and a mid-sized break-up pattern say about one place. An even sheet hides its lumps; `tall` runs from a low
+// layer to towers that fill the whole depth. The unbroken deck of an overcast world has an almost level top and shows its swirls as `tint`.
+struct Weather { float cover, tall, sheet, tint; };
+// The land below, which changes too slowly to be looked up at every step. Call lookDown first, and again after some distance.
+vec2 below = vec2(0.0);
+void lookDown(vec3 p) { below = textureLod(uLand, p * mat3(uBodyToWorld), 0.0).rg * (1.0 - cloudDeck()); }
 // The front of a large explosion raises a ring of cloud and leaves clear sky behind it for a while.
 float blastCover(vec3 p, float cover) {
     if (uBlastLook.x + uBlastLook.y == 0.0) return cover;
@@ -162,23 +169,41 @@ float blastCover(vec3 p, float cover) {
 }
 // What it throws on clouds, from within or from far above them.
 vec3 blastGlow(vec3 p) { if (uBlastLook.z == 0.0) return vec3(0.0); float d = length(p - uBlast.xyz) / uBlastLook.w; return vec3(1.0, 0.62, 0.34) * uBlastLook.z * 0.5 / (1.0 + 70.0 * d * d) * smoothstep(1.0, 0.4, d); }
-// Coverage beyond 1 describes an unbroken deck, which is smooth instead of lumpy.
-float cloudDeck() { return saturate((uClouds.z - 0.9) * 2.5); }
-float cloudShape(vec3 cloudFixedKm, float lod) {
-    float shape = textureLod(uCloudNoise, cloudFixedKm / 41.0, lod).r * 0.6 + textureLod(uCloudNoise, cloudFixedKm.yzx / 173.0, max(0.0, lod - 2.0)).r * 0.4;
-    return mix(shape, 0.6, cloudDeck() * 0.92);
-}
 
-// Cloud optical depth looking straight through the layer, cheap enough for shadows and distant views.
+// The noise that clouds are cut from: its mean, and how much of its spread every halving of its resolution averages away.
+// Measured on the volume made by noise.comp.
+const float BODY = 0.613, LOST = 0.0115;
+// `q` in cloud-fixed kilometres, `lod` in halvings of the 88 m that the cloud noise resolves.
+Weather weatherAt(vec3 p, vec3 q, float lod) {
+    // The noise also shifts the place, or the texels of the map would show as straight creases.
+    vec4 n = textureLod(uCloudNoise, q / 41.0, max(0.0, lod - 2.0)), w = textureLod(uWeather, q + (n.gba - vec3(0.48, 0.48, 0.50)) * 4.0, max(0.0, lod - 3.6)); float deck = cloudDeck(), shape = mix(n.r, 0.657, deck * 0.92);
+    // Air dries out over deserts, towers grow over forests, and the even decks belong to the sea.
+    float rain = below.r * (below.g - 0.45), cover = saturate((w.r - (1.0 - uClouds.z) * 0.92 + 0.05 + (shape - 0.5) * 0.45 + rain * 0.42 - below.r * 0.02) / 0.62);
+    float tall = saturate(w.g + (shape - 0.657) * 1.2 + rain * 0.5); if (deck > 0.0) tall = mix(tall, 0.62 + 0.28 * w.g, deck);
+    return Weather(blastCover(p, cover), tall, max(w.b * mix(0.75, 0.50, below.r), deck), mix(1.0, mix(0.72, 1.06, smoothstep(0.25, 0.70, w.g)), deck));
+}
+// Where the noise has to rise above to be cloud. A sheet is cloud everywhere, and thin instead of broken.
+float cloudEdge(Weather w) { return 1.0 - 0.92 * mix(w.cover, 0.62 + 0.38 * w.cover, w.sheet); }
+// The mean of max(0, x) over a pixel in which x varies by about `blur`, and the share of the pixel where x is above 0.
+vec2 above(float x, float blur) { if (blur <= 0.0 || abs(x) >= blur) return vec2(max(x, 0.0), step(0.0, x)); float t = (x + blur) / (2.0 * blur); return vec2(blur * t * t, t); }
+float cloudBlur(float lod) { return clamp(2.0 * LOST * lod, 0.0, 0.134) + clamp(0.012 * (lod - 2.0), 0.0, 0.05); }
+// Optical depth that lets through as much as a pixel that is covered only in part by clouds of a certain depth.
+float partly(float share, float depth) { return share >= 1.0 ? depth : -log(1.0 - share * (1.0 - exp(-depth))); }
+float cloudTop(Weather w, float body) { return mix(0.20, 1.0, w.tall) * min(1.0, 1.0 + (1.0 - w.sheet) * 1.5 * (body - 0.70)); }
+
+// Cloud optical depth looking straight through the layer, without marching: for shadows and light under the clouds.
 float cloudColumn(vec3 p, float lod) {
     if (uClouds.w == 0.0) return 0.0;
-    vec3 d = normalize(mat3(uWorldToCloud) * p); float weather = textureLod(uWeather, d, lod).r;
-    float shape = cloudShape(d * uClouds.x, max(0.0, lod - 1.0));
-    float cover = blastCover(p, cloudCover(weather, shape)); return saturate(cover * cover * 4.0);
+    lookDown(p); vec3 q = normalize(mat3(uWorldToCloud) * p) * mix(uClouds.x, uClouds.y, 0.25); Weather w = weatherAt(p, q, lod); if (w.cover <= 0.0) return 0.0;
+    vec4 n = textureLod(uCloudNoise, q / 11.3 + vec3(0.0, uCloudColor.w, 0.0), max(0.0, lod)); float body = mix(n.r * 0.75 + n.g * 0.25, BODY, w.sheet * 0.8), edge = cloudEdge(w);
+    vec2 d = above(body - edge - (1.0 - edge) * 0.174, cloudBlur(lod) * (1.0 - 0.8 * w.sheet)); if (d.y <= 0.0) return 0.0;
+    float depth = saturate(d.x / d.y / ((1.0 - edge) * 0.826) * 2.8) * w.cover * sqrt(w.cover) * uClouds.w * (uClouds.y - uClouds.x) * 0.6 * cloudTop(w, body); return partly(d.y, depth);
 }
-float cloudShadow(vec3 p) {
+// Sunlight that reaches a point below the clouds. What a cloud does not throw back comes through softened, less the thicker it is.
+float cloudShadow(vec3 p, float lod) {
     if (uClouds.w == 0.0) return 1.0;
-    float middle = mix(uClouds.x, uClouds.y, 0.35); vec2 hit = hitSphere(p, uToSun.xyz, middle);
+    float middle = mix(uClouds.x, uClouds.y, 0.25); vec2 hit = hitSphere(p, uToSun.xyz, middle);
     if (hit.y <= 0.0 || length(p) > middle) return 1.0;
-    return mix(1.0, 0.32, cloudColumn(p + uToSun.xyz * min(hit.y, 60.0), 0.0));
+    float depth = cloudColumn(p + uToSun.xyz * min(hit.y, 60.0), lod); return exp(-depth) + (1.0 - exp(-depth)) * mix(0.16, 0.75, 1.0 / (1.0 + 0.16 * depth));
 }
+float cloudShadow(vec3 p) { return cloudShadow(p, 1.0); }

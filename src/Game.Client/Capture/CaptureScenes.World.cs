@@ -32,14 +32,14 @@ internal static partial class CaptureScenes
         {
             var body = Planets[0]; Vec3d up = Geography.Direction(latitude, longitude); double ground = body.Radius + (body.HeightAt?.Invoke(up) ?? 0); up = body.Orientation.Rotate(up);
             var frame = FlightCameraFrame.Upright(up, body.Orientation.Rotate(Vec3d.UnitY)); const double deg = Math.PI / 180;
-            Eye = body.Position + up * (ground + altitude); Look = frame * QuatD.FromYawPitchRoll(-heading * deg, pitch * deg, 0);
+            Eye = body.Position + up * (ground + altitude) + frame.Rotate(Vec3d.UnitX) * Glide; Look = frame * QuatD.FromYawPitchRoll(-heading * deg, pitch * deg, 0);
             double e = sunElevation * deg, h = sunHeading * deg; Sun = body.Position + frame.Rotate(new Vec3d(Math.Cos(e) * Math.Sin(h), Math.Sin(e), -Math.Cos(e) * Math.Cos(h))) * sunDistance; return this;
         }
         /// <summary>Looks at a point with the sun somewhere around it: phase 0 is fully lit, 180 is behind.</summary>
         internal WorldStage Aim(in Vec3d target, in Vec3d eye, double phase, double tilt = 0, double sunDistance = SceneAu)
         {
             Eye = eye; Vec3d back = (eye - target).Normalized(); Look = FlightCameraFrame.Upright(Vec3d.UnitY, Vec3d.UnitZ); var side = Vec3d.Cross(Vec3d.UnitY, back).Normalized(); var up = Vec3d.Cross(back, side);
-            Look = FromAxes(side, up, back); double p = phase * Math.PI / 180, t = tilt * Math.PI / 180; Sun = target + (back * Math.Cos(p) + (side * Math.Cos(t) + up * Math.Sin(t)) * Math.Sin(p)) * sunDistance; return this;
+            Look = FromAxes(side, up, back); double p = phase * Math.PI / 180, t = tilt * Math.PI / 180; Sun = target + (back * Math.Cos(p) + (side * Math.Cos(t) + up * Math.Sin(t)) * Math.Sin(p)) * sunDistance; Eye += side * Glide; return this;
         }
         private static QuatD FromAxes(in Vec3d x, in Vec3d y, in Vec3d z)
         {
@@ -63,6 +63,8 @@ internal static partial class CaptureScenes
     private const double SceneAu = 1.496e11;
     // GPU clocks only ramp up under sustained load, so raise this when reading the printed timings.
     private static int WorldFrames => int.TryParse(Environment.GetEnvironmentVariable("SPACE_WORLD_FRAMES"), out int frames) ? frames : 60;
+    /// <summary>Metres to move the eye sideways. Two captures a pixel apart show what a still picture hides: shimmer.</summary>
+    private static double Glide => double.TryParse(Environment.GetEnvironmentVariable("SPACE_WORLD_GLIDE"), out double metres) ? metres : 0;
     private static readonly TerrainModel TerraGround = new(11, 5200, .42, 12);
 
     /// <summary>A row of every finish on a slab; at night a row of rising heat under coloured lamps instead.</summary>
@@ -123,6 +125,13 @@ internal static partial class CaptureScenes
         yield return Scene("ascent40", s => Terra(s).Stand(lat, lon, 40000, 90, -14, 30, 160));
         yield return Scene("orbit", s => Terra(s).Stand(lat, lon, 110000, 60, -24, 48, 200));
         yield return Scene("terminator", s => Terra(s).Stand(lat, lon, 180000, 270, -36, 8, 285));
+        // One place on the way up, looking at the same clouds each time; then low sun and other weather from orbit.
+        foreach (int km in new[] { 10, 20, 40, 100, 200, 400 }) yield return Scene($"rise-{km}", s => Terra(s).Stand(lat, lon, km * 1000, 90, -68, 38, 150));
+        yield return Scene("orbit-dawn", s => Terra(s).Stand(lat, lon, 110000, 60, -30, 5, 95));
+        yield return Scene("orbit-dawn-high", s => Terra(s).Stand(lat, lon, 400000, 60, -58, 4, 95));
+        yield return Scene("orbit-north", s => Terra(s).Stand(48, 10, 200000, 90, -42, 40, 170));
+        yield return Scene("orbit-south", s => Terra(s).Stand(-46, -100, 200000, 90, -42, 40, 10));
+        yield return Scene("orbit-sea", s => Terra(s).Stand(-16, 118, 110000, 60, -40, 48, 200));
         yield return Scene("night", s => Terra(s).Stand(18, 60, 160000, 40, -34, -32, 40));
         yield return Scene("limb", s => { var t = Terra(s).Stand(lat, lon, 160000, 270, -33, -20, 270); t.Fov = .42; return t; });
         yield return Scene("disc", s => Terra(s).Aim(Vec3d.Zero, new(0, 5e5, 1.9e6), 38, 12));

@@ -16,8 +16,8 @@ public sealed partial class SceneRenderer
     /// <summary>GPU data derived from one appearance: tables and maps that do not change between frames.</summary>
     private sealed class PlanetResources : IDisposable
     {
-        internal required PlanetAppearance Look; internal required double Radius; internal AtmosphereTables? Tables; internal GpuTexture? Transmittance, MultiScatter, Irradiance, Weather, RingProfile; internal Vector3 Seed;
-        public void Dispose() { Transmittance?.Dispose(); MultiScatter?.Dispose(); Irradiance?.Dispose(); Weather?.Dispose(); RingProfile?.Dispose(); }
+        internal required PlanetAppearance Look; internal required double Radius; internal AtmosphereTables? Tables; internal GpuTexture? Transmittance, MultiScatter, Irradiance, Weather, Land, RingProfile; internal Vector3 Seed;
+        public void Dispose() { Transmittance?.Dispose(); MultiScatter?.Dispose(); Irradiance?.Dispose(); Weather?.Dispose(); Land?.Dispose(); RingProfile?.Dispose(); }
     }
 
     private readonly Dictionary<string, PlanetResources> _resources = new(StringComparer.Ordinal);
@@ -37,7 +37,7 @@ public sealed partial class SceneRenderer
         const int galaxy = 1024; _galaxy = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.R11fG11fB10f, galaxy, galaxy, levels: 6);
         using (var program = ShaderProgram.Compute(_gl, "galaxy.comp")) { _galaxy.BindImage(0); Dispatch(program, 16, galaxy, galaxy, 6, GalaxyWork); }
         _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); _galaxy.GenerateMipmaps();
-        _blackTable = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 1, 1).Upload([0, 0, 0]); _blackCube = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, 1, 1);
+        _blackTable = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 1, 1).Upload([0, 0, 0]); _blackCube = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, 1, 1); unsafe { _gl.ClearTexImage(_blackCube.Handle, 0, PixelFormat.Rgba, PixelType.UnsignedByte, null); }
         var stars = StarCatalog.Create(20261222, 16000); _starCount = stars.Length / StarCatalog.FloatsPerStar; _gl.CreateBuffers(1, out _starBuffer); _gl.CreateVertexArrays(1, out _starVao);
         fixed (float* p = stars) _gl.NamedBufferStorage(_starBuffer, (nuint)(stars.Length * sizeof(float)), p, BufferStorageMask.None);
         _gl.VertexArrayVertexBuffer(_starVao, 0, _starBuffer, 0, StarCatalog.FloatsPerStar * sizeof(float));
@@ -64,7 +64,7 @@ public sealed partial class SceneRenderer
         }
         if (look.Clouds is not null)
         {
-            const int size = 1024; made.Weather = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, size, size, levels: 9); _weather.Set("uSeed", seed & 0xffff); made.Weather.BindImage(0);
+            const int size = 1024; made.Weather = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, size, size, levels: 9); _weather.Set("uSeed", seed & 0xffff); _weather.Set("uDeck", look.Clouds.Coverage > 1 ? 1f : 0); _cloudNoise.Bind(13); made.Weather.BindImage(0);
             Dispatch(_weather, 16, size, size, 6, WeatherWork); _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); made.Weather.GenerateMipmaps();
         }
         if (look.Rings is not null) made.RingProfile = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 2048, 1).Upload(BuildRingProfile((ulong)seed, 2048));

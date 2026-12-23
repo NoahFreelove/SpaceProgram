@@ -78,7 +78,7 @@ public sealed partial class SceneRenderer
             if (_bodies.Count >= MaxBodies - 1) break;
             double distance = (planet.Position - eye).Length; bool star = planet.Appearance.Kind == PlanetKind.Star;
             var body = new BodyFrame { Instance = planet, Resources = ResourcesFor(planet), Shape = ShapeOf(planet), Slot = _bodies.Count + 1, Distance = distance, Altitude = distance - planet.Radius, AngularPixels = planet.Radius / Math.Max(distance, planet.Radius) / pixelAngle, IsStar = star };
-            body.AsPoint = !star && body.AngularPixels < .9; _bodies.Add(body);
+            body.AsPoint = !star && body.AngularPixels < .9; _bodies.Add(body); LearnLand(body);
             // The surroundings belong to the body that fills most of the view, provided it is near enough to matter.
             if (!star && body.Altitude / planet.Radius < closest) { closest = body.Altitude / planet.Radius; _host = body; }
         }
@@ -156,6 +156,6 @@ public sealed partial class SceneRenderer
     private void BindBody(BodyFrame? body)
     {
         _gl.BindBufferRange(BufferTargetARB.UniformBuffer, 1, _bodyBuffer, (body?.Slot ?? 0) * _bodyStride, (nuint)Unsafe.SizeOf<BodyBlock>());
-        var r = body?.Resources; (r?.Transmittance ?? _blackTable).Bind(8); (r?.MultiScatter ?? _blackTable).Bind(9); (r?.Irradiance ?? _blackTable).Bind(10); (r?.Weather ?? _blackCube).Bind(11); (r?.RingProfile ?? _blackTable).Bind(12); _cloudNoise.Bind(13); BindRubble(body?.Instance.Name);
+        var r = body?.Resources; (r?.Transmittance ?? _blackTable).Bind(8); (r?.MultiScatter ?? _blackTable).Bind(9); (r?.Irradiance ?? _blackTable).Bind(10); (r?.Weather ?? _blackCube).Bind(11); (r?.Land ?? _blackCube).Bind(22); (r?.RingProfile ?? _blackTable).Bind(12); _cloudNoise.Bind(13); BindRubble(body?.Instance.Name);
     }
 }
