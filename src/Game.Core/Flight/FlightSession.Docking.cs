@@ -276,7 +276,7 @@ public sealed partial class FlightSession
     public bool Undock(string portId)
     {
         var craft = Active; var a = craft.Loadout.Assembly;
-        if (!Operable || !craft.Loadout.Has(portId) || a.JointAt(portId) is not { } joint)
+        if (!Operable || !craft.Loadout.Has(portId) || a.HeldAt(portId) is not { } joint)
         { Refuse(Operable ? "Nothing is docked there" : "The craft does not answer"); return false; }
         if (Bodies.NBodyWindows.Count != 0) { Refuse("Cannot undock this close to a colliding world"); return false; }
         if (craft.Vessel.Mode == VesselMode.Landed) { Refuse("Take off first. The ground is in the way"); return false; }
@@ -284,6 +284,7 @@ public sealed partial class FlightSession
         Split(craft, a.PlanUndock(craft.Loadout.State, portId), null, true); RequestedWarp = 1;
         if (_crafts.Count == before) return false;
         var other = _crafts[^1]; var ship = craft.Vessel;
+        if (joint.GuestName.Length == 0 && !other.IsDebris) Rename(other, Enumerable.Range('B', 25).Select(n => $"{craft.VesselName} {(char)n}").FirstOrDefault(n => Controller.Vessels.All(v => v.Name != n), other.VesselName));
         // Pushing where the ports meet turns lopsided craft a little, as it would.
         var (mine, _) = Seam(craft, joint, other); Vec3d arm = mine.Position, away = mine.Axis, apart = other.Vessel.PhysicsPosition - ship.PhysicsPosition;
         Controller.Push(other.Vessel, ship, away * (Farewell / Give(other.Vessel, ship, arm - apart, arm, away)), ship.PhysicsPosition + arm);
@@ -320,11 +321,16 @@ public sealed partial class FlightSession
         Controller.SetMassProperties(vessel, craft.Loadout.Mass(), craft.Loadout.NominalExhaustVelocity);
         Controller.SetAttitude(vessel, (pose.Orientation * seen.FrameOrientation).Normalized(), vessel.Mode == VesselMode.Physics
             ? seen.FrameOrientation.Conjugate().Rotate(pose.AngularVelocityBody) : Vec3d.Zero);
-        Controller.Rename(vessel, name); craft.VesselName = name;
-        for (int i = 0; i < _company.Count; i++) { var c = _company[i]; _company[i] = c with { A = c.A == left ? name : c.A, B = c.B == left ? name : c.B }; }
+        Rename(craft, name);
         Refit(craft); _hold = null; _port = null; Controls.Throttle = 0; Controls.Sas = SasMode.Hold; Plan.Set([]);
         Raise(FlightEventKind.CraftSwitched, name, $"Flying from {name}", data: left);
         UpdateTelemetry(true); return true;
+    }
+
+    private void Rename(FlightCraft craft, string name)
+    {
+        string old = craft.VesselName; Controller.Rename(craft.Vessel, name); craft.VesselName = name;
+        for (int i = 0; i < _company.Count; i++) { var c = _company[i]; _company[i] = c with { A = c.A == old ? name : c.A, B = c.B == old ? name : c.B }; }
     }
 
     // ---- pumps ---------------------------------------------------------

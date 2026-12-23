@@ -270,9 +270,12 @@ internal sealed partial class CareerPlayer
     }
     /// <summary>Campaign time of a day counted from when the Visitor was found.</summary>
     private double VisitorDay(double day) => C.State.Events.FirstOrDefault(e => e.Id == "visitor")?.StartedAt is { } found ? found + day * Day : double.MaxValue;
-    /// <summary>Leaves six hundred days ahead of it, stands in the road, and measures as it goes by.</summary>
-    private bool Alongside() => Orbit(97000) && P.Voyage("Visitor", 3e6, F!.Clock.CurrentSeconds + VisitorDay(790) - C.State.TimeSeconds)
-        && P.Coast(() => T.AltitudeDatum < 4.8e6, 50) && Settled("alongside");
+    /// <summary>Leaves when the trip panel says so, stands in the road, and measures as it goes by.</summary>
+    private bool Alongside()
+    {
+        if (!Orbit(97000)) return false; using var desk = new TripDesk(); desk.Go("Visitor"); desk.Due = F!.Clock.CurrentSeconds + VisitorDay(820) - C.State.TimeSeconds;
+        return P.Travel(desk, "Visitor") && Settled("alongside");
+    }
     private bool Relay()
     {
         double height = Convert.ToDouble(C.State.Contracts[_offer!.Id].Values["altitude"].GetDouble()) + 6000;

@@ -48,8 +48,9 @@ public class SoiPredictionOptimizationTests
     }
 
     [Theory]
-    [InlineData(.90000001, 0, 1000)]
-    [InlineData(1.5, 0, 1000)]
+    [InlineData(.995, 0, 1000)]
+    [InlineData(1.005, 0, 1000)]
+    [InlineData(1.5, 0, double.PositiveInfinity)]
     [InlineData(.6, 1e12, 1e12 + 1000)]
     [InlineData(.6, 0, double.PositiveInfinity)]
     public void UnboundedOrIllConditionedScansRetainEvaluations(double eccentricity, double start, double end)
@@ -62,6 +63,33 @@ public class SoiPredictionOptimizationTests
         };
         Assert.False(CanBound(child, orbit, start, end));
         if (double.IsFinite(end)) CompareScan(child, orbit, start, end);
+    }
+
+    /// <summary>A comet as the child, or a craft that leaves for good: the same answer as from every sample, with nearly all of them left out.</summary>
+    [Theory]
+    [InlineData(.95, .2)]
+    [InlineData(.9875, .5)]
+    [InlineData(.9875, .97)]
+    [InlineData(.1, 1.02)]
+    [InlineData(.6, 1.5)]
+    [InlineData(.9875, 1.126)]
+    [InlineData(.9875, 3)]
+    public void EccentricAndOpenScansMatchOriginal(double childEccentricity, double vesselEccentricity)
+    {
+        var child = Child(); double mu = child.Orbit!.Value.GravitationalParameter; var random = new Random(8210); int hits = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            var orbit = child.Orbit!.Value with { Eccentricity = childEccentricity, MeanAnomalyAtEpoch = random.NextDouble() * 6, Inclination = .3, ArgumentOfPeriapsis = .7 };
+            typeof(CelestialBody).GetMethod("SetOrbitInternal", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(child, [orbit]);
+            // Two in three are aimed at where the child will be, at a time and a place inside its reach.
+            double start = 12345.125 + i * .123, end = start + 20000.123, met = start + 2000 + random.NextDouble() * 15000;
+            var there = child.ParentRelativeState(met); var aside = new Vec3d(random.NextDouble() - .5, random.NextDouble() - .5, random.NextDouble() - .5);
+            Vec3d at = there.Position + aside.Normalized() * child.SoiRadius * (i % 3 == 0 ? 30 : i % 3 == 1 ? .9 : .999), v = Vec3d.Cross(at, aside).Normalized();
+            // At periapsis there, so its speed follows from the eccentricity asked for.
+            var vessel = OrbitalMechanics.FromStateVectors(at, v * Math.Sqrt(mu * (1 + vesselEccentricity) / at.Length), mu, met);
+            Assert.True(CanBound(child, vessel, start, end)); if (double.IsFinite(CompareScan(child, vessel, start, end))) hits++;
+        }
+        Assert.InRange(hits, 35, 59);
     }
 
     [Fact]

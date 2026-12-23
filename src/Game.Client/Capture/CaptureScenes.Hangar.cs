@@ -130,6 +130,12 @@ internal static partial class CaptureScenes
         new("spare", "decoupler-M", "pack", DesignSocket.Top),
     ], [["engine"], [], ["spare"]]);
 
+    /// <summary>A ship that carries its lander on the nose, port to port.</summary>
+    private static readonly CraftDesign Pickaback = new("pickaback", "Pickaback", [
+        new("pod", "command-S"), new("door", "dock-S", "pod", DesignSocket.Top), new("hatch", "dock-S", "door", DesignSocket.Top), new("cabin", "command-S", "hatch", DesignSocket.Top),
+        new("larder", "tank-S-short", "cabin", DesignSocket.Top), new("tank", "tank-S", "pod"), new("engine", "vacuum-S", "tank"), new("split", "decoupler-S", "engine"), new("booster", "tank-S-long", "split"),
+        new("motor", "starter-S", "booster"), new("fins", "fin-S", "booster", DesignSocket.Side, 0, .3, 4)]);
+
     private static HangarScreen WithOwnCraft(GameServices s)
     {
         string folder = Path.Combine(Path.GetTempPath(), "space-program-capture", "load-scene"); if (Directory.Exists(folder)) Directory.Delete(folder, true);
@@ -166,6 +172,7 @@ internal static partial class CaptureScenes
         yield return InHangar("balance", 60, s => OpenHangar(s, "charabanc"), r =>
             [r.Do(() => r.Hangar.ShowMass = r.Hangar.ShowPressure = r.Hangar.ShowThrust = true)]);
         yield return InHangar("staging", 160, s => OpenHangar(s, "charabanc"), r => [r.Wait(4), r.DragStage(0, 2), r.Wait(40)]);
+        yield return InHangar("ports", 90, s => new(s, new(), new(Pickaback)));
         yield return InHangar("problems", 90, s => new(s, new(), new(Troubled)), r =>
             [r.Wait(4), r.To(() => new(r.Screen.X - 160, r.Screen.Y - 130)), r.Wait(30)]);
         yield return InHangar("preflight", 60, s => new(s, new(), new(Troubled with { Parts = Troubled.Parts.Take(3).ToArray(), Stages = null })),

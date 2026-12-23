@@ -140,7 +140,7 @@ public class CockpitTests
     // ---- landing ---------------------------------------------------------
 
     /// <summary>Hanging over Luna, nose up, falling and sliding sideways over the ground.</summary>
-    private static FlightSession AboveLuna(double altitude, double down, double across = 0)
+    internal static FlightSession AboveLuna(double altitude, double down, double across = 0)
     {
         var world = TestWorld.World with { LaunchSites = [.. TestWorld.World.LaunchSites, new LaunchSite("sea", "Sea", "Luna", 5, 20)] };
         var f = new FlightSession(TestWorld.Content, world, TestWorld.Launcher(), LaunchKind.Orbit, siteId: "sea"); var body = f.Vessel.Parent;

@@ -35,11 +35,11 @@ internal sealed partial class FlightHud
     internal static DockingReadout? Close(FlightTelemetry t) => t.Docking is { } d && Math.Abs(d.Ahead) < DockingRange && d.Offset < DockingRange ? d : null;
 
     /// <summary>The instrument, the stores of a docked group or nothing. Either takes the place of the orbit panel, which has nothing to say down here.</summary>
-    private bool DrawDocking(FlightSession session, FlightTelemetry t)
+    /// <summary>Returns the top edge, or null when there is nothing to show.</summary>
+    private float? DrawDocking(FlightSession session, FlightTelemetry t)
     {
-        if (Close(t) is { } d) { DrawScope(session, t, d); return true; }
-        if (session.DockedHere.Count == 0) return false;
-        DrawStores(session); return true;
+        if (Close(t) is { } d) return DrawScope(session, t, d);
+        return session.DockedHere.Count == 0 ? null : DrawStores(session);
     }
 
     // ---- lining up ------------------------------------------------------
@@ -75,7 +75,7 @@ internal sealed partial class FlightHud
     private static string Upper(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     private static string Metres(double v) => Math.Abs(v) < 10 ? $"{Math.Abs(v):0.0} m" : $"{Math.Abs(v):0} m";
 
-    private void DrawScope(FlightSession session, FlightTelemetry t, DockingReadout d)
+    private float DrawScope(FlightSession session, FlightTelemetry t, DockingReadout d)
     {
         bool facing = session.Controls.Sas == SasMode.Dock; var advice = Advise(d, session.Controls.Rcs, t.MonopropellantKg, facing, KeyOf);
         var text = Fonts.Small.Wrap(advice.Text, DockWidth - 28);
@@ -110,7 +110,7 @@ internal sealed partial class FlightHud
             ImGui.SetCursorScreenPos(new(min.X + 20 + w, y)); string tip = $"Another door of {d.Craft} ({KeyOf(GameAction.NextPort)}). You can also click the port itself";
             if (Kit.Button("Next port", new(w, 27), tip: tip)) session.NextTargetPort();
         }
-        Kit.EndPanel();
+        Kit.EndPanel(); return min.Y;
     }
 
     /// <summary>The other port as seen looking out of one's own: where it is, which way it looks, how it is turned and where it is drifting.</summary>
@@ -176,7 +176,7 @@ internal sealed partial class FlightHud
     // ---- two craft in one ----------------------------------------------
 
     /// <summary>What each side of a docked pair carries, with pumps and a hatch between them.</summary>
-    private void DrawStores(FlightSession session)
+    private float DrawStores(FlightSession session)
     {
         var loadout = session.Active.Loadout; var sections = loadout.Assembly.Sections; if (_beside >= sections.Count) _beside = 1;
         var berths = Hatch?.Berths() ?? [];
@@ -218,7 +218,7 @@ internal sealed partial class FlightHud
         ImGui.SetCursorScreenPos(new(x + half + 8, y));
         if (Kit.Button("Fly the other", new(half, 27),
             tip: $"Takes the controls of {theirs.Name}: its engines, its stages and its nose, for both")) session.FlyFrom(_beside);
-        Kit.EndPanel();
+        Kit.EndPanel(); return min.Y;
     }
 
     /// <summary>One arrow between two tanks. Lit while it pumps; pressed again it stops.</summary>

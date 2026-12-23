@@ -204,7 +204,7 @@ public sealed class FlightAdvisor
         bool canopy = flight.Parachutes is { Open: > 0 };
         if (flight.Active.Loadout.HasLandingGear && !flight.Active.GearDeployed && landing.SecondsToGround < 20 && t.AltitudeTerrain < 1000)
             say(AdvisoryKind.GearUp, AdvisoryLevel.Caution, "Gear is up", "Press {ToggleGear} to lower it.");
-        if (canopy || landing.ImpactSpeed < 12) return;
+        if (canopy || landing.ImpactSpeed < 12 || flight.ComesDownWell) return;
         // On the way back through the air it is the air that brakes, and then the parachute.
         bool engines = t.AirDensity <= 0 || t.AltitudeTerrain < AirBrakes && flight.Parachutes is not { Packed: > 0 };
         if (engines && landing.Burn is { } burn && landing.SecondsToGround < 90)

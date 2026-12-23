@@ -3611,9 +3611,8 @@ tree there and gives each half its old root and name back.
   of the closing speed as seen from the middle of the two.
 - **Warp.** Craft that could touch are both integrated tick by tick. How long they surely cannot
   is bounded from distance, closing speed and the tide between them, halved, and warp steps down
-  1000, 100, 10 as that runs out. Not covered: crossing at more than about 500 m/s above 1000x,
-  which goes unnoticed as it did before. Debris never touches debris, and stages that have just
-  parted ignore each other until 20 m apart.
+  1000, 100, 10 as that runs out. Above 100x their orbits are searched instead (§81). Debris never
+  touches debris, and stages that have just parted ignore each other until 20 m apart.
 
 ## §78 — Meeting another craft (2026-12-22)
 
@@ -3628,3 +3627,74 @@ tree there and gives each half its old root and name back.
   120 m away at under 0.4 m/s. Answers took 80 to 520 ms in the background.
 - Flown from the pad by the panel's own suggestions (MeetingFlightTests): 66 m/s for the meeting,
   stopped 48 m away, docked 139 s later with 11.6 kg of gas.
+
+## §79 — Meeting something that comes by once (2026-12-22)
+
+- The Visitor falls in on an orbit of e = 0.9875 and is on that conic, exactly, until the n-body window opens
+  at 115,000 km from Terra. `Passage.NextMeeting` finds the first moment its path is inside another world's
+  sphere of influence by steps of 0.3 of the remaining distance at the present closing speed (at least 60 s):
+  day 837.0, some 30 minutes after the window. Dates on offer arrive a day (21,600 s) before that, or
+  before the job is due if that is sooner, so no course is ever planned through the window.
+- Cost is the departure alone. Stopping would take the full 10 to 19 km/s of the pass; it used to be priced at 84,886 km/s,
+  because a "low orbit" of a body 0.09 mm across was taken at its word.
+- The cheapest way to be there is to stand still just outside Terra's reach until it comes, with 100 to 250 m/s left
+  over after escaping. Aiming such a departure does not converge (twelve laps tried), so offers leave
+  with at least a fifth of the escape speed. That costs 57 m/s more than the unusable optimum.
+- Flown from low orbit by the panel's suggestions alone, starting on days 5, 225, 500, 700 and 810: past it at 2,670 to
+  2,960 km (2,967 asked), 1,004 to 1,804 m/s spent, each within 5 % of what was foretold (PassingTripTests, CampaignFinaleMeetTests).
+
+## §80 — Low orbits that meet nothing stay on RAILS (2026-12-22)
+
+Amends §38, where altitude alone decided: below a body's physics altitude a craft was integrated, whatever its orbit.
+Over an airless world that never ended. A craft parked 9 km above Luna (physics altitude 12 km) held everybody's time at 100x for as long as it circled.
+
+- **The rule.** A coasting craft needs integrating only if its orbit comes down to `CelestialBody.ClearRadius` somewhere: the top of the air, or the
+  highest ground there could be (terrain amplitude, which is a hard bound, plus every crater's rim), plus the craft's own reach where it has contact points.
+  §48's rule for debris, now for vessels as well. An orbit that does come down is still picked up at the physics altitude, on the same tick as before.
+- **Hysteresis.** Rails to physics at the floor, back at the floor plus 1 m. The recovered conic is good to about a millimetre at these radii, so it cannot flip.
+  Leaving above `PhysicsExitRadius` works as before for orbits that will come down again.
+- **What moves the floor.** A new crater raises it by its rim, so both crater paths re-arm the craft circling there; a loaded save arms from the same numbers.
+- For Luna the floor is 7,000 m against 12,000 m, the highest of 100,000 sampled points being 2,850 m. The bound is generous and costs only
+  that an orbit between the real summits and the bound is integrated, as all of them were.
+- 900 days with two craft at 9 km: same periapsis to the metre, no limit on warp (`LowOrbitTests`). Older saves come home in the first tick they coast.
+
+## §81 — Craft that cross each other's path at high warp (2026-12-22)
+
+Looking along a straight line for at most 100 s missed whatever crossed faster than about 500 m/s above 1000x, where a tick is 20 s to 20,000 s.
+
+- **Search.** `Crossing.Next` walks both conics from now to the end of the coming tick plus 70 s and never steps further than the two surely need to
+  close the gap. Three bounds hold, and the longest counts: the gap over the sum of both speeds at periapsis; the gap under the present closing speed
+  and both pulls at periapsis, mu/rp^2 each; and, closer than 0.2 rp, growth under the tide alone, at most 2 mu/r^3 per metre between them.
+- **Reach** is both hulls' reach plus 1 m. Orbits whose radii do not overlap are dismissed at once. After 5,000 steps the two count as close.
+- **What follows.** Crossing at more than 30 m/s: the clock slows so as to stop 60 to 65 s before, at 1x, and says who, when and how fast, once for each
+  crossing. Slower ones go on as in §77. Debris above 10x stays out of it, as do worlds that pull each other about (n-body windows).
+- 300 random pairs made to meet up to 20,000 s ahead: all found, none late. 24 near misses against a scan every 0.01 s: same answer, moments within 0.02 s.
+  About 20 us for each other craft in a tick of 20,000 s (`CrossingTests`).
+
+## §82 — The scan for entries keeps its speed bound on comets and open orbits (2026-12-22)
+
+§18's scan leaves out samples that a bound on both speeds proves empty, but only up to e = 0.9. The Visitor (e = 0.9875) and craft leaving the Sun for good
+were above that, so one probe on a solar orbit took four million position solves (720 ms) each time a world was opened: on a launch, on a load, and ten seconds after coming home.
+
+- The bound, both speeds at periapsis, holds on any conic. What grows with eccentricity is rounding: an error in the mean anomaly reaches the position times up to
+  1 / |1 - e|. The allowance of 1e-9 of the size is multiplied by 0.1 / |1 - e| where that is more than 1, against a worst case of 3e-12 / |1 - e| at 10^4 radians.
+- Within 0.01 of a parabola, for a child beyond e = 0.99, and in n-body windows every sample is still taken. For an open orbit the size is its distance at the ends of the pass.
+- Grid and answers are the same to the bit (`EccentricAndOpenScansMatchOriginal`, 420 pairs against every sample). A world of day 4,848 with 53 craft opens in 47 ms, was 941.
+
+## §83 — Guide marks for the first orbit and for landings (2026-12-22)
+
+`FlightSession.Guide` says where the nose and the throttle belong. It reads the flight and changes nothing in it, so a flight and its save are the same with the marks on or off.
+
+- **Up.** Straight to 500 m, then 90 - 87 sqrt(h / 0.64 of the air's depth) degrees, never flatter than 3, within 1,500 Pa / q (at most 20 degrees) of the wind above 3 kPa.
+  Above 35 % of the air up to 32 degrees are added while the highest point is less than 45 s away. Engine off at 1.15 of the air's depth; on again
+  0.55 of the burn before the top, with up to 0.35 of nose down while the far side climbs past 1.2; off at 1.5 km above the air.
+- **Down, no air.** Against the motion over the ground, from the moment `BrakingBurn` gives; from 100 m, or once slower than 8 m/s, down at 1.2 m/s + 0.1 per metre, with
+  the sideways slide taken off over 6 s. Four times the two seconds a heavy lander takes to turn: at 4 s it swung past upright and landed at 7 to 10 m/s.
+- **Braking prediction, corrected.** Its step was a sixtieth of the burn throughout. For a weak engine gravity gained more than the 1.5 m/s that count as stopped in one such step,
+  so the simulated craft hung there until its tank was dry and the answer was "brake now" from 18 km up. The step now shrinks to an eighth of the time left, 0.05 s at least.
+  It also burns on through later stages (1.5 s between them), looks at the ground under the braking path and not only where the fall would have ended,
+  and keeps 45 m in hand instead of 8, less only below 22 m/s (2 m per m/s). In proportion to speed all the way (0.15 s), craft reached the last 100 m too fast and landed at 6 m/s.
+- **One voice.** The landing prediction lets the craft fall, so on a good descent it used to raise a red "Brake now" beside "Down at 8 m/s". `ComesDownWell` (engine running, a stop
+  still possible, less than full throttle needed) silences it, with the marks on or off.
+- **Flown by the marks alone, read 0.4 s late** (`GuideTests`): Postcard, Perch, Mosquito, First Light and Lunar Ferry reach orbits of 72 to 79 by 97 to 126 km;
+  Mosquito, Lunar Ferry and Omnibus at four places on Luna each, Percheron and Sandpiper at one, touch down at 1.3 to 2.1 m/s for 596 to 622 m/s.

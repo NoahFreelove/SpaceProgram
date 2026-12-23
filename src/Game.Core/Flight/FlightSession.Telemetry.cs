@@ -23,6 +23,9 @@ public sealed partial class FlightSession
         _burning = Active.Loadout.ActiveFuelKg > 1e-6;
     }
 
+    /// <summary>Sine of the lean up to which a craft counts as standing upright, just under three degrees.</summary>
+    private const double UprightLean = .05;
+
     private void UpdateTelemetry(bool force = false)
     {
         var vessel = Vessel; var body = vessel.Parent; var loadout = Active.Loadout; double time = Clock.CurrentSeconds;
@@ -47,7 +50,9 @@ public sealed partial class FlightSession
         _packedChutes = loadout.PackedParachutes;
         var burning = _stagePlan.FirstOrDefault(s => s.Index < loadout.State.NextStage); double burningDeltaV = burning is null ? 0 : pressure > 0 ? burning.DeltaVSeaLevel : burning.DeltaVVacuum;
         var (latitude, longitude) = Geography.FromDirection(bodyFixed);
-        double heading = Math.Atan2(Vec3d.Dot(nose, east), Vec3d.Dot(nose, north)) * 180 / Math.PI;
+        // A nose that points straight up has no direction of its own, only noise. There the compass says where a push to the right will lean it.
+        Vec3d across = attitude.Orientation.Rotate(Vec3d.UnitX), way = nose - up * Vec3d.Dot(nose, up); way += (across - up * Vec3d.Dot(across, up)) * Math.Max(0, 4 * (UprightLean - way.Length));
+        double heading = Math.Atan2(Vec3d.Dot(way, east), Vec3d.Dot(way, north)) * 180 / Math.PI;
         // Roll: angle of the craft's +Z ("belly") away from the vertical plane through the nose.
         Vec3d side = Vec3d.Cross(nose, up);
         double roll = side.LengthSquared < 1e-9 ? 0 : Math.Atan2(Vec3d.Dot(attitude.Orientation.Rotate(Vec3d.UnitZ), Vec3d.Cross(side.Normalized(), nose)),

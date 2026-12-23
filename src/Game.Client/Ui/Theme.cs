@@ -16,7 +16,7 @@ internal static class Theme
     /// <summary>Direction families, the same on the navball, the SAS ring and the maneuver handles.</summary>
     internal static readonly Vector4
         Prograde = new(.8f, .93f, .32f, 1), Normal = new(.8f, .52f, 1, 1), Radial = new(.32f, .83f, .95f, 1), Target = new(1, .5f, .72f, 1),
-        Orbit = new(.45f, .82f, 1, 1), Plan = new(1, .67f, .28f, 1), Encounter = new(.76f, .6f, 1, 1);
+        Orbit = new(.45f, .82f, 1, 1), Plan = new(1, .67f, .28f, 1), Encounter = new(.76f, .6f, 1, 1), Guide = new(1, .42f, .95f, 1);
 
     internal const float Rounding = 5, Padding = 14;
 

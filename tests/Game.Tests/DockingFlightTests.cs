@@ -218,7 +218,7 @@ public class DockingFlightTests(ITestOutputHelper output)
     {
         var s = Meet("top", 3000, 150, 40); var heard = Listen(s); s.Tick(); double goal = s.Clock.CurrentSeconds + 40000; Assert.True(s.WarpTo(goal)); int calls = 0;
         while (s.WarpTarget is not null) { s.Tick(); Assert.True(++calls < 5000); }
-        Assert.Contains(heard, e => e.Kind == FlightEventKind.WarpLimited && e.Message.Contains("Store")); Assert.Equal(goal, s.Clock.CurrentSeconds, 6); Assert.Equal(1, s.RequestedWarp);
+        Assert.DoesNotContain(heard, e => e.Kind == FlightEventKind.Collision); Assert.Equal(goal, s.Clock.CurrentSeconds, 6); Assert.Equal(1, s.RequestedWarp);
         s.WarpTo(goal + 40000); s.Tick(); s.ChangeWarp(-1); s.Tick(); Assert.Null(s.WarpTarget);
     }
 

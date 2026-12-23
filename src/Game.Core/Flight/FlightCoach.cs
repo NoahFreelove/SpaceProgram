@@ -119,7 +119,7 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
                 && t.PitchDegrees > 78 && t.ThrustNewtons > 0 && CouldOrbit(t, body, 1.2),
             CoachCue.LeaningEast => t.PitchDegrees < 75 && t.HeadingDegrees is > 30 and < 150,
             CoachCue.ApoapsisInSpace => air && !orbit && t.Throttle > 0 && flight.Active.Engines.Any(e => !e.Part.Definition.IsSolid) && t.VerticalSpeed > 0 && t.Orbit is { }
-            a && a.ApoapsisAltitude > space * 1.1 && a.PeriapsisAltitude < 0 && t.AltitudeDatum < space * 1.1,
+            a && a.ApoapsisAltitude > space * 1.15 && a.PeriapsisAltitude < 0 && t.AltitudeDatum < space * 1.1,
             CoachCue.NearApoapsis => !orbit && t.MaxThrustNewtons > 0 && CouldOrbit(t, body, 1) && t.AltitudeDatum > space * .7 && t.Orbit is { }
             n && n.ApoapsisAltitude > space && n.TimeToApoapsis < 75,
             CoachCue.InOrbit => orbit, CoachCue.OrbitOnMap => orbit && mapOpen,

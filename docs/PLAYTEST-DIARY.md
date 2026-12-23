@@ -151,7 +151,7 @@ for stone, seismometer and camera, and a craft without crew does two of the thre
 **Go out and meet it.** First a Gnat as a listening post, 12 minutes. Then *Alongside*: 120,000 crowns to accept it, 45,000 of them as an
 advance, and a Long Letter that leaves two hundred days later and is four hundred and fifty on the way. 1,791 m/s to leave, two
 corrections of 10 and 1 m/s, 18 minutes at the controls. Pemberton-Ash comes down with sandwiches nobody ordered. The quietest of the three
-and the best written. **L: the hardest trip in the game, and the only one the planner does not know.** Nobody is aboard until it is over.
+and the best written. *(L: it was the hardest trip in the game, and the only one the planner did not know. It does now.)* Nobody is aboard until it is over.
 
 ## Going somewhere: the trip planner
 
@@ -160,8 +160,8 @@ dates, what each costs, "Enough to go there and come home, with 3,097 m/s to spa
 **L** out of Acts II to IV. A lesson in the cockpit points at it once a craft is in orbit with the map open.
 
 What was missing was the briefing table: every hint about another world still taught the old way. Those for Luna, Rust, Veil, Cinder, Goliath
-and Sable now name the planner. It does not offer the Visitor, which is not going round anything, so *Alongside* has to be planned by hand,
-at the one place where the price of a mistake is the whole ending. The hint now says so.
+and Sable now name the planner. The Visitor is not going round anything, so for *Alongside* the panel offers dates that put a craft in its way in
+time for the job, says how fast it will go by, and says when it is too late. The mission is flown in the tests by that panel alone.
 
 ## The sky
 
@@ -200,11 +200,6 @@ Would have lost the player:
 
 - **Money stops mattering for a careful player** between flight 8 and flight 17, and science from Act III on.
 - **Act III is one flight four times.** It wants a second kind of voyage, or shorter ones.
-- **The first orbit and the first Luna landing** are taught by text. I cannot judge whether that is enough.
-- **The trip planner does not offer the Visitor**, the hardest trip in the game.
-- A craft parked very low over an airless world still holds time at 100x.
-- The heading reads 270 on the pad while the lesson says to lean towards 90: true for a vertical rocket, and confusing.
-- The yard takes most of a second to open the first time in Act IV.
 
 ## For somebody with hands
 

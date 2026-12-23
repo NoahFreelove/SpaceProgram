@@ -4,7 +4,7 @@ using Game.Core.Flight;
 
 namespace Game.Client.Ui;
 
-internal enum Icon { Hold, Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn, Maneuver, Target, AntiTarget, Gear, Light, Rcs, Brake, Play, Pause, Close, Check, ArrowUp, ArrowDown, Warning, Dock }
+internal enum Icon { Hold, Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn, Maneuver, Target, AntiTarget, Gear, Light, Rcs, Brake, Play, Pause, Close, Check, ArrowUp, ArrowDown, Warning, Dock, Guide }
 
 /// <summary>Line icons drawn at any size. The direction marks are the same shapes everywhere:
 /// on the navball, beside it and on the map.</summary>
@@ -13,7 +13,7 @@ internal static class Icons
     internal static Vector4 ColorOf(Icon icon) => icon switch
     {
         Icon.Prograde or Icon.Retrograde => Theme.Prograde, Icon.Normal or Icon.AntiNormal => Theme.Normal, Icon.RadialIn or Icon.RadialOut => Theme.Radial,
-        Icon.Target or Icon.AntiTarget or Icon.Dock => Theme.Target, Icon.Maneuver => Theme.Plan, _ => Theme.Text,
+        Icon.Target or Icon.AntiTarget or Icon.Dock => Theme.Target, Icon.Maneuver => Theme.Plan, Icon.Guide => Theme.Guide, _ => Theme.Text,
     };
     internal static Icon Of(SasMode mode) => mode switch
     {
@@ -55,6 +55,13 @@ internal static class Icons
                 canvas.Path([center + new Vector2(-r * .35f, 0), center + new Vector2(0, r * .42f), center + new Vector2(r * .35f, 0)], color, weight); canvas.Disc(center - new Vector2(0, r * .3f), weight * .95f, color); break;
             case Icon.Dock:
                 canvas.Ring(center, r * .48f, color, weight); foreach (float a in Axes) Spoke(a, r * .48f, r); break;
+            case Icon.Guide:
+                // A gate to fly the nose into: four corners, open in the middle.
+                foreach (var (x, y) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) })
+                {
+                    var corner = center + new Vector2(x, y) * r; canvas.Path([corner - new Vector2(x * r * .55f, 0), corner, corner - new Vector2(0, y * r * .55f)], color, weight);
+                }
+                break;
             case Icon.Gear:
                 canvas.Line(center + new Vector2(0, -r * .9f), center + new Vector2(0, r * .1f), color, weight); canvas.Ring(center + new Vector2(0, r * .5f), r * .4f, color, weight); canvas.Line(center + new Vector2(-r * .55f, -r * .9f), center + new Vector2(r * .55f, -r * .9f), color, weight); break;
             case Icon.Light:

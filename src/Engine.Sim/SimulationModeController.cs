@@ -1002,7 +1002,7 @@ public sealed partial class SimulationModeController
                 // crossed so the tick is warp-independent — the same shape as
                 // touchdown above. Integration stops here; the conic is
                 // recovered from THIS state, epoch'd at THIS tick.
-                if (window is null && CanAutoExit(vessel, state.Position)
+                if (window is null && CanAutoExit(vessel, state.Position, state.Velocity)
                     && TryRecoverConic(vessel, state, _clock.TickCount + i + 1, out OrbitalElements recovered))
                 {
                     exitAtTick = _clock.TickCount + i + 1;
@@ -1518,7 +1518,7 @@ public sealed partial class SimulationModeController
             if (field.PhysicsParticleCountInternal == 0)
                 continue;
             CelestialBody parent = field.Parent;
-            // Hoisted per field: MaxSurfaceRadius walks the crater list.
+            // Hoisted per field: CelestialBody.HighestSurfaceRadius walks the crater list.
             double physicsFloor = DebrisPhysicsFloor(parent);
             IReadOnlyList<DebrisParticle> particles = field.Particles;
             for (int i = 0; i < particles.Count; i++)
@@ -1925,7 +1925,8 @@ public sealed partial class SimulationModeController
     /// The radius whose inbound crossing forces RAILS → PHYSICS, or null when
     /// nothing does. Phase 7's atmosphere top is not optional (rails cannot
     /// represent drag); round 7's physics altitude sits at or above it, so
-    /// the outer of the two is the one that fires.
+    /// the outer of the two is the one that fires, and only for an orbit that
+    /// comes down to <see cref="PhysicsFloor"/> somewhere (§80).
     /// </summary>
     private double? ForcedEntryRadius(Vessel vessel)
     {
@@ -1933,23 +1934,70 @@ public sealed partial class SimulationModeController
         double? atmosphere = parent.Atmosphere is null ? null : parent.AtmosphereTopRadius;
         if (!AutoModeSwitching)
             return atmosphere;
+        if (vessel.Orbit.PeriapsisRadius >= PhysicsFloor(vessel))
+            return null;
         double entry = Math.Max(parent.PhysicsEntryRadius, GroundEntryRadius(vessel));
         return atmosphere is { } top ? Math.Max(top, entry) : entry;
     }
 
     /// <summary>
+    /// The lowest an orbit may come and still need no integrating: above all
+    /// air and above the highest ground there could be, with the vessel's own
+    /// reach. The vessel half of <see cref="DebrisPhysicsFloor"/>, for the same
+    /// reason: a low ring round an airless body meets nothing, and holding it
+    /// in PHYSICS holds everybody's time at <see cref="MaxPhysicsWarpFactor"/>
+    /// for as long as it circles (§80).
+    /// </summary>
+    private static double PhysicsFloor(Vessel vessel) =>
+        Math.Max(DebrisPhysicsFloor(vessel.Parent), GroundEntryRadius(vessel));
+
+    /// <summary>
+    /// Whether an unpowered <paramref name="vessel"/> meets neither air nor
+    /// ground on the orbit it is on, so that it can be on rails even below its
+    /// parent's physics altitude (§80). False for a landed one.
+    /// </summary>
+    public bool CoastsClear(Vessel vessel)
+    {
+        ArgumentNullException.ThrowIfNull(vessel);
+        if (vessel.Mode == VesselMode.Landed)
+            return false;
+        OrbitalState state = vessel.ParentRelativeState(_clock.CurrentSeconds);
+        return CoastsClear(vessel, state.Position, state.Velocity);
+    }
+
+    /// <summary>
+    /// Whether the conic through this state stays above
+    /// <see cref="PhysicsFloor"/> all the way round. One metre more than the
+    /// floor itself, so that rounding in the recovered conic cannot arm the
+    /// entry again it has just come home from.
+    /// </summary>
+    private static bool CoastsClear(Vessel vessel, in Vec3d position, in Vec3d velocity)
+    {
+        double floor = PhysicsFloor(vessel) + 1.0;
+        if (position.LengthSquared < floor * floor)
+            return false;
+        double mu = vessel.Parent.GravitationalParameter;
+        double parameter = Vec3d.Cross(position, velocity).LengthSquared / mu;
+        double energy = 0.5 * velocity.LengthSquared - mu / position.Length;
+        double eccentricity = Math.Sqrt(Math.Max(0.0, 1.0 + 2.0 * energy * parameter / mu));
+        return parameter / (1.0 + eccentricity) >= floor;
+    }
+
+    /// <summary>
     /// Whether a coasting PHYSICS vessel at this state may return to rails.
     /// Altitude alone is not enough: a burning vessel must stay integrated,
-    /// and rails cannot represent drag (§38).
+    /// and rails cannot represent drag (§38). It is not necessary either: an
+    /// orbit that meets nothing may come home from any height (§80).
     /// </summary>
-    private bool CanAutoExit(Vessel vessel, in Vec3d position)
+    private bool CanAutoExit(Vessel vessel, in Vec3d position, in Vec3d velocity)
     {
         if (!AutoModeSwitching || !vessel.ModeIsEngineManaged ||
             vessel.CommandedThrustNewtons != 0.0)
             return false;
         double radius = position.Length;
         return radius >= Math.Max(vessel.Parent.PhysicsExitRadius, GroundEntryRadius(vessel) + (vessel.GroundContactPoints.Count > 0 ? 1 : 0))
-            && radius >= vessel.Parent.AtmosphereTopRadius;
+            && radius >= vessel.Parent.AtmosphereTopRadius
+            || CoastsClear(vessel, position, velocity);
     }
 
     private void RescheduleTransition(Vessel vessel)
@@ -2039,6 +2087,20 @@ public sealed partial class SimulationModeController
         // scheduling order of the new events is deterministic (Invariant 6).
         foreach (Vessel vessel in _vessels)
             RescheduleTransition(vessel);
+    }
+
+    /// <summary>
+    /// Arms the forced entry of every rails vessel round <paramref name="body"/>
+    /// whose orbit now comes below <see cref="PhysicsFloor"/>, because a crater
+    /// has raised the highest ground there could be (§80). A loaded save arms
+    /// from the same numbers, so leaving it out would make the two differ.
+    /// </summary>
+    internal void RearmGroundEntries(CelestialBody body)
+    {
+        foreach (Vessel vessel in _vessels)
+            if (vessel.Mode == VesselMode.Rails && vessel.Parent == body
+                && vessel.Orbit.PeriapsisRadius < PhysicsFloor(vessel))
+                RescheduleTransition(vessel);
     }
 
     /// <summary>
@@ -2171,37 +2233,7 @@ public sealed partial class SimulationModeController
     /// stuck, nor demoted and instantly re-armed.
     /// </para>
     /// </remarks>
-    private static double DebrisPhysicsFloor(CelestialBody parent) =>
-        Math.Max(parent.AtmosphereTopRadius, MaxSurfaceRadius(parent));
-
-    /// <summary>
-    /// A sound UPPER bound on <see cref="CelestialBody.SurfaceRadiusAt"/> over
-    /// the whole body — the highest ground anything could hit.
-    /// </summary>
-    /// <remarks>
-    /// Term by term against that method's own composition: solid ground is
-    /// <c>Radius + Terrain.HeightAt</c>, and <see cref="TerrainModel"/>'s
-    /// amplitude is a documented HARD bound on <c>|height|</c>; each crater
-    /// adds <see cref="CraterProfile.Evaluate"/>, whose maximum over any
-    /// direction is that crater's own <see cref="Crater.RimHeightMeters"/>
-    /// (the bowl branch peaks at the rim, the outer branch decays from it); an
-    /// ocean is a <c>Math.Max</c> against <c>Radius + SeaLevelAltitude</c>, so
-    /// it is taken the same way here. Summing the rims is conservative for
-    /// overlapping craters and exact for the overwhelmingly common case of
-    /// none at all, where this is simply <see cref="CelestialBody.Radius"/>.
-    /// </remarks>
-    private static double MaxSurfaceRadius(CelestialBody parent)
-    {
-        if (!parent.HasElevatedSurface)
-            return parent.Radius;
-        double solid = parent.Radius + (parent.Terrain?.AmplitudeMeters ?? 0.0);
-        IReadOnlyList<Crater> craters = parent.Craters;
-        for (int i = 0; i < craters.Count; i++)
-            solid += craters[i].RimHeightMeters;
-        return parent.SeaLevelAltitude is { } sea
-            ? Math.Max(solid, parent.Radius + sea)
-            : solid;
-    }
+    private static double DebrisPhysicsFloor(CelestialBody parent) => parent.ClearRadius;
 
     /// <summary>Whether a rails conic dips below
     /// <see cref="DebrisPhysicsFloor"/> at all — the single predicate that
@@ -2258,7 +2290,7 @@ public sealed partial class SimulationModeController
     {
         ArgumentNullException.ThrowIfNull(field);
         CelestialBody parent = field.Parent;
-        // Hoisted: both are pure functions of the parent, and MaxSurfaceRadius
+        // Hoisted: both are pure functions of the parent, and CelestialBody.HighestSurfaceRadius
         // walks the crater list. Per field, not per particle.
         double physicsFloor = DebrisPhysicsFloor(parent);
         double entryRadius = DebrisEntryRadius(parent);
@@ -2284,7 +2316,7 @@ public sealed partial class SimulationModeController
     /// authoritative elements under μ′) and the boundary that conic is measured
     /// against (an atmosphere replacement moves
     /// <see cref="CelestialBody.AtmosphereTopRadius"/>; a crater moves
-    /// <see cref="MaxSurfaceRadius"/>). The dangerous half is a particle that
+    /// <see cref="CelestialBody.HighestSurfaceRadius"/>). The dangerous half is a particle that
     /// had NO event and now needs one — raising a body's μ lowers its
     /// particles' periapses, and an unarmed particle simply flies through the
     /// entry band and into the ground on rails, forever. The converse (an armed
@@ -2684,10 +2716,11 @@ public sealed partial class SimulationModeController
         // remember, nothing to save, nothing to diverge across a reload
         // (§38). Turn AutoModeSwitching off to have it your way.
         if (AutoModeSwitching
-            && vessel.PhysicsPosition.Length < Math.Max(vessel.Parent.PhysicsEntryRadius, GroundEntryRadius(vessel)))
+            && vessel.PhysicsPosition.Length < Math.Max(vessel.Parent.PhysicsEntryRadius, GroundEntryRadius(vessel))
+            && !CoastsClear(vessel, vessel.PhysicsPosition, vessel.PhysicsVelocity))
             throw new InvalidOperationException(
                 $"'{vessel.Name}' is below {vessel.Parent.Name}'s physics altitude " +
-                $"({vessel.Parent.PhysicsAltitude:N0} m) — automatic switching would " +
+                $"({vessel.Parent.PhysicsAltitude:N0} m) on an orbit that reaches the ground or the air — automatic switching would " +
                 "put it straight back. Set AutoModeSwitching = false to override.");
         OrbitalElements elements = OrbitalMechanics.FromStateVectors(
             vessel.PhysicsPosition, vessel.PhysicsVelocity,
