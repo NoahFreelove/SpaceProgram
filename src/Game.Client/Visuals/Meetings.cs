@@ -22,6 +22,18 @@ internal sealed record MetWorld(string Name, CelestialBody? Before, QuatD Turn, 
 {
     /// <summary>Its old ground, and the new, once they have been asked for.</summary>
     internal BodyGround? Old, New;
+    private (double Middle, double Relief)? _slumps;
+    /// <summary>The height on which the new ground lies, and the most by which the old one stands above or below it, m. What melts sinks from the one towards the other.</summary>
+    internal (double Middle, double Relief) Slumps(CelestialBody now)
+    {
+        if (_slumps is { } known) return known; const int points = 160; double middle = 0, most = 0; Span<double> old = stackalloc double[points];
+        for (int i = 0; i < points; i++)
+        {
+            double y = 1 - (2 * i + 1.0) / points, r = Math.Sqrt(1 - y * y), a = i * 2.399963; Vec3d d = new(Math.Cos(a) * r, y, Math.Sin(a) * r);
+            middle += (now.SurfaceRadiusAt(d) - now.Radius) / points; old[i] = (Before?.SurfaceRadiusAt(d) ?? 0) - (Before?.Radius ?? 0);
+        }
+        foreach (double h in old) most = Math.Max(most, Math.Abs(h - middle)); return (_slumps = (middle, most * 1.5)).Value;
+    }
 }
 
 /// <summary>Two worlds that have met, with all it takes to show them as they were and as they are.</summary>

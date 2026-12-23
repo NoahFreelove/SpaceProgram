@@ -48,17 +48,20 @@ internal sealed partial class WorldEventVisuals
         if (!world.Melts && !basin || kelvin < Set && age > film.Renewed) return false;
         var renderer = services.Renderer; Vec3d at = body.AbsolutePosition(time); QuatD now = body.Rotation?.OrientationAt(time) ?? QuatD.Identity; var look = m.LookOf(world, age);
         world.New = BodyGround.Of(body, look, body.Remade ? null : session.World, world.New); var fresh = new PlanetInstance(body.Name, at, now, body.Radius, look) { Ground = world.New };
-        if (age >= film.Renewed || world.Before is not { } was) { renderer.DrawPlanet(fresh); if (world.Melts || age < film.Healed) { var calm = Melt(QuatD.Identity, 0); Vec3d here = eye - at; double low = 1 - Smooth((here.Length - body.Radius - 4000) / 60000); renderer.DrawMolten(low > 0 ? calm with { Level = calm.Raised(Math.Acos(Math.Clamp(Vec3d.Dot(now.Conjugate().Rotate(here.Normalized()), world.Site), -1, 1))) * low } : calm); } return true; }
+        Vec3d local = eye - at, under = now.Conjugate().Rotate(local.Normalized()); double near = 1 - Smooth((local.Length - body.Radius - 4000) / 60000), away = Math.Acos(Math.Clamp(Vec3d.Dot(under, world.Site), -1, 1));
+        if (age >= film.Renewed || world.Before is not { } was)
+        {
+            // The new heights rise out of a smooth sea, just as the old ones went down into it.
+            renderer.DrawPlanet(fresh); if (world.Melts || age < film.Healed) renderer.DrawMolten(Held(Slumped(Melt(QuatD.Identity, 0), 1 - Smooth((age - film.Renewed) / 900)), away, near > 0 ? body.SurfaceRadiusAt(under) - body.Radius : 0)); return true;
+        }
 
         // The old ground, until the fire has gone all the way round. It is drawn where it was, and eased over to where it is. For somebody who stands
-        // on it, whom the simulation has already set down on the new ground, it lies under their feet.
-        Vec3d local = eye - at, below = Footing(session, body, now, world.Turn, eye - at, time), up = now.Rotate(below); double near = 1 - Smooth((local.Length - body.Radius - 4000) / 60000), grown = body.Radius - was.Radius;
-        double lift = near > 0 ? body.SurfaceRadiusAt(below) - was.SurfaceRadiusAt(world.Turn.Conjugate().Rotate(below)) : 0; if (basin) lift = 0;
-        // Nor do they feel the ground swell: it is the horizon that moves.
-        var melt = Melt(world.Turn, grown * (1 - near) * Smooth(age / film.Renewed)); // What stands there is gone when the fire comes by; from then on only the eye itself is left.
-        Vec3d level = world.Melts && Math.Acos(Math.Clamp(Vec3d.Dot(below, world.Site), -1, 1)) < melt.Front ? now.Conjugate().Rotate(local.Normalized()) : below;
-        melt = melt with { Level = near > 0 ? melt.Raised(Math.Acos(Math.Clamp(Vec3d.Dot(level, world.Site), -1, 1))) * near : 0 };
-        Vec3d centre = at + up * (lift * near) - (larger ? m.Behind(age) * (1 - near) : Vec3d.Zero);
+        // on it, whom the simulation has already set down on the new ground, it lies under their feet. Nor do they feel it swell: it is the horizon that moves.
+        var melt = Slumped(Melt(world.Turn, (body.Radius - was.Radius) * (1 - near) * Smooth(age / film.Renewed)), Smooth(age / film.Renewed));
+        // What stands there is gone when the fire comes by; from then on only the eye itself is left.
+        Vec3d below = Footing(session, body, now, world.Turn, local, time); double off = Math.Acos(Math.Clamp(Vec3d.Dot(below, world.Site), -1, 1)); if (world.Melts && off < melt.Front) (below, off) = (under, away);
+        double old = near > 0 ? was.SurfaceRadiusAt(world.Turn.Conjugate().Rotate(below)) : 0, lift = near > 0 && !basin ? body.SurfaceRadiusAt(below) - old : 0; melt = Held(melt, off, old - was.Radius);
+        Vec3d centre = at + now.Rotate(below) * (lift * near) - (larger ? m.Behind(age) * (1 - near) : Vec3d.Zero);
         world.Old ??= BodyGround.Before(was, world.Look, session.World, basin ? body.Craters : null);
         renderer.DrawPlanet(new(body.Name, centre, now * world.Turn, was.Radius, world.Look) { Ground = world.Old }); renderer.DrawMolten(melt);
         if (world.Melts) renderer.Await(fresh); if (larger && film.Sinks && age < film.Sinking) DrawLesser(session, m, centre, age); return true;
@@ -68,6 +71,8 @@ internal sealed partial class WorldEventVisuals
             var melt = (film.Sinks ? film.Larger(age, turn) : film.Grazed(age, larger, Other(), turn)) with { Swell = swell }; if (!basin || age >= film.Renewed || body.Craters.Count == 0) return melt;
             var hole = body.Craters[^1]; return melt with { Dent = hole.DepthMeters * Smooth(age / film.Renewed * 1.1), DentAngle = hole.RadiusMeters / body.Radius * .6 };   // the hole opens before it is there
         }
+        MoltenWorld Slumped(in MoltenWorld melt, double share) { if (!world.Melts || share <= 0) return melt; var (middle, relief) = world.Slumps(body); return melt with { Slump = share, Middle = middle, Relief = relief }; }
+        MoltenWorld Held(in MoltenWorld melt, double angle, double height) => near > 0 ? melt with { Level = near * (melt.Raised(angle) + melt.Sunk(angle, height)) } : melt;
         Vec3d Other() { foreach (var b in _chronicle.Bodies) if (b.Name == (larger ? m.Smaller : m.Larger).Name) return b.AbsolutePosition(time) - at; return Vec3d.Zero; }
     }
 
