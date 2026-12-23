@@ -18,6 +18,11 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
     /// <summary>Every sun that gives light here. Empty means one like our own, at <see cref="SunPosition"/>. Worlds and craft are lit by the two that
     /// are brightest where they stand.</summary>
     public IReadOnlyList<SunView> Suns { get; init; } = [];
+    /// <summary>What there is to see beyond the worlds; null for the sky the game was made with.</summary>
+    public NightSky? Sky { get; init; }
+    /// <summary>How far the eye has been pulled out from the system, in light years. The worlds are then left behind, and the camera's position only
+    /// says from which side it looks.</summary>
+    public Vec3d Pulled { get; init; }
     /// <summary>A place to keep free of loose stones, and its radius: where a craft stands or is about to.</summary>
     public (Vec3d Position, double Radius) Clearing { get; init; }
 }

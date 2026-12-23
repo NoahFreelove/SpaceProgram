@@ -1,0 +1,16 @@
+{
+  "id": "catherine-wheel",
+  "name": "The Catherine Wheel",
+  "description": "Two wide arms and a small bright middle. Named after the firework, not the other thing.",
+  "kind": "spiral",
+  "radius": 46000,
+  "position": [690000, 310000, -540000],
+  "pole": [-0.35, 0.72, 0.6],
+  "arms": 2,
+  "winding": 19,
+  "bar": 0,
+  "bulge": 0.13,
+  "dust": 0.8,
+  "young": [0.42, 0.64, 1.0],
+  "old": [1.0, 0.84, 0.62]
+}

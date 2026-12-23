@@ -1,0 +1,17 @@
+#include "common.glsl"
+#include "galaxy.glsl"
+// The night sky of one place: every galaxy there is, one after the other, the one the place is in last.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(r11f_g11f_b10f, binding = 0) uniform imageCube uTarget;
+vec3 faceDirection(ivec3 p, float size) {
+    vec2 c = (vec2(p.xy) + 0.5) / size * 2.0 - 1.0;
+    switch (p.z) { case 0: return normalize(vec3(1, -c.y, -c.x)); case 1: return normalize(vec3(-1, -c.y, c.x)); case 2: return normalize(vec3(c.x, 1, c.y));
+        case 3: return normalize(vec3(c.x, -1, -c.y)); case 4: return normalize(vec3(c.x, -c.y, 1)); default: return normalize(vec3(-c.x, -c.y, -1)); }
+}
+uniform ivec3 uFirstCell;   // large textures are filled in several parts
+uniform int uFirst;         // 1 for the first galaxy, which also clears
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID) + uFirstCell; float size = float(imageSize(uTarget).x); vec3 d = faceDirection(cell, size), grain = hash3(cell);
+    vec3 color = max(vec3(0.0), galaxyLight(d, 1.6 / size, grain.y, 48)) * (0.86 + 0.32 * grain.x);
+    color += uFirst != 0 ? vec3(0.0035, 0.004, 0.005) : imageLoad(uTarget, cell).rgb; imageStore(uTarget, cell, vec4(min(color, vec3(200.0)), 1.0));
+}

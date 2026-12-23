@@ -128,7 +128,7 @@ public sealed partial class SceneRenderer : IDisposable
     /// <summary>Renders everything queued, tone maps it into the window and leaves state ready for UI.</summary>
     public void EndFrame()
     {
-        _timers.NextFrame(); ResetState();
+        _timers.NextFrame(); ChooseSky(_view.Sky); ResetState();
         PrepareFrame(); UpdateTerrain(); PlanScatter(); PrepareTiles(); UploadScatter();
         _timers.Begin("relief"); RenderRelief();
         _timers.Begin("shadows"); RenderCraftShadows(); RenderStoneShadows();

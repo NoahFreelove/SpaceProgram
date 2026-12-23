@@ -1,0 +1,14 @@
+{
+  "id": "milky-way",
+  "name": "The Milky Way",
+  "description": "Home. A few hundred thousand million suns, most of them minding their own business.",
+  "kind": "spiral",
+  "radius": 52000,
+  "position": [0, 0, 0],
+  "pole": [0.42, 0.62, -0.66],
+  "arms": 4,
+  "winding": 13,
+  "bar": 0.16,
+  "bulge": 0.15,
+  "dust": 1
+}

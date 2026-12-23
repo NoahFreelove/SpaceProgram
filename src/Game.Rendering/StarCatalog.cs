@@ -32,6 +32,34 @@ internal static class StarCatalog
         return stars;
     }
 
+    /// <summary>The stars of another place: more of them where stars stand close, gathered where most of them are, and the systems nearby as what they are.</summary>
+    internal static float[] Create(ulong seed, int usual, NightSky sky)
+    {
+        float[] stars;
+        if (sky.Usual) stars = Create(seed, usual);
+        else
+        {
+            const double Reach = 1500; const int Steps = 6; double here = sky.Crowd(sky.Place); int count = (int)Math.Clamp(usual * Math.Pow(here, .6), usual * .04, usual * 2.5); var random = new SplitMix64(seed); double Next() => random.NextUnitDouble();
+            double nearer = Math.Clamp(Math.Log10(Math.Max(1e-3, here)) * .8, 0, 1.3);   // where stars stand close, the nearest are nearer
+            Vec3d Anywhere() { double y = 2 * Next() - 1, phi = 2 * Math.PI * Next(), ring = Math.Sqrt(1 - y * y); return new(ring * Math.Cos(phi), y, ring * Math.Sin(phi)); }
+            // How many stars lie in a direction, out to where most of them get too faint.
+            double Along(Vec3d way) { double sum = 0; for (int i = 1; i <= Steps; i++) sum += sky.Crowd(sky.Place + way * (Reach * i / Steps)); return .15 * here * Steps + sum; }
+            double most = 1e-9; for (int i = 0; i < 1500; i++) most = Math.Max(most, Along(Anywhere())); stars = new float[count * FloatsPerStar];
+            for (int i = 0; i < count; i++)
+            {
+                double magnitude = Math.Max(-1.4, FaintestMagnitude - nearer + Math.Log10(Math.Max(1e-9, Next())) / .51); Vec3d way; int tries = 0; do way = Anywhere(); while (Next() * most > Along(way) && ++tries < 200);
+                double pick = Next(); Write(stars, i, way, Flux(magnitude), pick < .55 ? 3300 + 2700 * Next() : pick < .85 ? 6000 + 3500 * Next() : 9500 + 14000 * Next());
+            }
+        }
+        if (sky.Stars.Count == 0) return stars; int before = stars.Length / FloatsPerStar; Array.Resize(ref stars, stars.Length + sky.Stars.Count * FloatsPerStar);
+        for (int i = 0; i < sky.Stars.Count; i++) Write(stars, before + i, sky.Stars[i].Way, Flux(Math.Max(-4, sky.Stars[i].Magnitude)), sky.Stars[i].Kelvin); return stars;
+    }
+    private static void Write(float[] stars, int index, in Vec3d way, double flux, double kelvin)
+    {
+        Vector3 d = CameraRelative.ToRenderDirection(way), color = Blackbody(kelvin); int at = index * FloatsPerStar;
+        stars[at] = d.X; stars[at + 1] = d.Y; stars[at + 2] = d.Z; stars[at + 3] = (float)flux; stars[at + 4] = color.X; stars[at + 5] = color.Y; stars[at + 6] = color.Z;
+    }
+
     /// <summary>Brightness relative to magnitude 0. Flatter than reality: a display has far less range than an eye, and the faint stars make the sky.</summary>
     internal static double Flux(double magnitude) => Math.Pow(10, -.4 * magnitude * .60);
 
