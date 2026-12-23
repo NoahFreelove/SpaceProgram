@@ -141,10 +141,10 @@ internal readonly unsafe struct Canvas
     /// <summary>Text over the open scene: a dark halo keeps it readable against sky, cloud and space alike.</summary>
     internal float TextOver(UiFont font, Vector2 anchor, ReadOnlySpan<char> text, uint color, Vector2 align = default, float tracking = 0)
     {
-        uint halo = 0x000A0503 | (color >> 24) / 2 << 24; float d = Math.Max(Pixel, .9f);
+        uint halo = 0x000A0503 | (color >> 24) / 2 << 24; float d = Math.Max(Pixel, .9f); var said = Said; Said = null;
         Text(font, anchor + new Vector2(-d, 0), text, halo, align, tracking); Text(font, anchor + new Vector2(d, 0), text, halo, align, tracking);
         Text(font, anchor + new Vector2(0, -d), text, halo, align, tracking); Text(font, anchor + new Vector2(0, d), text, halo, align, tracking);
-        return Text(font, anchor, text, color, align, tracking);
+        Said = said; return Text(font, anchor, text, color, align, tracking);
     }
 
     internal const float LabelTracking = .15f;
