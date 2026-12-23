@@ -26,6 +26,7 @@ internal static partial class CaptureScenes
         yield return new("programs-flying", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), Hold);
         // Nothing but the sign, which is how most of a flight like this looks.
         yield return new("programs-sign", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 9000); }), Hold);
+        yield return new("programs-home", s => Cockpit(s, "first-light", LaunchKind.Orbit, f => { StageAll(f.Session, 3); f.FixedTick(); Start(f, "reentry"); f.Session.RequestedWarp = 4; Until(f, t => t.AltitudeDatum < 34000); f.Session.RequestedWarp = 1; f.Camera.Distance = 9; }), Hold);
         yield return new("programs-hand", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), (screen, i) => { if (i == 240) ((FlightScreen)screen).Session.Controls.Throttle *= .9; Hold(screen, i); }, 300);
         // The program has a mistake that shows on the way up.
         yield return new("programs-failed", s => { Own(s, "up.lua", "ship.point(88, 90)\nship.throttle(1)\nship.stage()\nwait(24)\nif flight.altitde > 1000 then ship.throttle(0) end\n"); return Cockpit(s, "first-light", LaunchKind.Pad, f => { f.Hud.OpenProgram(f.Session, "up.lua"); Until(f, t => f.Session.MissionSeconds > 20); }); }, Hold, 300);

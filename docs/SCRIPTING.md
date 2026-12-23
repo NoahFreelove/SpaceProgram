@@ -4,8 +4,8 @@ You can write programs for the computer of your craft, and mods can bring some. 
 
 There are two kinds, and they speak the same language:
 
-- **Programs** are started by hand, on the **Computer** page of a flight (F6, or the last pages of the drawer with a pad). Three come with the game:
-  one flies into orbit, one carries out a planned burn, one lands on a world without air. The rest are yours to write.
+- **Programs** are started by hand, on the **Computer** page of a flight (F6, or the last pages of the drawer with a pad). Four come with the game:
+  one flies into orbit, one carries out a planned burn, and two come down again. The rest are yours to write.
 - **Scripts of a mod** can also run by themselves in every flight. That is how a mod tells a story.
 
 A script flies the way you do: with the throttle, the stick, the stages and the map. It cannot move a craft, fill a tank or
@@ -83,6 +83,11 @@ ship.throttle(0)
 - **Only one program flies at a time.** Others can run beside it and watch.
 - **When a program ends or fails**, it lets go: the throttle stays where it is and the nose stays where it points.
 - **A program belongs to the craft it was started on.** When you fly another craft, or come back later, it waits until you press Go on.
+- **Two ways down.** Both begin in a low orbit. *Landing with engines* is for worlds with little air or none, such as Luna and Rust. It looks for level ground, goes there if the tanks
+  allow it, and opens parachutes if there are any. *Landing with parachutes* is for thick air, as on Terra. It leaves everything but the capsule behind, so start it when you need nothing else any more;
+  it takes the ground as it comes.
+- **The ground can be looked at**, up to 5 km from the craft: `local slope, rise = ground.look(100, 0)` is the place 100 m to the east. The landing panel shows the same slope, and where it is too steep ahead,
+  a green ring lies on the nearest level place. Most landers stand on 7 degrees; tall ones fall over.
 - **Stages run dry.** In that moment `craft.max_thrust` is 0, and dividing by it gives infinity. The throttle takes that as "all the way"; in your
   own sums, look at `craft.stage_spent` first. The game's own programs show how.
 
