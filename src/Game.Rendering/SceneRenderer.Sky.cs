@@ -59,8 +59,20 @@ public sealed partial class SceneRenderer
             if (first == 1) { SetGalaxy(program, Nowhere, sky.Place); program.Set("uFirst", 1); Dispatch(program, 16, size, size, 6, 40); _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); }
             cube.GenerateMipmaps();
         }
-        var painted = WithStars(sky, cube, StarCatalog.Create(StarSeed, 16000, sky)); _timers.End(); return painted;
+        var painted = WithStars(sky, cube, StarCatalog.Create(StarSeed, 16000, sky, sky.Usual ? null : GlowOf(cube))); _timers.End(); return painted;
     }
+    /// <summary>How bright a painted sky is, by direction, from a small copy of it.</summary>
+    private unsafe Func<Vec3d, double> GlowOf(GpuTexture cube)
+    {
+        const int size = 64; var small = new float[size * size * 6 * 3]; int level = (int)Math.Log2(GalaxySize / size); fixed (float* p = small) _gl.GetTextureImage(cube.Handle, level, PixelFormat.Rgb, PixelType.Float, (uint)(small.Length * sizeof(float)), p);
+        return way =>
+        {
+            // The way round of faceDirection in galaxysky.comp.
+            double x = Math.Abs(way.X), y = Math.Abs(way.Y), z = Math.Abs(way.Z), m = Math.Max(x, Math.Max(y, z)); var (face, u, v) = m == x ? way.X > 0 ? (0, -way.Z, -way.Y) : (1, way.Z, -way.Y) : m == y ? way.Y > 0 ? (2, way.X, way.Z) : (3, way.X, -way.Z) : way.Z > 0 ? (4, way.X, -way.Y) : (5, -way.X, -way.Y);
+            int Cell(double c) => Math.Clamp((int)((c / m + 1) / 2 * size), 0, size - 1); int at = ((face * size + Cell(v)) * size + Cell(u)) * 3; return small[at] * .2126 + small[at + 1] * .7152 + small[at + 2] * .0722;
+        };
+    }
+
     private void Discard(PaintedSky? sky)
     {
         if (sky is null) return; if (!ReferenceEquals(sky.Galaxy, _usualSky.Galaxy) || ReferenceEquals(sky, _usualSky)) sky.Galaxy.Dispose(); _gl.DeleteBuffer(sky.Buffer); _gl.DeleteVertexArray(sky.Stars);

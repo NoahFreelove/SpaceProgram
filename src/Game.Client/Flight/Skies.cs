@@ -27,7 +27,7 @@ internal static class Skies
     private static GalaxyLook Look(Galaxy g)
     {
         Vector3 Color(double[]? c, Vector3 otherwise) => (c is { Length: 3 } ? new((float)c[0], (float)c[1], (float)c[2]) : otherwise) * (float)g.Brightness;
-        return new(g.Id, g.Kind == "elliptical", g.Middle, g.Axis, g.Zero, g.Radius, g.Arms, g.Winding * Math.PI / 180, g.Bar, g.Bulge, g.Dust, g.Thickness, g.Flatness, Color(g.Young, new(.44f, .62f, 1)), Color(g.Old, new(1, .80f, .55f)));
+        return new(g.Id, g.Kind == "elliptical", g.Middle, g.Axis, g.Zero, g.Radius, g.Arms, g.Winding * Math.PI / 180, g.Bar, g.Bulge, g.Dust, g.Thickness, g.Flatness, Color(g.Young, new(.44f, .62f, 1)), Color(g.Old, new(1, .87f, .68f)));
     }
     /// <summary>Temperature of the brightest sun of a system.</summary>
     private static double Heat(ContentDatabase content, string system) =>
