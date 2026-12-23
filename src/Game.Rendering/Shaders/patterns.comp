@@ -103,9 +103,15 @@ vec2 pebbles(vec2 p) {
     vec2 top = ha >= max(hb, hc) ? vec2(ha, a.y) : hb >= hc ? vec2(hb, b.y) : vec2(hc, c.y); return vec2(top.x * 0.72 + noise(p, 25, 167) * 0.0012, top.x > 0.0008 ? 0.12 + 0.88 * top.y : 0.0);
 }
 
+// Foam on water: bubbles pushed together into threads, large meshes with smaller ones across them. The second number is high on a thread.
+vec2 foam(vec2 p) {
+    vec2 q = p + warp(p, 5, 181) * 0.050 + warp(p, 14, 183) * 0.018; Plate a = plates(q, 9, 185, 0.95), b = plates(q + 0.19, 23, 187, 0.95), c = plates(p + warp(p, 31, 193) * 0.006 + 0.43, 61, 189, 0.95);
+    float threads = max(1.0 - smoothstep(0.0, 0.26, a.edge), max(0.78 * (1.0 - smoothstep(0.0, 0.32, b.edge)), 0.5 * (1.0 - smoothstep(0.0, 0.40, c.edge)))), thick = 0.5 + 0.7 * noise(p, 4, 191) + 0.4 * noise(p, 11, 192); return vec2(0.0, clamp(threads * (0.55 + 0.6 * thick) + 0.22 * thick, 0.0, 1.0));
+}
+
 vec2 field(vec2 p, int layer) {
     p = fract(p);
-    switch (layer) { case 0: return soil(p); case 1: return craters(p); case 2: return ripples(p); case 3: return cracks(p); case 4: return plateaus(p); case 5: return ropes(p); case 6: return slabs(p); default: return pebbles(p); }
+    switch (layer) { case 0: return soil(p); case 1: return craters(p); case 2: return ripples(p); case 3: return cracks(p); case 4: return plateaus(p); case 5: return ropes(p); case 6: return slabs(p); case 8: return foam(p); default: return pebbles(p); }
 }
 
 void main() {

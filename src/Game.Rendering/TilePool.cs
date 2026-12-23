@@ -13,8 +13,8 @@ internal sealed class TilePool : IDisposable
 {
     internal const int Columns = 4;
     [StructLayout(LayoutKind.Sequential)]
-    private struct TileConstants { internal Vector4 East, North, Up, Body, Near, Far; internal Details Detail; }
-    [System.Runtime.CompilerServices.InlineArray(TerrainTile.DetailOctaves)] private struct Details { private Vector4 _first; }
+    private struct TileConstants { internal Vector4 East, North, Up, Body, Near, Far; internal Waves Wave; }
+    [System.Runtime.CompilerServices.InlineArray(SeaSwell.Groups)] private struct Waves { private Vector4 _first; }
 
     private readonly GL _gl; private readonly uint _vertices, _constants, _vao; private readonly GpuTexture _slopes, _cover, _rock, _shore;
     private readonly Stack<int> _free = new();
@@ -45,7 +45,7 @@ internal sealed class TilePool : IDisposable
             East = new(Engine.Core.CameraRelative.ToRenderDirection(tile.East), (float)tile.ShoreScale), North = new(Engine.Core.CameraRelative.ToRenderDirection(tile.North), 0), Up = new(up, 0), Body = new(Engine.Core.CameraRelative.ToRenderDirection(tile.Origin / 1000), (float)tile.Skirt),
             Near = new(TerrainTile.PatternOrigin(tile.Origin, TerrainTile.PatternNear), 0), Far = new(TerrainTile.PatternOrigin(tile.Origin, TerrainTile.PatternFar), 0),
         };
-        TerrainTile.DetailOrigins(tile.Origin, constants.Detail); _gl.NamedBufferSubData(_constants, slot * sizeof(TileConstants), (nuint)sizeof(TileConstants), &constants);
+        SeaSwell.Origins(tile.Origin, constants.Wave); _gl.NamedBufferSubData(_constants, slot * sizeof(TileConstants), (nuint)sizeof(TileConstants), &constants);
         if (tile.Shape.Ground is null) return;
         int x = slot % Columns * Side, y = slot / Columns % Columns * Side, layer = slot / (Columns * Columns); uint s = (uint)Side; _gl.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
         fixed (short* p = tile.Slopes) _gl.TextureSubImage3D(_slopes.Handle, 0, x, y, layer, s, s, 1, PixelFormat.RG, PixelType.Short, p);
