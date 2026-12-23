@@ -24,8 +24,9 @@ public enum CollisionKind
 /// <param name="LostKg">Thrown clear of both.</param>
 /// <param name="EscapeSpeed">Mutual escape speed at contact, m/s.</param>
 /// <param name="Energy">Energy of motion at contact, seen from the middle of the two, J.</param>
+/// <param name="LeavingSpeed">How fast the two part after a graze, m/s: always more than the escape speed.</param>
 public readonly record struct GiantImpactOutcome(CollisionKind Kind, double LargestKg, double SecondKg, double RingKg, double LostKg,
-    double EscapeSpeed, double Energy);
+    double EscapeSpeed, double Energy, double LeavingSpeed = 0);
 
 /// <summary>
 /// The scaling laws for collisions between planets: Leinhardt and Stewart 2012 (ApJ 745:79) for who keeps what, Genda, Kokubo and Ida 2012
@@ -63,14 +64,16 @@ public static class GiantImpact
         bool grazing = impactParameter > radius / reach; double leaving = MergingSpeed(gamma, impactParameter) * escape;
         if (speed < Math.Sqrt(2 * g * taking / joined) || grazing && speed < leaving)
         {
-            double lost = Math.Min(SplashFraction, .5 * q / threshold) * smallMass, ring = Ring(total, smallMass, gamma, alpha);
+            double lost = Math.Min(SplashFraction * smallMass, .5 * q / threshold * total), ring = Ring(total, smallMass, gamma, alpha);
             return new(CollisionKind.Merger, total - lost - ring, 0, ring, lost, escape, energy);
         }
         double largest = Largest(q / threshold);
         if (grazing && largest * total > .9 * mass)
         {
             double left = Survivor(mass, radius, smallMass, smallRadius, speed, impactParameter), kept = Math.Min(mass, largest * total);
-            return new(CollisionKind.HitAndRun, kept, left, 0, total - kept - left, escape, energy);
+            // The larger one hardly notices; of the smaller one there is not enough left to go on with.
+            if (left < Shattered * smallMass) return new(CollisionKind.Erosion, kept, 0, 0, total - kept, escape, energy);
+            return new(CollisionKind.HitAndRun, kept, left, 0, total - kept - left, escape, energy, speed * escape / leaving);
         }
         if (largest < Shattered) return new(CollisionKind.Shattered, 0, 0, 0, total, escape, energy);
         double bound = largest * total, held = Math.Min(Ring(total, smallMass, gamma, alpha), .25 * Math.Max(0, bound - mass) + .01 * smallMass); held = Math.Min(held, .5 * bound);

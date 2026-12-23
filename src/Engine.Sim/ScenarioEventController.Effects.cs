@@ -28,7 +28,7 @@ public sealed partial class ScenarioEventController
             if (EventScenario.Text(opener, "type") == "spawnIntruder") ApplyBodyEffects(index, [opener], null);
             var names = opener.TryGetProperty("bodies", out var list) ? list.EnumerateArray().Select(x => x.GetString()!).ToList() : [];
             if (EventScenario.Text(opener, "type") == "spawnIntruder" && !names.Contains(EventScenario.Text(opener, "name"))) names.Add(EventScenario.Text(opener, "name"));
-            var window = _bodies.PromoteToNBody(names.Select(n => _system[n]).ToArray(), Options(opener));
+            var bodies = names.Select(n => _system[n]).ToArray(); var window = _bodies.PromoteToNBody(bodies, Options(opener), Course(opener, bodies));
             _windowOwners.Add(_states[index].Id, window.Id);
             SetState(index, ScenarioEventPhase.Running); return;
         }
@@ -57,21 +57,29 @@ public sealed partial class ScenarioEventController
         else ApplyBodyEffects(index, effects, null);
         SetState(index, ScenarioEventPhase.Resolved, detail: _outcomeDetail);
     }
+    private (CelestialBody, OrbitalState)? Course(JsonElement opener, CelestialBody[] bodies)
+    {
+        if (!opener.TryGetProperty("aim", out var a)) return null; CelestialBody body = _system[EventScenario.Text(a, "body")], at = _system[EventScenario.Text(a, "at")];
+        return (body, new CollisionCourse(EventScenario.Number(a, "afterSeconds"), EventScenario.Number(a, "impactParameter", 0)).Aim(body, at, _clock.CurrentSeconds, _bodies.Rehearse(bodies, Options(opener), body, at)));
+    }
     private static NBodyWindowOptions Options(JsonElement e)
     {
-        if (!e.TryGetProperty("options", out var o)) return new();
+        // One that is aimed and still misses is not waited for for years.
+        double longest = e.TryGetProperty("aim", out var aim) ? Math.Min(1e8, 1.5 * EventScenario.Number(aim, "afterSeconds") + 21600) : 1e8;
+        if (!e.TryGetProperty("options", out var o)) return new(MaxWindowSimSeconds: longest);
         return new(EventScenario.Number(o, "relativeTolerance", 1e-10), EventScenario.Number(o, "absolutePositionToleranceMeters", 1e-3),
-            EventScenario.Number(o, "absoluteVelocityToleranceMetersPerSecond", 1e-6), EventScenario.Number(o, "maxWindowSimSeconds", 1e8));
+            EventScenario.Number(o, "absoluteVelocityToleranceMetersPerSecond", 1e-6), EventScenario.Number(o, "maxWindowSimSeconds", longest));
     }
     private ulong Seed(JsonElement effect, string id)
     {
-        if (effect.TryGetProperty("seed", out var s)) return s.GetUInt64();
+        if (effect.ValueKind == JsonValueKind.Object && effect.TryGetProperty("seed", out var s)) return s.GetUInt64();
         ulong seed = _bodies.MasterSeed;
         foreach (char c in id) seed = unchecked((seed ^ c) * 1099511628211UL);
         return seed;
     }
-    private void ApplyBodyEffects(int index, JsonElement[] effects, NBodyWindow? window)
+    private void ApplyBodyEffects(int index, JsonElement[] effects, NBodyWindow? window, BodyImpactEventArgs? contact = null)
     {
+        BodyStateController.CollisionPlan? collision = null;
         _outcomeDetail = null;
         var tx = _bodies.BeginTransaction();
         var bindings = new List<(string Name, int Id)>();
@@ -145,13 +153,22 @@ public sealed partial class ScenarioEventController
                                 Vec3d.Cross(normal, radial) * Math.Sqrt(field.Parent.GravitationalParameter / disk.CircularRadiusMeters))));
                     }
                     break;
+                case "collide": break; // Below, once it is known what else is asked for.
                 case "disrupt":
                     StageDisruption(tx, effect, id); nextField++; break;
                 default: throw new InvalidOperationException($"event-unknown-effect: {type}");
             }
         }
+        // Two worlds that touch collide, unless the author has said what becomes of one of them.
+        if (contact is { } hit && !tx.Touches(hit.BodyA) && !tx.Touches(hit.BodyB))
+        {
+            var asked = effects.FirstOrDefault(e => EventScenario.Text(e, "type") == "collide"); bool set = asked.ValueKind == JsonValueKind.Object;
+            collision = _bodies.StageCollision(tx, hit, set ? Seed(asked, id) : Seed(default, id), set ? (int)EventScenario.Number(asked, "debrisParticles", BodyStateController.CollisionDebris) : BodyStateController.CollisionDebris);
+            _outcomeDetail = $"{collision.Record.Smaller} and {collision.Record.Larger}: {collision.Record.Kind}.";
+        }
         if (window is not null) _bodies.ResolveWindow(window, tx);
         else if (!tx.IsEmpty) _bodies.Commit(tx);
+        if (collision is not null) _bodies.FinishCollision(collision);
         foreach (var binding in bindings) _fieldOutputs.Add(binding.Name, binding.Id);
         foreach (var vessel in spent) if (_vessels.Vessels.Contains(vessel)) _vessels.Remove(vessel);
     }

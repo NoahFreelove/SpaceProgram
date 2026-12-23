@@ -46,6 +46,16 @@ public sealed partial class EventScenario
                 if (e.TryGetProperty("phaseDegrees", out _)) Num(e, "phaseDegrees", 0, 360);
             }
         }
+        if (node.TryGetProperty("aim", out var aim))
+        {
+            if (aim.ValueKind != JsonValueKind.Object) Fail("aim must be an object.");
+            else
+            {
+                Properties(aim, "body at afterSeconds impactParameter", path + "/aim", error); Num(aim, "afterSeconds", 60, 1e8); if (aim.TryGetProperty("impactParameter", out _)) Num(aim, "impactParameter", 0, .97);
+                if (string.IsNullOrWhiteSpace(Text(aim, "body")) || string.IsNullOrWhiteSpace(Text(aim, "at")) || Text(aim, "body") == Text(aim, "at")) Fail("aim needs the body that is sent, and another one that it is sent at.");
+            }
+        }
+        if (type == "collide" && node.TryGetProperty("debrisParticles", out _)) Num(node, "debrisParticles", 8, BodyStateController.MaxDebrisParticles, true);
         if (type == "spawnImpactor")
         {
             Num(node, "impactLatitude", -90, 90); Num(node, "impactLongitude", -180, 180);

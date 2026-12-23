@@ -67,7 +67,10 @@ public sealed partial class BodyStateController
     /// root-frame integration. Refuses foreign/duplicate members, more than
     /// 32 participants, or a second active window. The root remains the
     /// fixed origin and a rails attractor.</summary>
-    public NBodyWindow PromoteToNBody(IReadOnlyList<CelestialBody> bodies, NBodyWindowOptions options)
+    public NBodyWindow PromoteToNBody(IReadOnlyList<CelestialBody> bodies, NBodyWindowOptions options) => PromoteToNBody(bodies, options, null);
+
+    /// <param name="sent">A body that starts from here with another motion than it had, in the frame of the root. What goes round it goes with it.</param>
+    internal NBodyWindow PromoteToNBody(IReadOnlyList<CelestialBody> bodies, NBodyWindowOptions options, (CelestialBody Body, OrbitalState State)? sent)
     {
         ArgumentNullException.ThrowIfNull(bodies); ArgumentNullException.ThrowIfNull(options);
         RefusePairs();
@@ -89,7 +92,8 @@ public sealed partial class BodyStateController
         var ordered = new List<CelestialBody>();
         Visit(_system.Root);
         int nextId = checked(_nextNBodyWindowId + 1);
-        var window = new NBodyWindow(_nextNBodyWindowId, _system, _clock, ordered.ToArray(), options, OnWindowBoundary);
+        var window = new NBodyWindow(_nextNBodyWindowId, _system, _clock, ordered.ToArray(), options, OnWindowBoundary, sent: sent);
+        Vec3d push = sent is { } launch ? launch.State.Velocity - launch.Body.AbsoluteState(_clock.CurrentSeconds).Velocity : Vec3d.Zero;
         var radii = new Dictionary<CelestialBody, double>();
         foreach (CelestialBody body in ordered) radii.Add(body, window.HillRadius(body));
         var handoffs = new List<SimulationModeController.WindowHandoff>();
@@ -99,7 +103,7 @@ public sealed partial class BodyStateController
             OrbitalState local = vessel.ParentRelativeState(_clock.CurrentSeconds);
             Vec3d root = vessel.Parent.AbsolutePosition(_clock.CurrentSeconds) + local.Position;
             CelestialBody parent = ResolveWindowParent(vessel.Parent, root, radii);
-            handoffs.Add(_vessels.PlanWindowHandoff(vessel, parent, parent.AbsoluteState(_clock.CurrentSeconds)) with { Rails = null });
+            handoffs.Add(_vessels.PlanWindowHandoff(vessel, parent, Frame(parent), boost: Sent(vessel.Parent) ? push : Vec3d.Zero) with { Rails = null });
         }
         var debrisEntries = _vessels.PlanWindowDebris(window);
         // All refusals above precede publication or mode changes.
@@ -110,12 +114,21 @@ public sealed partial class BodyStateController
         _vessels.RepredictForBodyChange(ordered[0]);
         return window;
 
+        bool Sent(CelestialBody? body) { for (; body is not null; body = body.Parent) if (ReferenceEquals(body, sent?.Body)) return true; return false; }
+        OrbitalState Frame(CelestialBody body) { OrbitalState at = body.AbsoluteState(_clock.CurrentSeconds); return Sent(body) ? new(at.Position, at.Velocity + push) : at; }
         void Visit(CelestialBody body)
         {
             if (selected.Contains(body)) ordered.Add(body);
             foreach (CelestialBody child in body.Children) Visit(child);
         }
     }
+
+    /// <summary>A window that is only thought of: place and motion of <paramref name="body"/> as seen from <paramref name="at"/> later on.</summary>
+    internal Func<OrbitalState, double, OrbitalState> Rehearse(IReadOnlyList<CelestialBody> bodies, NBodyWindowOptions options, CelestialBody body, CelestialBody at) => (sent, time) =>
+    {
+        var window = new NBodyWindow(-1, _system, _clock, [.. _system.Bodies.Where(bodies.Contains)], options, _ => { }, sent: (body, sent));
+        OrbitalState one = window.RootState(body, time), two = window.RootState(at, time); return new(one.Position - two.Position, one.Velocity - two.Velocity);
+    };
 
     private CelestialBody ResolveWindowParent(CelestialBody initial, Vec3d position,
         Dictionary<CelestialBody, double> radii)
@@ -198,13 +211,14 @@ public sealed partial class BodyStateController
         if (window.PendingImpact() is { } impact)
         {
             window.ContactReported = true; // Clear-before-callback, including handlers that throw.
-            Events?.WindowBoundary(window, impact);
+            if (window.Options.CollideOnContact) CollideInWindow(window, impact); else Events?.WindowBoundary(window, impact);
             BodyImpact?.Invoke(impact);
         }
         if (!window.IsResolved && _clock.TickCount >= window.DeadlineTick)
         {
             Events?.WindowBoundary(window, null);
             if (window.IsResolved || Events?.OwnsWindow(window) == true) return;
+            if (window.Options.CollideOnContact) { PartWindow(window); return; }
             try { ResolveWindow(window); }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             { throw new InvalidOperationException("nbody-window-too-long: automatic demotion needs a valid resolution transaction.", ex); }

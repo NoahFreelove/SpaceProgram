@@ -235,7 +235,7 @@ public sealed class CelestialBody
     public double GravitationalParameter { get; private set; }
 
     /// <summary>Mean physical radius, meters (display/collision scale, not orbital data).</summary>
-    public double Radius { get; }
+    public double Radius { get; private set; }
 
     /// <summary>Light it gives, the Sun being 1. Zero for everything that is not a star.</summary>
     public double Luminosity { get; }
@@ -271,7 +271,7 @@ public sealed class CelestialBody
     public OrbitalElements? Orbit { get; private set; }
 
     /// <summary>Analytic spin (Phase 7); null = inertially fixed.</summary>
-    public BodyRotation? Rotation { get; }
+    public BodyRotation? Rotation { get; private set; }
 
     /// <summary>Atmosphere (Phase 7); null = airless. Mutable only through
     /// <see cref="SetAtmosphereInternal"/> (Phase 13a).</summary>
@@ -288,13 +288,13 @@ public sealed class CelestialBody
 
     /// <summary>Analytic terrain (Phase 9b); null = the exact datum
     /// sphere, bit-identical to Phase 7 behavior.</summary>
-    public TerrainModel? Terrain { get; }
+    public TerrainModel? Terrain { get; private set; }
 
     /// <summary>Ocean surface altitude above the datum sphere, meters
     /// (Phase 9b); null = no ocean. Splashdown is simply touchdown at the
     /// water radius; whether water differs from land is a game rule
     /// reading <see cref="TerrainModel.HeightAt"/> against this.</summary>
-    public double? SeaLevelAltitude { get; }
+    public double? SeaLevelAltitude { get; private set; }
 
     /// <summary>Impact craters composed onto the datum sphere (Phase 13a),
     /// in insertion order — the same order <see cref="SurfaceRadiusAt"/>
@@ -389,7 +389,7 @@ public sealed class CelestialBody
     /// atmosphere uses. <see cref="SeaLevelAltitude"/> is Phase 9b's OCEAN
     /// surface, which is a different thing and deliberately not the
     /// datum here.</remarks>
-    public double PhysicsAltitude { get; }
+    public double PhysicsAltitude { get; private set; }
 
     /// <summary>Radius at or below which a rails vessel is forced into
     /// PHYSICS.</summary>
@@ -563,4 +563,11 @@ public sealed class CelestialBody
     /// which updates both sides in one call.
     /// </summary>
     internal void DetachChildInternal(CelestialBody child) => _children.Remove(child);
+
+    /// <summary>Gives the body another size, spin and ground, as a giant impact does. Whatever craters it had went with the old ground.</summary>
+    internal void ReshapeInternal(in BodyShape shape)
+    {
+        Radius = shape.Radius; Rotation = shape.Rotation; Terrain = shape.Terrain; SeaLevelAltitude = shape.SeaLevelAltitude; PhysicsAltitude = shape.PhysicsAltitude; if (shape.NewGround) _craters.Clear();
+    }
+    internal BodyShape Shape => new(Radius, Rotation, Terrain, SeaLevelAltitude, PhysicsAltitude, false);
 }

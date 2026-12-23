@@ -992,6 +992,7 @@ public sealed partial class BodyStateController
             // Hyperbolic falls out of the same comparison (ApoapsisRadius is
             // +infinity) and refusing is right: bodies are permanent members
             // of the hierarchy (the validator's body-orbit-open rule).
+            if (staged?.IsLoose(child) == true) continue;
             if (!(elements.ApoapsisRadius < newSoiRadius))
                 throw Refused(body, newMu,
                     $"child body '{child.Name}' would reach {elements.ApoapsisRadius:R} m from " +
@@ -1012,6 +1013,7 @@ public sealed partial class BodyStateController
             // a NaN periapsis refuses. CHILDREN ONLY: vessels legitimately fly
             // sub-surface trajectories — that is what automatic mode switching
             // and touchdown are for — and no validator rule forbids it.
+            if (staged?.IsLoose(child) == true) continue;
             if (!(elements.PeriapsisRadius > body.Radius))
                 throw Refused(body, newMu,
                     $"child body '{child.Name}' would drop to a periapsis of " +
@@ -1028,6 +1030,7 @@ public sealed partial class BodyStateController
             // outside, it is stranded PERMANENTLY — nothing reparents bodies —
             // in the state StarSystemValidator reports as the child-outside-soi
             // ERROR, so a load of the resulting system would be refused.
+            if (staged?.IsLoose(grandchild) == true) continue;
             if (!(apoapsis < childSoi))
                 throw Refused(body, newMu,
                     $"body '{grandchild.Name}' orbits '{child.Name}' out to {apoapsis:R} m, at " +
@@ -1035,6 +1038,10 @@ public sealed partial class BodyStateController
                     "— the cascade moves the child's sphere, and a body left outside one can " +
                     "never be reparented (design record §8.3, Phase 13b)");
         }
+
+        // Where a window is being resolved every craft is handed over by its place and motion afterwards (PlanResolutionHandoffs), so
+        // whose sphere it was in under the old masses decides nothing.
+        if (staged is not null && _resolvingWindow is not null) { radiusChecks.Clear(); aroundChild.Clear(); aroundParent.Clear(); }
 
         foreach ((Vessel vessel, double radius, bool hyperbolic, _) in radiusChecks)
         {
@@ -1096,9 +1103,9 @@ public sealed partial class BodyStateController
                     $"({newSoiRadius:R} m) — the change would capture it");
         }
 
-        RequireConstructorSemantics(body, newMu, body, newSoiRadius);
+        RequireConstructorSemantics(body, newMu, body, resultNode is { Shape: not null } ? escapeSoiRadius : newSoiRadius, resultNode?.Shape);
         foreach ((CelestialBody child, _, double childSoiRadius, _) in children)
-            RequireConstructorSemantics(body, newMu, child, childSoiRadius);
+            RequireConstructorSemantics(body, newMu, child, childSoiRadius, staged?.Find(child)?.Shape);
 
         return new MassChangeCapture(
             body, newMu, newSoiRadius, escapeSoiRadius, children, railsAroundBody,
@@ -1299,7 +1306,7 @@ public sealed partial class BodyStateController
     /// have been built this way may not be mutated into that shape either.
     /// </summary>
     private static void RequireConstructorSemantics(
-        CelestialBody body, double newMu, CelestialBody subject, double soiRadius)
+        CelestialBody body, double newMu, CelestialBody subject, double soiRadius, BodyShape? reshaped = null)
     {
         // The two atmosphere-shape checks (CelestialBody.cs:40 and :93),
         // re-run through the same shared helper SetAtmosphere uses. Provably
@@ -1315,10 +1322,11 @@ public sealed partial class BodyStateController
         // explicit-physicsAltitude gate: a body does not remember whether its
         // PhysicsAltitude was authored or derived, and a derived one is just
         // as unreachable behind a collapsed sphere.
-        if (!(subject.PhysicsExitRadius < soiRadius))
+        double exit = reshaped is { } shape ? shape.Radius + shape.PhysicsAltitude * CelestialBody.PhysicsExitMargin : subject.PhysicsExitRadius;
+        if (!(exit < soiRadius))
             throw Refused(body, newMu,
                 $"'{subject.Name}' would keep vessels in physics out to " +
-                $"{subject.PhysicsExitRadius:R} m, at or beyond its recomputed sphere of " +
+                $"{exit:R} m, at or beyond its recomputed sphere of " +
                 $"influence ({soiRadius:R} m) — nothing could ever return to rails");
     }
 
@@ -1488,7 +1496,7 @@ public sealed partial class BodyStateController
                 i, spec.Parent, plan.ParticleOrbits[i], plan.ParticleMasses[i],
                 spec.MeanParticleRadius, spec.DragArea));
 
-        var field = new DebrisField(_nextDebrisFieldId, spec.Parent, spec.Seed, particles);
+        var field = new DebrisField(_nextDebrisFieldId, spec.Parent, spec.Seed, particles) { Scattered = spec.Scattered };
         _nextDebrisFieldId++;
         _debrisFields.Add(field);
 
@@ -1928,8 +1936,9 @@ public sealed partial class BodyStateController
         // transaction can never accept a crater AddCrater would refuse.
         foreach ((CelestialBody body, Crater crater) in transaction.Craters)
         {
+            BodyShape ground = staged.Find(body)?.Shape ?? body.Shape;
             string? violation = CraterValidation.FirstViolation(
-                crater, body.Radius, body.PhysicsAltitude, body.Terrain?.AmplitudeMeters ?? 0.0);
+                crater, ground.Radius, ground.PhysicsAltitude, ground.Terrain?.AmplitudeMeters ?? 0.0);
             if (violation is not null)
                 throw BodyTransaction.Refused($"crater on '{body.Name}': {violation}");
         }
@@ -1979,10 +1988,10 @@ public sealed partial class BodyStateController
                 $"({ex.Message})", ex);
         }
         SystemValidationReport report = StarSystem.Validate(resultJson);
-        if (report.HasErrors)
+        if (report.Errors.Any(e => !transaction.Excuses(e)))
             throw BodyTransaction.Refused(
                 "the resulting hierarchy fails the system validator:\n" +
-                string.Join("\n", report.Errors.Select(SystemValidationReport.Format)));
+                string.Join("\n", report.Errors.Where(e => !transaction.Excuses(e)).Select(SystemValidationReport.Format)));
 
         // Step 6, decided (not yet applied): which vessels are orphaned. A
         // vessel whose parent SURVIVES but was reparented needs nothing —
@@ -2061,6 +2070,9 @@ public sealed partial class BodyStateController
         foreach (MassChangeCapture capture in massCaptures)
             ApplyMassChange(capture);
 
+        foreach ((CelestialBody body, BodyShape shape) in transaction.Shapes)
+            body.ReshapeInternal(shape);
+
         foreach ((CelestialBody body, Crater crater) in transaction.Craters)
             body.AddCraterInternal(crater);
         // The same re-seat AddCrater performs, once per body that got at
@@ -2071,6 +2083,9 @@ public sealed partial class BodyStateController
         foreach ((CelestialBody body, Crater _) in transaction.Craters)
             if (reseated.Add(body))
                 _vessels.ReseatLandedVessels(body);
+        foreach ((CelestialBody body, BodyShape _) in transaction.Shapes)
+            if (reseated.Add(body))
+                _vessels.ReseatLandedVessels(body);
 
         foreach ((CelestialBody body, AtmosphereModel? atmosphere) in transaction.Atmospheres)
             body.SetAtmosphereInternal(atmosphere);
@@ -2078,6 +2093,8 @@ public sealed partial class BodyStateController
         // Removals, DEEPEST FIRST (the pre-order list walked backward), so a
         // body's children are already detached when it is unregistered —
         // StarSystem.RemoveBodyInternal's backstop then never fires.
+        foreach (BodyTransaction.Adoption adoption in transaction.Adoptions)
+            adoption.Body.SetParentInternal(staged.Find(adoption.Body)!.Parent!.Body);
         for (int i = staged.Removed.Count - 1; i >= 0; i--)
         {
             CelestialBody body = staged.Removed[i].Body;

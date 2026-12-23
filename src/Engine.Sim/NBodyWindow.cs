@@ -55,7 +55,7 @@ public sealed class NBodyWindow
 
     internal NBodyWindow(int id, StarSystem system, SimClock clock,
         CelestialBody[] bodies, NBodyWindowOptions options, Action<NBodyWindow> settled,
-        long? startTick = null, AdaptiveNBodySolver.Checkpoint? restored = null)
+        long? startTick = null, AdaptiveNBodySolver.Checkpoint? restored = null, (CelestialBody Body, OrbitalState State)? sent = null)
     {
         Id = id; _clock = clock; _bodies = (CelestialBody[])bodies.Clone();
         StartTick = new SimTime(startTick ?? clock.TickCount);
@@ -70,6 +70,9 @@ public sealed class NBodyWindow
             _indices.Add(bodies[i], i);
             mu[i] = bodies[i].GravitationalParameter; radii[i] = bodies[i].Radius;
             OrbitalState state = bodies[i].AbsoluteState(clock.CurrentSeconds);
+            // A moon goes with the world it goes round.
+            for (CelestialBody? up = bodies[i]; sent is { } launch && up is not null; up = up.Parent)
+                if (ReferenceEquals(up, launch.Body)) state = new(state.Position, ReferenceEquals(up, bodies[i]) ? launch.State.Velocity : state.Velocity + launch.State.Velocity - up.AbsoluteState(clock.CurrentSeconds).Velocity);
             AdaptiveNBodySolver.Write(_rootState, i * 6, state.Position);
             AdaptiveNBodySolver.Write(_rootState, i * 6 + 3, state.Velocity);
         }
