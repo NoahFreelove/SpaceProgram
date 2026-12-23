@@ -9,7 +9,11 @@ namespace Game.Core.Campaigns;
 /// <param name="DelaySeconds">Real seconds after the lines before it in the same batch.</param>
 /// <param name="Priority">3 is story; 0 can be missed without loss.</param>
 /// <param name="Radio">True when spoken during a flight.</param>
-public sealed record DialogueLine(string DialogueId, string Speaker, string SpeakerName, string Color, string Text, double DelaySeconds, int Priority, bool Radio);
+public sealed record DialogueLine(string DialogueId, string Speaker, string SpeakerName, string Color, string Text, double DelaySeconds, int Priority, bool Radio)
+{
+    /// <summary>Said by a script. It comes after whatever the game's own people have to say.</summary>
+    public bool IsFromScript => DialogueId.Length == 0;
+}
 
 /// <summary>Assembled prose, one entry per paragraph.</summary>
 public sealed record StoryText(string Title, IReadOnlyList<(string? Speaker, string Text)> Paragraphs)

@@ -174,13 +174,14 @@ public sealed partial class FlightSession
         _contacts.Clear(); HullShape.Meet(one, two, clearance, _contacts); return _contacts.Count == 0;
     }
 
-    /// <summary>Craft that are already inside each other when they first meet (two launches from one pad) are left to sort themselves out.</summary>
-    private void NoteOverlaps()
+    /// <summary>Craft that are already inside each other when they first meet (two launches from one pad) are left to sort themselves out.
+    /// Only a launch asks for this: a save that was written in flight has everything in it that there was to note.</summary>
+    internal void NoteOverlaps()
     {
         for (int i = 0; i < _crafts.Count; i++)
             for (int j = i + 1; j < _crafts.Count; j++)
-                if (_crafts[i].Vessel.Parent == _crafts[j].Vessel.Parent && CompanyOf(_crafts[i], _crafts[j]) is null
-                    && !Apart(_crafts[i], _crafts[j], 0)) Untangle(_crafts[i], _crafts[j], UndockingClearance);
+                if (!(_crafts[i].IsDebris && _crafts[j].IsDebris) && _crafts[i].Vessel.Parent == _crafts[j].Vessel.Parent && CompanyOf(_crafts[i], _crafts[j]) is null
+                    && !Apart(_crafts[i], _crafts[j], 0) && _contacts.Any(c => c.Depth > .05)) Untangle(_crafts[i], _crafts[j], UndockingClearance);
     }
 
     /// <param name="a">In free flight; <paramref name="b"/> may stand on the ground.</param>

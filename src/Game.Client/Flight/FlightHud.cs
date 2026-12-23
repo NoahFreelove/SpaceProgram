@@ -16,6 +16,8 @@ namespace Game.Client.Flight;
 internal sealed record CommsMessage(string Speaker, string Text, string Role = "", string? Portrait = null, double Seconds = 0, string? Character = null)
 {
     internal Expression Mood { get; init; }
+    /// <summary>It waits behind what the game's own people have to say.</summary>
+    internal bool IsFromScript { get; init; }
 }
 
 /// <summary>What the HUD asks of the screen that hosts it: anything that leaves the flight or needs a question first.</summary>

@@ -87,6 +87,6 @@ public sealed partial class FlightSession
         _company.AddRange((s.Company ?? []).Where(c => c?.A is not null && c.B is not null)); Transfer = s.Transfer; _port = s.Port; _targetPort = s.TargetPort;
         if (Transfer is { } pump && (pump.From == pump.To || Math.Min(pump.From, pump.To) < 0 || Math.Max(pump.From, pump.To) >= Active.Loadout.Assembly.Sections.Count)) Transfer = null;
         _blasts.AddRange((s.Blasts ?? []).Where(b => b?.Felt is not null && System.Bodies.Any(x => x.Name == b.Body)));
-        ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; NoteOverlaps(); UpdateTelemetry(true); if (s.Computer is { } computer) _computer = new(this, computer);
+        ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; UpdateTelemetry(true); if (s.Computer is { } computer) _computer = new(this, computer);
     }
 }
