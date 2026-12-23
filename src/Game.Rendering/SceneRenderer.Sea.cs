@@ -30,7 +30,8 @@ public readonly record struct SeaMark(Vec3d Position, float FoamRadius, float Fo
 // rises and falls, drawn over the bed below it.
 public sealed partial class SceneRenderer
 {
-    private const int MostHulls = 8, MostMarks = 16, SeaRings = 256, SeaSpokes = 384, SeaBatch = 12;
+    internal const int MostHulls = 8, MostMarks = 16;
+    private const int SeaRings = 256, SeaSpokes = 384, SeaBatch = 12;
     // Above these heights the waves are drawn flat, and the sea as part of the ground.
     private const double SeaMesh = 2600, SeaLit = 60000;
     /// <summary>How far down the bed is moved at least, so that a hull is seen below the surface.</summary>

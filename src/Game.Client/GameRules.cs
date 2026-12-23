@@ -44,7 +44,8 @@ internal static class GameRules
         if (p.Ocean is { } o)
         {
             Color("ocean.shallowColor", o.ShallowColor); Color("ocean.deepColor", o.DeepColor); Range("ocean.levelMeters", o.LevelMeters, -1e6, 1e6);
-            Range("ocean.roughness", o.Roughness, 0, 1); if (o.FreezesBelow is { } cold) { Range("ocean.freezesBelow", cold, -200, 100); Require(p.Climate is not null, "\"ocean.freezesBelow\" needs a \"climate\" that says how cold it is."); }
+            Range("ocean.roughness", o.Roughness, 0, 1); Range("ocean.wind", o.Wind, 0, 30); Range("ocean.waves", o.Waves, 0, 3); Range("ocean.swell", o.Swell, 0, 10); Range("ocean.foam", o.Foam, 0, 1); Range("ocean.clarity", o.Clarity, .1, 200);
+            if (o.FreezesBelow is { } cold) { Range("ocean.freezesBelow", cold, -200, 100); Require(p.Climate is not null, "\"ocean.freezesBelow\" needs a \"climate\" that says how cold it is."); }
         }
         if (p.Star is { } star)
         {

@@ -270,8 +270,8 @@ public sealed class WorldRenderingTests
         string ground = ShaderProgram.Load("planet.frag"), drawn = ShaderProgram.Load("patterns.comp"); double Number(string source, string name) => double.Parse(Regex.Match(source, $@"\b{name} = ([\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
         Assert.Equal(TerrainTile.PatternNear, Number(ground, "NEAR")); Assert.Equal(TerrainTile.PatternFar, Number(ground, "FAR")); Assert.Equal(Number(drawn, "STEEP"), Number(ground, "STEEP")); Assert.Equal(SceneRenderer.PatternTexels, (int)Number(ground, "TEXELS"));
         Assert.Equal(PlanetAppearance.MostPatterns, (int)Number(ground, "PATTERNS"));
-        // One layer each for soil and craters, then one for every pattern a mod can name; the last is the default of the switch.
-        Assert.Equal(SceneRenderer.PatternLayers, Enum.GetValues<GroundPattern>().Length + 2); int cases = Regex.Matches(Regex.Match(drawn, @"switch \(layer\) \{(.*)\}").Groups[1].Value, @"case \d+:").Count; Assert.Equal(SceneRenderer.PatternLayers, cases + 1);
+        // One layer each for soil and craters, then one for every pattern a mod can name, and the foam of the sea; the last is the default of the switch.
+        Assert.Equal(SceneRenderer.PatternLayers, Enum.GetValues<GroundPattern>().Length + 3); int cases = Regex.Matches(Regex.Match(drawn, @"switch \(layer\) \{(.*)\}").Groups[1].Value, @"case \d+:").Count; Assert.Equal(SceneRenderer.PatternLayers, cases + 1);
         string share = Regex.Match(ground, @"switch \(place\) \{(.*?)\n    \}", RegexOptions.Singleline).Groups[1].Value; Assert.Equal(Enum.GetValues<GroundPlace>().Length, Regex.Matches(share, @"case \d+:").Count + 1);
         Assert.Equal((int)GroundPattern.Cracks + 2, (int)Number(ground, "CRUST"));
         // Turned by whole numbers, a pattern still fits the metres after which positions start over.
