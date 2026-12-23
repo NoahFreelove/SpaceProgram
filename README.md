@@ -110,8 +110,13 @@ If the game does not start, run `spaceprogram` in a terminal. It says what is mi
 Put a mod, as a `.zip` or a folder, into `~/.local/share/SpaceProgram/mods` and switch it on in the **Mods** screen. The game never
 fetches or updates mods by itself, and one that has changed waits until you say that it is fine. Before a mod changes a career for the
 first time, a copy goes into its earlier saves.
-Mods are JSON, sounds and pictures. Nothing in a mod is run as a program. [The modding guide](docs/MODDING.md) has a
-tutorial, there are [two examples](examples/mods), and `spaceprogram --check-content` lists what is wrong with a mod.
+Mods are JSON, sounds, pictures and scripts. A script runs in an interpreter that has no way to your files or the network, and the Mods screen says what it
+may do in the game. [The modding guide](docs/MODDING.md) has a tutorial, there are [three examples](examples/mods), and `spaceprogram --check-content` lists what is wrong with a mod.
+
+## Program your own rocket
+
+Press **F6** in a flight for the computer of the craft. It can fly into orbit, carry out a burn, or land on a world without air, and
+you can write programs of your own, in Lua and with any text editor. [A first one has ten lines](docs/SCRIPTING.md#your-first-program).
 
 ## What is unfinished
 
@@ -134,8 +139,8 @@ ALSOFT_DRIVERS=null dotnet test SpaceProgram.slnx -c Release      # silent
 dotnet run --project src/Game.Client -c Release -- --capture ascent /tmp/ascent.png
 ```
 
-`src/Engine.*` is the simulation and the graphics layer, `src/Game.Core` the rules, `src/Game.Scripting` the language that
-mods will be able to use, `src/Game.Client` the program itself, and `content/core` the base game. Start with [where the game is going](docs/GAME-DIRECTION.md); then
+`src/Engine.*` is the simulation and the graphics layer, `src/Game.Core` the rules, `src/Game.Scripting` the language of
+scripts, `src/Game.Client` the program itself, and `content/core` the base game. Start with [where the game is going](docs/GAME-DIRECTION.md); then
 [the engine and its demos](docs/ENGINE.md), [numerical decisions](PRECISION.md) and [architecture notes](ARCHITECTURE-NOTES.md).
 
 ## Licence

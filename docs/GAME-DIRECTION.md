@@ -90,12 +90,13 @@ What Noah said after the first flight by hand (2026-12-22, to 65 km): the interf
 things that matter, such as the handles of a planned burn on the map, were hidden behind others. The cockpit was rebuilt after that
 (see *What is on the screen* below). Nobody has flown with the new one yet, and only a person can say whether it is calm enough.
 
-Next: real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). They are written in Lua and run
+Scripts have come to the game, for mods and for whoever wants to program their own rocket (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). They are written in Lua and run
 in an interpreter of our own, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
-that somebody has to patch within days. The interpreter is built (`src/Game.Scripting`, [the language](SCRIPTING.md)); what a script can
-ask and tell the game comes next. Players decide which mods run: new and changed ones wait until they are switched on, and saves know their mods.
+that somebody has to patch within days. A script flies as a pilot does, through the same
+controls and rules, and a hand on the stick always wins; [the guide](SCRIPTING.md) has everything it can read and do. Three programs come with the game: into orbit, a burn, a landing without air.
+Players decide which mods run, and read before that what the scripts of a mod may do: new and changed ones wait until they are switched on, and saves know their mods.
 
-And a test on Intel graphics with Noah at the machine.
+Next: a test on Intel graphics with Noah at the machine.
 
 What matters most besides: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
 Intel and AMD graphics.
@@ -106,7 +107,8 @@ Intel and AMD graphics.
 | --- | --- | --- |
 | `Engine.*` | Simulation, math, low-level GL, window, audio device | as before |
 | `Game.Craft` | Part definitions, attachment graph, staging and fuel planning | Core |
-| `Game.Core` | Headless rules: content, flight, campaign | Sim, Craft |
+| `Game.Scripting` | The language of scripts: an interpreter that knows nothing of the game | nothing |
+| `Game.Core` | Headless rules: content, flight, campaign, what scripts can read and do | Sim, Craft, Scripting |
 | `Game.Rendering` | `SceneRenderer`: the game's look | Core, Engine.Rendering |
 | `Game.Client` | Executable `SpaceProgram`: screens, HUD, audio, effects | everything |
 | `content/core` | The base content pack | |
@@ -117,6 +119,7 @@ Seams everything else hangs off:
 
 - `ContentDatabase`: any `<category>/*.json`, merged across packs.
 - `FlightSession`: write `Controls`, call `Tick`, read `Telemetry`, listen to `EventRaised`.
+- `FlightSession.Computer`: the scripts of a flight. `GameInterface` is the list of all they can read and do; [SCRIPTING.md](SCRIPTING.md) is written from it.
 - `SceneRenderer`: submit planets, meshes, plumes, sprites and lines in world doubles.
 - `IScreen` and `GameServices`: one screen is active; services are shared.
 - `CaptureScenes`: every visual feature adds a scripted scene.

@@ -64,6 +64,7 @@ public sealed class ExampleModTests(ITestOutputHelper output)
             File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "guide")).FullName, "pack.json"), """{ "id": "guide", "name": "Guide", "version": "1" }""");
             var files = Regex.Matches(guide, @"```json\n// (?<path>[a-z]+/[\w./-]+\.json)[^\n]*\n(?<text>.*?)```", RegexOptions.Singleline);
             foreach (Match m in files) { string path = Path.Combine(root, "guide", m.Groups["path"].Value); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, m.Groups["text"].Value); }
+            foreach (Match m in Regex.Matches(guide, @"```lua\n-- (?<path>scripts/[\w./-]+\.lua)\n(?<text>.*?)```", RegexOptions.Singleline)) { string path = Path.Combine(root, "guide", m.Groups["path"].Value); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, m.Groups["text"].Value); }
             Assert.True(files.Count > 15, $"{files.Count} snippets"); var content = ContentDatabase.LoadDefault(root);
             Assert.Empty(Problems(content, "guide")); Assert.Empty(content.Issues);
             // A category that exists but is not in the guide is a gap in the guide.

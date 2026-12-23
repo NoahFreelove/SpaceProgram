@@ -1,12 +1,23 @@
 # Scripts
 
-Mods will be able to bring programs, written in Lua. This page describes the language: what it can do, where it differs from the
-Lua you may know, and how much of everything a script may use.
+You can write programs for the computer of your craft, and mods can bring some. They are written in Lua, and all you need is a text editor.
 
-**Not yet in the game.** The engine that runs scripts is finished and tested. What a script can ask the game, and what it can do to a
-craft or a career, is the next step. Until then no mod can start a script, and nothing here has an effect in the game.
+There are two kinds, and they speak the same language:
 
-- [A first look](#a-first-look)
+- **Programs** are started by hand, on the **Computer** page of a flight (F6, or the last pages of the drawer with a pad). Three come with the game:
+  one flies into orbit, one carries out a planned burn, one lands on a world without air. The rest are yours to write.
+- **Scripts of a mod** can also run by themselves in every flight. That is how a mod tells a story.
+
+A script flies the way you do: with the throttle, the stick, the stages and the map. It cannot move a craft, fill a tank or
+change an orbit by wishing for it. And **a hand on the stick always wins**.
+
+- [Your first program](#your-first-program)
+- [Flying by program](#flying-by-program)
+- [Time](#time)
+- [Everything a script can read](#everything-a-script-can-read)
+- [Everything a script can do](#everything-a-script-can-do)
+- [Scripts in a mod](#scripts-in-a-mod)
+- [The language](#the-language)
 - [What there is](#what-there-is)
 - [What is different from Lua](#what-is-different-from-lua)
 - [How much a script may use](#how-much-a-script-may-use)
@@ -15,9 +26,269 @@ craft or a career, is the next step. Until then no mod can start a script, and n
 - [Fast scripts](#fast-scripts)
 - [For us: how the walls are built](#for-us-how-the-walls-are-built)
 
-## A first look
+## Your first program
 
-You need a text editor and nothing else. If you know Lua 5.4, you know this language. If you do not, the first half of
+Put this into a file called `hop.lua` in `~/.local/share/SpaceProgram/programs`. The Computer page shows the folder.
+
+```lua
+-- Up to a thousand metres, and home by parachute.
+ship.point(85, 90)
+ship.throttle(1)
+ship.stage()
+wait_until(function() return flight.altitude > 1000 end)
+ship.throttle(0)
+wait_until(function() return flight.vertical_speed < 0 end)
+while craft.stages > 0 do ship.stage() wait(2) end
+wait_until(function() return flight.landed end)
+print("Home again after", math.floor(flight.time), "seconds")
+```
+
+Take First Light or any other stock rocket with a parachute to the pad, open the Computer page, press **Look again**, and **Start** beside *hop*.
+
+What it says, line by line: point the nose 85 degrees above the horizon, towards 90 on the compass, which is east. Full throttle. Light the engine.
+Wait until we are above 1,000 metres. Throttle off. Wait until we are falling. Then fire every stage there is, two seconds
+apart, until only the capsule is left; the last stage is the parachute. Wait for the ground, and say so.
+
+What `print` says is on the Computer page, under the name of the program. The first comment in a file is its description there. Change the file, press
+Start again, and the new text runs. **Make a copy** puts one of the game's own programs into your folder, so that you can take it apart.
+
+## Flying by program
+
+This one hovers. It asks ten times a second how fast it ought to rise, and pushes a little more or less than its own weight:
+
+```lua
+-- Hovers fifty metres above the ground for half a minute, then comes down gently.
+ship.hold("up")
+ship.stage()
+local stop = flight.time + 30
+while flight.time < stop or not flight.landed do
+  local climb = (50 - flight.height) / 5                 -- how fast we want to rise, in m/s
+  if flight.time > stop then climb = -2 end
+  local push = 1 + (climb - flight.vertical_speed) / 5   -- 1 is just enough to carry us
+  ship.throttle(push * craft.weight / craft.max_thrust)
+  wait(0.1)
+end
+ship.throttle(0)
+```
+
+- **Whoever touches the stick has the craft.** Moving the stick, the throttle or the stability system takes the controls from a program at once,
+  and the screen says so. The program then waits. **Go on** on its page gives them back, with the throttle and the nose as it had them.
+  Gear, lamps, stages and warp do not take over; you can help with those.
+- **While a program flies**, its name stands beside the speed.
+- **It follows the same rules as you.** Without crew, charge or whatever else a craft needs to obey, commands do nothing until it obeys again. A stage that you could not fire now, it cannot fire either.
+  Every `ship` command gives `true`, or `false` and the reason: `local ok, why = ship.stage()`.
+- **Only one program flies at a time.** Others can run beside it and watch.
+- **When a program ends or fails**, it lets go: the throttle stays where it is and the nose stays where it points.
+- **A program belongs to the craft it was started on.** When you fly another craft, or come back later, it waits until you press Go on.
+- **Stages run dry.** In that moment `craft.max_thrust` is 0, and dividing by it gives infinity. The throttle takes that as "all the way"; in your
+  own sums, look at `craft.stage_spent` first. The game's own programs show how.
+
+## Time
+
+`wait(seconds)` is how a script lets time pass. Without it a script does its work in one moment and is over.
+
+- The clock of the game has ticks of 0.02 seconds. A wait ends at its very tick, at any warp: `wait(3600)` is an hour and not a tick more, also at a million times.
+- The shortest wait is 0.1 seconds. That is often enough to fly by, because the stability system works at every tick in between.
+- At high warp a script that waits only briefly gets fewer turns: at most ten in each step of the game. At 10x and below nothing changes; at 1,000x it is asked every two seconds.
+- `flight.time` counts from the start of the flight, `flight.clock` for the whole world. `ship.plan` and `ship.warp_to` want the clock.
+- Readings are those of the moment of your turn. They change only while you wait.
+
+`on` calls a function whenever something happens, while the rest of the program goes on; `wait_for` stands still until it does:
+
+```lua
+on("stageSeparated", function(what) print("A stage is gone at", math.floor(flight.altitude), "m") end)
+local what = wait_for("liftoff", 600)
+if what then print("Up we go, after", what.time, "seconds") else print("Nobody has launched us") end
+```
+
+## Everything a script can read
+
+These tables can only be read. All of it is in metres, seconds, kilograms and newtons; angles are in degrees, because the
+instruments show them so. `math.sin` and its relatives want radians: `math.sin(math.rad(flight.pitch))`. What does not exist just now is nil,
+such as `target.distance` without a target or `orbit.apoapsis` on the ground.
+
+<!-- readings: written by ScriptGuideTests -->
+| `flight` | | |
+| --- | --- | --- |
+| `flight.time` | s | since the start of the flight |
+| `flight.clock` | s | the clock of the whole world, for `ship.plan` and `ship.warp_to` |
+| `flight.altitude` | m | above sea level |
+| `flight.height` | m | from the lowest part of the craft down to the ground or the water |
+| `flight.vertical_speed` | m/s | upwards; less than 0 on the way down |
+| `flight.horizontal_speed` | m/s | over the ground |
+| `flight.surface_speed` | m/s | past the ground and the air, in all directions together |
+| `flight.orbital_speed` | m/s | as orbits count it, without the turning of the world |
+| `flight.pitch` | degrees | of the nose above the horizon: 90 is straight up |
+| `flight.heading` | degrees | of the nose on the compass: 0 is north, 90 is east |
+| `flight.climb_angle` | degrees | of the way it is going over the ground, above the horizon |
+| `flight.roll` | degrees | about the long axis |
+| `flight.latitude` | degrees | north of the equator |
+| `flight.longitude` | degrees | east |
+| `flight.situation` | text | prelaunch, landed, splashed, flying, suborbital, orbiting or escaping |
+| `flight.landed` | true or false | standing on the ground, or afloat |
+| `flight.pressure` |  | of the air; 1 is Terra at sea level |
+| `flight.air_density` | kg/m3 |  |
+| `flight.dynamic_pressure` | Pa | the push of the air |
+| `flight.mach` |  | times the speed of sound |
+| `flight.angle_of_attack` | degrees | between the nose and the way through the air |
+| `flight.g_force` | g | what somebody aboard feels |
+| `flight.sunlight` |  | 1 in full sun at home, 0 in the shadow |
+| `flight.warp` |  | how many times faster time goes |
+
+| `orbit` | | |
+| --- | --- | --- |
+| `orbit.apoapsis` | m | highest point above sea level; `math.huge` on the way out of here |
+| `orbit.periapsis` | m | lowest point above sea level; less than 0 when the way leads into the ground |
+| `orbit.time_to_apoapsis` | s |  |
+| `orbit.time_to_periapsis` | s |  |
+| `orbit.period` | s | once round |
+| `orbit.eccentricity` |  | 0 is a circle; 1 and more does not come back |
+| `orbit.inclination` | degrees | against the equator |
+
+| `craft` | | |
+| --- | --- | --- |
+| `craft.name` | text |  |
+| `craft.mass` | kg |  |
+| `craft.weight` | N | what the world here pulls it down with; `craft.weight / craft.max_thrust` is the throttle that carries it |
+| `craft.throttle` | 0 to 1 |  |
+| `craft.thrust` | N | of the engines now |
+| `craft.max_thrust` | N | of the engines at full throttle, at this height |
+| `craft.max_acceleration` | m/s2 | what full throttle would give, without gravity |
+| `craft.delta_v` | m/s | what all stages have left |
+| `craft.stage_delta_v` | m/s | what the burning stage has left |
+| `craft.stage_burn_time` | s | how long the burning stage lasts at full throttle |
+| `craft.stages` |  | how often `ship.stage` can still be called |
+| `craft.stage_spent` | true or false | time for `ship.stage`: no engine is lit yet, or those that are have burned out, and there are more to come |
+| `craft.fuel` | kg | in all tanks |
+| `craft.stage_fuel` | kg | for the engines of the burning stage |
+| `craft.monopropellant` | kg | for the small thrusters |
+| `craft.charge` | 0 to 1 | of the batteries |
+| `craft.stress` |  | on the joints; at 1 something breaks |
+| `craft.heat` |  | of the hottest part; at 1 it is lost |
+| `craft.has_lights` | true or false | there are lamps on it |
+| `craft.lights` | true or false | they are on |
+| `craft.seats` |  | for people |
+| `craft.gear_down` | true or false |  |
+| `craft.damaged` | true or false | something has been lost already |
+| `craft.has_control` | true or false | somebody or something aboard obeys |
+| `craft.connected` | true or false | an antenna reaches home |
+
+| `body` | | |
+| --- | --- | --- |
+| `body.name` | text | of the world whose pull counts here |
+| `body.radius` | m | up to sea level |
+| `body.mu` | m3/s2 | strength of its pull: a circle at the distance r from the middle takes the speed `math.sqrt(body.mu / r)` |
+| `body.gravity` | m/s2 | here |
+| `body.air_height` | m | where the air ends; 0 without any |
+| `body.day` | s | once round itself; `math.huge` if it does not turn |
+
+| `target` | | |
+| --- | --- | --- |
+| `target.name` | text | of the craft or world that is targeted |
+| `target.distance` | m |  |
+| `target.closing_speed` | m/s | less than 0 when it gets further away |
+| `target.closest_distance` | m | how near the two come if nobody does anything |
+| `target.time_to_closest` | s |  |
+
+| `burn` | | |
+| --- | --- | --- |
+| `burn.delta_v` | m/s | what is left of the next planned burn |
+| `burn.duration` | s | at full throttle; `math.huge` if the fuel does not last |
+| `burn.time_to_ignition` | s | so that the middle of the burn falls on its moment |
+| `burn.time_to_node` | s | until that moment |
+
+| `career` | | |
+| --- | --- | --- |
+| `career.here` | true or false | this flight belongs to a career |
+| `career.pilot` | text | the name of whoever flies this craft; nil if nobody is aboard |
+| `career.days` |  | since it began |
+| `career.funds` |  |  |
+| `career.science` |  |  |
+| `career.reputation` |  |  |
+<!-- end -->
+
+## Everything a script can do
+
+*Needs* is what the entry of a mod's script has to ask for; see [below](#scripts-in-a-mod). Your own programs may fly and speak.
+
+<!-- commands: written by ScriptGuideTests -->
+| | What it does | Needs |
+| --- | --- | --- |
+| `wait(seconds)` | Does nothing for so long. The game goes on. |  |
+| `wait_until(function, seconds)` | Waits until the function gives true. Gives false if the seconds are over before that; they can be left out. |  |
+| `wait_for(event, seconds)` | Waits for something to happen, and gives what is known about it: a table with `name`, `time`, `subject`, `text`, `amount` and `body`. Nil if the seconds are over before that. |  |
+| `on(event, function)` | Calls the function each time this happens, with the same table. The program goes on in the meantime. |  |
+| `ship.throttle(share)` | 0 is off, 1 is full, and the lever stops there. | Fly |
+| `ship.point(pitch, heading)` | Turns the nose there and keeps it there, as the world turns below: degrees above the horizon, and on the compass. | Fly |
+| `ship.hold(direction)` | Turns the nose there and keeps it there: one of the directions below. | Fly |
+| `ship.steer(pitch, yaw, roll)` | Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it. | Fly |
+| `ship.stage()` | Fires the next stage. | Fly |
+| `ship.gear(down)` | Landing legs out, or in. | Fly |
+| `ship.lights(on)` | The lamps on the outside. | Fly |
+| `ship.thrusters(on)` | The small ones that turn and shift the craft. | Fly |
+| `ship.panels(open)` | Solar panels that fold. | Fly |
+| `ship.parachutes()` | Lets go of all that are packed. | Fly |
+| `ship.plan(clock, prograde, normal, up)` | Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world. | Fly |
+| `ship.clear_plan()` | Forgets all planned burns. | Fly |
+| `ship.warp_to(clock)` | Lets time run faster until then, and slows down in time. | Fly |
+| `ship.let_go()` | Gives the controls back to the pilot, with the throttle and the nose as they are. | Fly |
+| `say(who, text)` | Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds it takes, or false if there is far too much to say already. | Speak |
+| `career.note(name, value)` | Writes something down in the career: true, false, a number or a text. The flag is called `your-mod.name`, and missions, conversations and texts can wait for it. Gives false outside of a career. | Career |
+| `career.flag(name)` | Reads any flag of the career as a text, those of the game included. Nil if it is not there. |  |
+| `world.tell(flag)` | Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if none are installed in this world. | Events |
+
+Directions for `ship.hold`: `attitude`, `prograde`, `retrograde`, `surface_prograde`, `surface_retrograde`, `normal`, `antinormal`, `up`, `down`, `burn`, `target`, `away_from_target`. *Up* is away from the world, *surface* counts the speed over the ground, and *burn* is the next planned one.
+
+Events for `on` and `wait_for`, explained in [the modding guide](MODDING.md#triggers): `ignition`, `shutdown`, `flameout`, `stageSeparated`, `liftoff`, `touchdown`, `damaged`, `destroyed`, `gearDeployed`, `gearRetracted`, `parachuteDeployed`, `overheating`, `reentry`, `space`, `enteredBody`, `orbit`, `impact`, `worldEvent`, `maneuverComplete`, `science`, `partFailed`, `splashdown`, `chuteTorn`, `powerLost`, `powerRestored`, `stageActivated`, `craftSwitched`, `tippedOver`, `structuralFailure`, `fairingJettisoned`, `panelsDeployed`, `panelsRetracted`, `monopropellantGone`, `overstressed`, `collision`, `portsCaught`, `docked`, `undocked`, `storesMoved`, `missionAccepted`, `missionCompleted`, `missionFailed`, `objectiveMet`.
+
+They come every time and not only the first. Two are known to scripts alone: `craftSwitched`, when you fly another craft from now on, and `monopropellantGone`.
+<!-- end -->
+
+## Scripts in a mod
+
+A script of a mod is an entry in `scripts/` and a `.lua` file beside it:
+
+```json
+{
+  "id": "night-shift",
+  "name": "The night shift",
+  "description": "Somebody keeps you company on the dark side.",
+  "starts": "EachFlight",
+  "may": ["Speak", "Career"]
+}
+```
+
+| | |
+| --- | --- |
+| `file` | The `.lua` file in `scripts/`. If left out, it is the `id` with `.lua` |
+| `starts` | `ByHand`: a program for the Computer page. `EachFlight`: runs by itself in every flight; a mod has one of these at most |
+| `may` | What it does besides reading: `Fly`, `Speak`, `Career`, `Events` |
+
+**The player reads `may` before switching the mod on**, in plain words, on the Mods screen. A call to anything that is not there ends the script with
+a message that says what to add.
+
+**A story is a script that mostly waits.** It is written in the order in which it happens:
+
+```lua
+wait_until(function() return flight.situation == "orbiting" and flight.sunlight == 0 end)
+wait(60)
+if not career.flag("night-shift.said-hello") then
+  wait(say("okafor", "It is dark where you are. We have left a lamp on.") or 0)
+  career.note("said-hello", true)
+end
+```
+
+- **From flight to flight.** In a career, a script that runs in every flight goes on where it was when the last one ended. Between flights it stands still.
+- **`storage` or `career.note`?** Variables are the script's own, and gone when it is started again. What the story must not forget, and what missions, conversations and
+  events should know, belongs in `career.note`. The flag is called after the mod: `career.note("heard", true)` in the mod `knocking` sets `knocking.heard`.
+- **Money, science and reputation** come from the missions and events of your mod, which can wait for such a flag. A script cannot hand them out.
+- **More than one file.** `require "guidance"` reads `scripts/guidance.lua` of the same mod.
+
+`examples/mods/knocking` is a complete mod: a story told in flight, a mission that waits for it, and a craft for it.
+
+## The language
+
+If you know Lua 5.4, you know this language. If you do not, the first half of
 [Programming in Lua](https://www.lua.org/pil/) is a friendly start, and the [manual](https://www.lua.org/manual/5.4/) has the rest.
 
 ```lua
@@ -99,18 +370,20 @@ for name, count in pairs(parts) do print(name, count) end
 
 ## How much a script may use
 
-Everything is counted. The count depends on the script alone, never on the speed of the computer.
+Everything is counted. The count depends on the script alone, never on the speed of the computer. No script can hold up the clock of the game.
 
 | | Limit | What happens |
 | --- | --- | --- |
-| Work in one call | Set by the game for each kind of call | The script is stopped. `pcall` does not catch this |
-| Memory | 8 MB for all scripts of a mod together | The same |
-| Coroutines | 256 unfinished at a time | The same |
-| One text | 512 KB | An error like any other |
+| Work in one turn | 4,000 instructions for all scripts together | Nothing is lost: it goes on in the next tick, at the very next instruction |
+| Memory | 2 MB for each script | The script is stopped. `pcall` does not catch this |
+| Coroutines | 64 unfinished at a time | The same |
+| One text | 64 KB | An error like any other |
 | Functions inside each other | 2,000 deep | An error like any other |
 | Values on the stack | 50,000, for instance from `table.unpack` | An error like any other |
 | One search with a pattern | 1,000,000 steps | An error like any other |
-| Source text | 512 K characters in all files | The mod's script does not load |
+| Source text | 256 K characters in all files, 128 KB in one | The script does not load |
+| Programs on one craft | 8 at a time | The ninth does not start |
+| Talk | 60 seconds ahead | `say` gives false |
 | Brackets, blocks and sums inside each other | 180 deep | The script does not load |
 | Local variables and values in between | 250 in one function | The script does not load |
 
@@ -124,7 +397,7 @@ table 120. Tables keep some room to grow. What you no longer use costs nothing i
 ## Saving
 
 A game can be saved while a script is in the middle of something, and loading goes on at exactly the same point: variables, tables,
-functions, coroutines and all. There is nothing to do for this.
+functions, coroutines and all. There is nothing to do for this. The text of your own programs is in the save too, so a flight goes on the same after you have changed the file.
 
 One case needs your help. When a new version of your mod has a different script, the old one cannot go on in the middle. The new one then
 starts from its beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to
@@ -140,6 +413,8 @@ print(storage.flights, storage.best.altitude)   --> 1	0
 are dropped when the script has changed, because they belong to the old one; metatables too.
 
 ## When something goes wrong
+
+The script stops, the flight goes on, and one line on the screen says which and why. The rest is on the Computer page. It stays stopped after loading, until you start it again.
 
 A message says where, what, and how the script got there:
 
@@ -214,7 +489,20 @@ ends the script with an error later.
 **The short way.** `RunSimple` does sums, jumps and fields that are there; it leaves everything else to `Execute`. A test runs programs with and without it and compares
 results, counts and saves byte for byte.
 
-**For whoever connects it to the game**
+**What it takes of a frame.** A step of the game has 20 ms. The numbers in *How much a script may use* and *Time* were chosen by measuring steps on a desktop computer of 2021 (Core i7-11700K), without scripts 0.01 to 0.03 ms:
+
+| | At 1x | At 1,000x |
+| --- | --- | --- |
+| A script that steers | 0.01 ms | 0.2 to 0.33 ms |
+| Scripts that never rest | 0.05 ms | 0.3 to 0.5 ms |
+
+4,000 instructions are some twenty guidance steps. The worst that scripts can do is about a fortieth of a step, so that a computer four times as slow still has nine tenths for the world. The share is
+counted and never timed, because a flight has to come out the same on every computer. Ten turns for each step is what lets a script fly at 10x exactly as at 1x.
+
+**Where it is connected.** `GameInterface` has every reading and command, and the tables on this page are written from it. `FlightComputer` gives the turns and decides who has the controls. `FlightSession` cuts a coast
+short where a wait ends. A script writes to the same `Controls` as the pilot and calls the same methods as the keys; it never sees a position, an orbit or a mode.
+
+**For whoever connects more of it to the game**
 
 - One `ScriptMachine` for each mod. `Load` compiles a text; a `ScriptTask` runs a function of it. Several tasks of one machine share its variables: one for the main part, one for each kind of event.
 - Register functions with `ScriptHost.Function(name, cost, body, parameters)`. Arguments are checked before the body runs, numbers are never nan or infinite, and a wrong one gives a message that names the parameter. Give a cost that fits the work.

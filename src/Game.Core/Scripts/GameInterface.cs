@@ -56,7 +56,7 @@ public static class GameInterface
             new("latitude", Degrees, "north of the equator", m => m.T.LatitudeDegrees),
             new("longitude", Degrees, "east", m => m.T.LongitudeDegrees),
             new("situation", Word, "prelaunch, landed, splashed, flying, suborbital, orbiting or escaping", m => m.Text(m.T.Situation.ToString().ToLowerInvariant())),
-            new("landed", YesNo, "standing on something, or afloat", m => m.T.Mode == VesselMode.Landed),
+            new("landed", YesNo, "standing on the ground, or afloat", m => m.T.Mode == VesselMode.Landed),
             new("pressure", None, "of the air; 1 is Terra at sea level", m => m.T.PressureAtm),
             new("air_density", "kg/m3", "", m => m.T.AirDensity),
             new("dynamic_pressure", "Pa", "the push of the air", m => m.T.DynamicPressure),
@@ -131,7 +131,7 @@ public static class GameInterface
         ("career",
         [
             new("here", YesNo, "this flight belongs to a career", m => m.Session.Computer.Career is not null),
-            new("pilot", Word, "of the name of whoever flies this craft; nil if nobody is aboard", m => m.Session.Computer.Career?.PilotOf(m.T.VesselName) is { } name ? m.Text(name) : ScriptValue.Nil),
+            new("pilot", Word, "the name of whoever flies this craft; nil if nobody is aboard", m => m.Session.Computer.Career?.PilotOf(m.T.VesselName) is { } name ? m.Text(name) : ScriptValue.Nil),
             new("days", None, "since it began", m => Career(m, c => c.Days)),
             new("funds", None, "", m => Career(m, c => c.Funds)),
             new("science", None, "", m => Career(m, c => c.Science)),
@@ -142,9 +142,13 @@ public static class GameInterface
     /// <summary>All readings, table by table.</summary>
     public static IReadOnlyList<ScriptReading> Readings { get; } = Tables.SelectMany(t => t.Fields.Select(f => new ScriptReading($"{t.Name}.{f.Name}", f.Unit, f.Meaning))).ToArray();
 
-    /// <summary>What events are called. The same names as in the rest of a mod.</summary>
+    /// <summary>What events are called. The same names as in the rest of a mod, which has its own words for some.</summary>
     internal static readonly Dictionary<FlightEventKind, string> EventNames = Enum.GetValues<FlightEventKind>()
-        .Except([FlightEventKind.WarpChanged, FlightEventKind.WarpLimited, FlightEventKind.Message, FlightEventKind.DebrisRemoved, FlightEventKind.CraftRemoved]).ToDictionary(k => k, k => Lower(k.ToString()));
+        .Except([FlightEventKind.WarpChanged, FlightEventKind.WarpLimited, FlightEventKind.Message, FlightEventKind.DebrisRemoved, FlightEventKind.CraftRemoved]).ToDictionary(k => k, k => k switch
+        {
+            FlightEventKind.EnteredAtmosphere => "reentry", FlightEventKind.LeftAtmosphere => "space", FlightEventKind.BodyChanged => "enteredBody", FlightEventKind.OrbitReached => "orbit",
+            FlightEventKind.BodyImpact => "impact", FlightEventKind.ScienceCollected => "science", FlightEventKind.PropellantLow => "monopropellantGone", _ => Lower(k.ToString())
+        });
     internal static string Lower(string name) => char.ToLowerInvariant(name[0]) + name[1..];
     /// <summary>What a career has to tell besides.</summary>
     internal static readonly string[] CareerEvents = ["missionAccepted", "missionCompleted", "missionFailed", "objectiveMet"];
@@ -230,8 +234,8 @@ public static class GameInterface
         Ship("steer", "steer(pitch, yaw, roll)", "Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it.", (c, s) => { s.Computer.Stick = new(Math.Clamp(c.Number(0), -1, 1), Math.Clamp(c.Number(2, 0), -1, 1), Math.Clamp(c.Number(1), -1, 1)); return null; },
             ScriptParameter.Number("pitch"), ScriptParameter.Number("yaw"), ScriptParameter.Number("roll").Optional());
         Ship("stage", "stage()", "Fires the next stage.", (_, s) => s.Asked(s.Stage));
-        Ship("gear", "gear(down)", "", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Asked(s.ToggleGear), Yes("down"));
-        Ship("lights", "lights(on)", "", (c, s) => s.Controls.Lights == c.Boolean(0) ? null : s.Asked(s.ToggleLights), Yes("on"));
+        Ship("gear", "gear(down)", "Landing legs out, or in.", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Asked(s.ToggleGear), Yes("down"));
+        Ship("lights", "lights(on)", "The lamps on the outside.", (c, s) => s.Controls.Lights == c.Boolean(0) ? null : s.Asked(s.ToggleLights), Yes("on"));
         Ship("thrusters", "thrusters(on)", "The small ones that turn and shift the craft.", (c, s) => s.Controls.Rcs == c.Boolean(0) ? null : s.Asked(s.ToggleThrusters), Yes("on"));
         Ship("panels", "panels(open)", "Solar panels that fold.", (c, s) => s.Asked(() => s.SetPanels(c.Boolean(0))), Yes("open"));
         Ship("parachutes", "parachutes()", "Lets go of all that are packed.", (_, s) => s.Asked(() => s.DeployParachutes()));
