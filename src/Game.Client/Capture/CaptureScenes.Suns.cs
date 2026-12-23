@@ -37,14 +37,18 @@ internal static partial class CaptureScenes
     private sealed class SunScreen(GameServices services, string body, double distance, double field, StarAppearance? kind) : IScreen
     {
         private readonly CelestialBody _body = WorldWith(services, body).Build()[body];
+        internal double Distance { get; set; } = distance;
         public void Render(double alpha)
         {
             var look = FlightView.AppearanceOf(services.Content, _body); if (kind is not null) look = look with { Id = "made-up", Star = kind }; double radius = _body.Radius; var turned = QuatD.FromAxisAngle(Vec3d.UnitY, .8) * QuatD.FromAxisAngle(Vec3d.UnitX, -.25);
-            services.Renderer.BeginFrame(new SceneView(new CameraState(turned.Rotate(Vec3d.UnitZ) * radius * distance, turned, field * Math.PI / 180, .05), Vec3d.Zero, radius, 5000) { Suns = [new(Vec3d.Zero, radius, 1, look.Star?.Light ?? System.Numerics.Vector3.One)] });
+            services.Renderer.BeginFrame(new SceneView(new CameraState(turned.Rotate(Vec3d.UnitZ) * radius * Distance, turned, field * Math.PI / 180, .05), Vec3d.Zero, radius, 5000) { Suns = [new(Vec3d.Zero, radius, 1, look.Star?.Light ?? System.Numerics.Vector3.One)] });
             services.Renderer.DrawPlanet(new(_body.Name, Vec3d.Zero, QuatD.Identity, radius, look)); services.Renderer.EndFrame();
         }
         public void Dispose() { }
     }
+
+    internal static IScreen Sun(GameServices services, string body, double field) => new SunScreen(services, body, 30, field, null);
+    internal static void Approach(IScreen screen, double radii) => ((SunScreen)screen).Distance = radii;
 
     /// <summary>The night sky of a system without its worlds, or of any place in any galaxy, and how it looks when one is pulled out of it.</summary>
     private sealed class SkyScreen(GameServices services, string system, double yaw, double pitch, double field, double pulled, SkyPlace? place, bool facing) : IScreen

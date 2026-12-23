@@ -40,6 +40,9 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         new("terra-low", s => new RouteScreen(s, TerraLow), RouteScreen.Advance, 1500), new("map-switch", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), MapSwitch, 960), new("plumes", s => new PlumeScreen(s), (screen, _) => screen.FixedTick(), 60 + PlumeScreen.Shots * PlumeScreen.Each), new("warp", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), Warp, 1200),
         // The first light of a strike and the minute of glow after it.
         new("strike", s => CaptureScenes.All["strike-60"].Create(s), (screen, frame) => CaptureScenes.All["strike-60"].Step!(screen, frame), 1200),
+        // Out of the system, out of the galaxy and back, and down to the face of a sun.
+        new("galaxy", s => CaptureScenes.All["map-far"].Create(s), (screen, frame) => { var map = ((Screens.FlightScreen)screen).Map; map.Settle(Math.Pow(10, 13 + 9 * Math.Abs(Math.Sin(frame * Math.PI / 600)))); }, 900),
+        new("sun", s => CaptureScenes.Sun(s, "Sun", 60), (screen, frame) => CaptureScenes.Approach(screen, 1.05 + 30 * Math.Pow(Math.Cos(frame * Math.PI / 900), 4)), 900),
         // Every world of the list in turn, a second each.
         new("start", CaptureScenes.All["start-terra"].Create, (screen, frame) => { if (frame % 60 != 0) return; var choice = ((Screens.Start.StartScreen)screen).Choice; var all = choice.System.System.Bodies.ToArray(); choice.Pick(choice.System, all[frame / 60 % all.Length]); ((Screens.Start.StartScreen)screen).Meet(); }, 1100),
     ];
