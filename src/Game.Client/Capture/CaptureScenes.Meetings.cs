@@ -82,6 +82,12 @@ internal static partial class CaptureScenes
             double now = f.Clock.CurrentSeconds; var (centre, normal, onward, radius) = Line(f, now); Vec3d side = Vec3d.Cross(normal, onward).Normalized(), sun = f.System.SunOver(centre, now).AbsolutePosition(now) - centre; if (Vec3d.Dot(side, sun) < 0) side = -side;
             double a = Number("MEET_LOOK", look) * Math.PI / 180, b = Number("MEET_HIGH", high) * Math.PI / 180; return (centre + normal * (Number("MEET_AT", forward) * radius), (side * (Math.Cos(a) * Math.Cos(b)) + normal * (Math.Sin(a) * Math.Cos(b)) + onward * Math.Sin(b)).Normalized(), Number("MEET_FAR", far) * radius, onward);
         };
+        // What each pass of the last picture cost, with MEET_COSTS=1. SPACE_WORLD_FRAMES=300 lets the card wake up first.
+        static void Costs(Game.Rendering.SceneRenderer r, int frame)
+        {
+            if (Number("MEET_COSTS", 0) == 0) return; r.TimingsEnabled = r.TimingsWait = true;
+            if (frame == WorldFrames - 1) Console.WriteLine($"  {r.Timings.Sum(t => t.Milliseconds):N2} ms GPU: {string.Join("  ", r.Timings.Select(t => $"{t.Name} {t.Milliseconds:N3}"))}");
+        }
         static (Vec3d Centre, Vec3d Normal, Vec3d Onward, double Radius) Line(FlightSession f, double now)
         {
             if (Meetings.Of(f) is [.., var m]) { double age = now - m.Contact; Vec3d c = f.System.Bodies.FirstOrDefault(b => b.Name == m.Larger.Name)?.AbsolutePosition(now) ?? default; return (c - m.Behind(age), m.Film.Normal, m.Film.Onward, m.Film.Radius); }
@@ -90,10 +96,11 @@ internal static partial class CaptureScenes
         foreach (var (name, set) in new[] { ("luna", "luna-falls"), ("pebble", "pebble-falls"), ("moons", "moons-meet") })
         {
             yield return new($"meet-{name}-high", s => new HighSeat(s, At(s, LaunchKind.Orbit, set, age), Over(4.4, 40, 12, .35), false), null, WorldFrames);
-            yield return new($"meet-{name}-ground", s =>
+            Game.Rendering.SceneRenderer? renderer = null; yield return new($"meet-{name}-ground", s =>
             {
+                renderer = s.Renderer;
                 var screen = new FlightScreen(s, At(s, LaunchKind.Pad, set, age)); screen.Hud.Visible = Number("MEET_HUD", 0) > 0; screen.Camera.Yaw = -Number("MEET_HEADING", 90) * Math.PI / 180; screen.Camera.Pitch = Number("MEET_PITCH", -12) * Math.PI / 180; screen.Camera.Distance = Number("MEET_FAR", 60); return screen;
-            }, null, WorldFrames);
+            }, (_, frame) => Costs(renderer!, frame), WorldFrames);
             yield return new($"meet-{name}-watch", s => { var screen = new FlightScreen(s, At(s, Number("MEET_PAD", 0) > 0 ? LaunchKind.Pad : LaunchKind.Orbit, set, age)); if (Number("MEET_MAP", 0) is > 0 and var wide) { screen.ToggleMap(); screen.Map.Settle(wide); } else if (Number("MEET_HUD", 0) == 0) screen.WatchEvent(); return screen; }, (screen, _) => { if (age < 300 && Number("MEET_STILL", 0) == 0) ((FlightScreen)screen).FixedTick(); }, frames);
         }
     }

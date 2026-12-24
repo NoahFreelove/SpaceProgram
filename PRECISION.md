@@ -3879,6 +3879,10 @@ Light only: nothing here is read by the simulation, and every length stays a dou
 - **After a graze** the two stay in a window until they have parted, and so does a world that is left on a way into its planet. While a window has a body, the orbit written down with it is the one before the collision, since the format holds no other; the window knows the truth.
 - **What is seen is not simulated.** The simulation puts everything in its last place on one tick. For the eye, the smaller world goes under in some minutes, the front runs round at 5.5 km/s, the old heights sink to one level and the new ones rise from it in
   900 s. All of that is computed from the record of the collision and the clock, never from the picture before, so a loaded flight shows the same. Somebody on the ground is held to the ground that is drawn; what kills is what the simulation says.
+- **The sea in between.** In the simulation the sea is gone at contact. The picture keeps the old one until the fire is there, up to 343 s later on Terra, and hulls, foam, spray and the camera go by the sea that is drawn. Waves lie down in the last second before the
+  fire comes in sight, so it always runs over a flat sea, which is painted on the ground. A hull is lost when the drawn fire reaches it: the front runs over the old ground, with the old radius. Reckoned with the new one it came 1.5 s late.
+- **Angles near the camera.** The height of heaving ground depends on the angle to the place of the hit, and `acos` on a graphics card is only good to about 1e-4 rad. On the steepest part of the wave that is several metres, more than a hull stands out of the water. The angle
+  from the camera's own foot is therefore worked out in doubles, and the card adds only the difference from there. Ground, sea, trees and stones share the one function (`heave.glsl`).
 - **Panels.** The distance at which a solar panel gives its rated power was read from the home world's present orbit, which a collision changes. It now comes from the system file.
 
 ## §92 — Three new systems, their skies and finer shores (2026-12-23)
