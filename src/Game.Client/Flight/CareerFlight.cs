@@ -62,6 +62,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
             case NoticeKind.MissionFailed: hud.Notify($"Not this time: {n.Text}", Theme.Warning, 7, Urgency.News); break;
             case NoticeKind.StrayFound: hud.Notify($"{n.Text} can be passed for {Format.DeltaV(Math.Ceiling(n.Amount))}. " + (_screen.MapOpen ? "It is on the list" : $"The map has it ({hud.KeyOf(GameAction.ToggleMap)})"), Theme.Accent, 9, Urgency.News, "stray"); _screen.Map.ShowStrays(_screen.Session); break;
             case NoticeKind.StrayPassed: hud.Notify($"Passed {n.Text}, {Format.Distance(n.Amount)} away", Theme.Good, 7, Urgency.News, "stray"); break;
+            case NoticeKind.ComesPast: hud.Notify($"{n.Text} comes past in {Math.Max(1, Math.Round(n.Amount / 60)):0} minutes. {hud.KeyOf(GameAction.NextCraft)} takes you there", Theme.Accent, 12, Urgency.News, "ship"); break;
             case NoticeKind.Science when n.Text.Length > 0: hud.Notify(n.Text, Theme.Warning, 5, topic: "reading"); break;
             case NoticeKind.Science when n.Amount > 0: hud.Notify($"+{Units.Count(Math.Round(n.Amount, 1))} science", Marks.Science, 4, Urgency.News, "reading"); break;
         }

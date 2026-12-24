@@ -136,6 +136,25 @@ public sealed partial class Campaign
         return report with { Farewell = new(vessel, star.Name, excess, leaves.Off, star.LightYears, place.YearsLater, way.Debrief, [.. (way.Page ?? []).Select(l => l.Replace("{years}", place.YearsLater.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal))]) };
     }
 
+    /// <summary>So long before the other half goes by, somebody has to be told, seconds. It is time enough to change over, plan a burn and turn.</summary>
+    private const double Changeover = 240;
+    private string? _comes; private double _comesAt;
+    /// <summary>Stops the clock for a craft of ours that comes past here once and could still stop. Whoever is busy with the bell would otherwise warp until the ship has gone.</summary>
+    private void LookBack(FlightSession session)
+    {
+        double now = session.Clock.CurrentSeconds; var here = session.Vessel.Parent; (string Name, double At)? next = null;
+        foreach (var craft in session.Flyable)
+        {
+            if (craft == session.Active || session.VesselOf(craft) is not { Mode: not VesselMode.Landed } vessel || vessel.Parent != here || Universe.PathOf(vessel, now) is not { IsHyperbolic: true } path) continue;
+            if (TripPlanner.TimeToPeriapsis(path, now) is > 0 and var left && now + left < (next?.At ?? double.PositiveInfinity) && StageAnalysis.Stages(craft.Loadout).Any(s => s.DeltaV > 1)) next = (craft.VesselName, now + left);
+        }
+        if (next is not { } ship) { session.Appointment = null; return; }
+        // Once for each time it comes: the moment is worked out again on every tick and moves by a hair.
+        if (_comes == ship.Name && Math.Abs(_comesAt - ship.At) < Changeover) { session.Appointment = null; return; }
+        if (now < ship.At - Changeover - FlightSession.TickSeconds) { session.Appointment = ship.At - Changeover; return; }
+        (_comes, _comesAt) = (ship.Name, ship.At); session.Appointment = null; session.CancelWarp(); Notice(new(NoticeKind.ComesPast, ship.Name, ship.At - now, ship.Name));
+    }
+
     /// <summary>A flight in a system that is no longer installed. It is put away as it is, and the career goes on at home.</summary>
     private void PutAside(string session)
     {

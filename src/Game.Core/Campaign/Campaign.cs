@@ -8,7 +8,8 @@ using Game.Craft;
 
 namespace Game.Core.Campaigns;
 
-public enum NoticeKind { Funds, Science, Reputation, Tech, MissionAccepted, MissionCompleted, MissionFailed, ObjectiveMet, Crew, Act, Events, StrayFound, StrayPassed }
+/// <remarks>ComesPast: another craft of ours, the subject, is about to be nearest to the world the flown one is at. The amount is the time left, seconds.</remarks>
+public enum NoticeKind { Funds, Science, Reputation, Tech, MissionAccepted, MissionCompleted, MissionFailed, ObjectiveMet, Crew, Act, Events, StrayFound, StrayPassed, ComesPast }
 
 /// <summary>Something worth a toast. <paramref name="Subject"/> is the id it concerns.</summary>
 public sealed record CampaignNotice(NoticeKind Kind, string Text, double Amount = 0, string Subject = "");

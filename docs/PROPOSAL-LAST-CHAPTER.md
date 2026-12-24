@@ -15,7 +15,7 @@ The figures under [The flights](#the-flights) are now those of the test player, 
 - **To stay costs 2,140 m/s for a round orbit,** and nobody has that left. Whoever has less is offered a long one: 75 by 750 to 1,000 km for about 1,700.
 
 **When it goes wrong.** Too low, on the wrong side, too high, or nothing left to steer with: the map says which it is, where the ship ends up like this, and what it takes to change that. Twenty days before the pass that is 12 to 90 m/s. Afterwards it is 570 for the wrong side, 980 for much too high,
-and 3,400 for much too low, which is more than there is. At Tureen too low is the end of the ship. Then another one can be sent, and it wakes in the same age.
+and 3,400 for much too low, which is more than there is. At Tureen too low is the end of the ship. Then another one can be sent, and it wakes in the same age. Whoever warps on beside the bell is stopped once, four minutes before the ship comes past.
 
 **By program.** The burns are planned on the map and can be flown by the program *Carry out a planned burn*; the test player flies the whole way out like that once. A script cannot choose the pass itself, as it does not see the Visitor's way.
 

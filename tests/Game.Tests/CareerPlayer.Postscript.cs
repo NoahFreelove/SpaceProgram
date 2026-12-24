@@ -70,7 +70,10 @@ internal sealed partial class CareerPlayer
     /// <summary>The ship comes past: it stops beside the bell or keeps what it has.</summary>
     internal bool Then(bool stay)
     {
-        var f = F!; string ship = f.Flyable.First(c => c != f.Active).VesselName; if (!f.SwitchTo(ship)) return false; for (int i = 0; i < 50; i++) P.Tick(); Write($"        ship: {T.Orbit!.TimeToPeriapsis:0} s before its lowest point, {Left:0} m/s left");
+        // Whoever warps on beside the bell is stopped in time, once.
+        var f = F!; string ship = f.Flyable.First(c => c != f.Active).VesselName; string? called = null; void Hear(CampaignNotice n) { if (n.Kind == NoticeKind.ComesPast) called = n.Subject; }
+        C.Noticed += Hear; for (int i = 0; i < 5000 && called is null; i++) { f.RequestedWarp = 100; P.Tick(); } C.Noticed -= Hear; if (called != ship) { Write($"        nobody said that {ship} comes past"); return false; }
+        if (f.RequestedWarp > 1) { Write("        the clock ran on"); return false; } if (!f.SwitchTo(ship)) return false; for (int i = 0; i < 50; i++) P.Tick(); Write($"        ship: {T.Orbit!.TimeToPeriapsis:0} s before its lowest point, {Left:0} m/s left");
         if (stay) { using var desk = new TripDesk { Abroad = C.IsAway }; bool there = P.Travel(desk, "Elevenses"); foreach (string line in P.Journal) Write("        - " + line); if (!there) return false; for (int i = 0; i < 50; i++) P.Tick(); }
         else if (!P.Coast(() => T.BodyName != "Elevenses", 1000)) return false; else for (int i = 0; i < 50; i++) P.Tick();
         Listen(); Write($"        {(stay ? "stays" : "goes on")}: round {T.BodyName}, {T.Orbit!.PeriapsisAltitude / 1000:0} x {T.Orbit.ApoapsisAltitude / 1000:0} km, {Left:0} m/s left, {C.State.Flag("ps-ship")}"); return C.State.Flag("ps-ship") == (stay ? "stayed" : "on");
