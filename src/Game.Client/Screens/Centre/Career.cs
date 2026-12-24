@@ -187,10 +187,13 @@ internal sealed class Career
         return null;
     }
 
-    internal FlightReport EndFlight()
+    internal FlightReport EndFlight() => End(Campaign.EndFlight);
+    /// <summary>Lets the craft go to another star. Ask <see cref="Game.Core.Campaigns.Campaign.DepartureProblem"/> first.</summary>
+    internal FlightReport Depart() => End(Campaign.Depart);
+    private FlightReport End(Func<Game.Core.Flight.FlightSession, FlightReport> how)
     {
         FlightReport? report = null; string name = State.Flight?.Vessel ?? "";
-        Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false, refusable: false);
+        Do($"Recovery of {name}", () => report = how(Flight!), save: false, refusable: false);
         // The way back is only taken down once there is nothing to go back from.
         Flight = null; if (Save()) { _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); } return report!;
     }

@@ -344,5 +344,5 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
     }
     internal static string Fate(FlightLogEntry e) =>
         e.Outcome switch { FlightOutcome.Recovered => "Brought back", FlightOutcome.LeftInOrbit => $"Left around {e.Body}",
-        FlightOutcome.LeftOnSurface => $"Left on {e.Body}", FlightOutcome.Destroyed => $"Lost at {e.Body}", _ => "Never left the pad" };
+        FlightOutcome.LeftOnSurface => $"Left on {e.Body}", FlightOutcome.Destroyed => $"Lost at {e.Body}", FlightOutcome.Gone => "Gone to another star", _ => "Never left the pad" };
 }

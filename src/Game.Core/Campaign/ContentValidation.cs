@@ -75,6 +75,7 @@ public static class ContentValidation
             foreach (var set in content.All<WorldEventSet>("events")) { CollectNames(JsonSerializer.SerializeToElement(set.Events)); foreach (var e in set.Events) if ((string?)e?["id"] is { } name) _events.Add(name); }
             foreach (string e in _events) _setFlags.Add("seen." + e); var notes = ScriptLibrary.Notes(content); _setFlags.UnionWith(notes.Names); _scripted = notes.Beginnings;
             foreach (var action in campaign.Missions.Values.Select(m => m.Json).Concat(campaign.Templates.Values).SelectMany(Actions)) if (action.Type == "setFlag") _setFlags.Add(action.Name!); else if (action.Type == "markDate") _dates.Add(action.Id!);
+            foreach (var way in campaign.Rules.Crossings ?? []) if (way.Flag is { } raised) _setFlags.Add(raised);
             CheckEvents(); CheckMissions(); CheckTech(); CheckDialogue(); CheckTexts(); CheckOthers();
         }
 
@@ -112,7 +113,8 @@ public static class ContentValidation
                 Speaker("missions", id, mission.Giver); When("missions", id, mission.Requires); When("missions", id, mission.Json.CompleteWhen);
                 foreach (var variant in mission.Json.Variants ?? []) When("missions", id, variant.When);
                 if (mission.Json.Clock is { } clock) Events("missions", id, clock);
-                foreach (string body in mission.Everything.SelectMany(o => o.Bodies).Distinct(StringComparer.OrdinalIgnoreCase).Where(b => !KnownBody(b)))
+                if (mission.Place is { } place && !_systems.Contains(place)) { Report("missions", id, Missing("system", place, _systems)); continue; }
+                foreach (string body in mission.Everything.SelectMany(o => o.Bodies).Distinct(StringComparer.OrdinalIgnoreCase).Where(b => mission.Place is { } there ? !IsElsewhere($"{there}:{b}") : !KnownBody(b)))
                     Report("missions", id, $"unknown body \"{body}\"{(mission.Bodies.Contains(body, StringComparer.OrdinalIgnoreCase) ? "; the mission will not be offered" : "")}.");
                 foreach (var action in Actions(mission.Json)) Check("missions", id, action);
                 foreach (var choice in mission.Choices)
@@ -235,6 +237,13 @@ public static class ContentValidation
             }
             foreach (var set in content.All<BiomeSet>("ground")) if (!MappedBody(set.Body)) Report("ground", set.Id, $"unknown body \"{set.Body}\".");
             foreach (var place in content.All<Game.Core.World.Place>("places")) if (!MappedBody(place.Body)) Report("places", place.Id, $"unknown body \"{place.Body}\".");
+            foreach (var way in campaign.Rules.Crossings ?? [])
+            {
+                When("campaign", campaign.Rules.Id, way.When); if (!_systems.Contains(way.To)) { Report("campaign", campaign.Rules.Id, Missing("system", way.To, _systems)); continue; }
+                foreach (string b in (string[])[way.Catch, way.Goal]) if (!IsElsewhere($"{way.To}:{b}")) Report("campaign", campaign.Rules.Id, $"unknown body \"{b}\" in {way.To}.");
+                if (way.By is { } by && !KnownBody(by)) Report("campaign", campaign.Rules.Id, $"unknown body \"{by}\".");
+                if (!(way.Least >= 0 && way.Most > way.Least && way.Within is > 0 and <= 180 && way.Distance > 0)) Report("campaign", campaign.Rules.Id, $"nothing can leave for {way.To}: least must be below most, within above 0 degrees and distance above 0.");
+            }
             foreach (var c in campaign.Crew.Values) { Speaker("crew", c.Id, c.Character); When("crew", c.Id, c.When); }
             foreach (var f in campaign.Facilities.Values) { Speaker("facilities", f.Id, f.Speaker); When("facilities", f.Id, f.When); if (f.Body is { } b && !KnownBody(b)) Report("facilities", f.Id, $"unknown body \"{b}\"."); }
             foreach (var s in campaign.Strategies.Values) { Speaker("strategies", s.Id, s.Speaker); When("strategies", s.Id, s.When); }

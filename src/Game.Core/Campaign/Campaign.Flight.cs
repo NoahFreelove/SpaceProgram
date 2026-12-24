@@ -26,6 +26,8 @@ public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fr
 {
     /// <summary>Science got out of the wreckage.</summary>
     public double Lessons { get; init; }
+    /// <summary>Set for a craft that has gone to another star.</summary>
+    public Farewell? Farewell { get; init; }
 }
 
 /// <summary>An experiment and what running it here and now would bring.</summary>
@@ -102,6 +104,8 @@ public sealed partial class Campaign
         bool useful = ActiveMissions.Any(m => m.Choices.Count == 0 && m.Estimate.DeltaV <= deltaV && m.Estimate.Crew <= crew.Count);
         foreach (var m in ActiveMissions.Where(m => !useful && m.Estimate.DeltaV > deltaV)) warnings.Add($"{m.Title}: about {Units.Speed(m.Estimate.DeltaV)} needed, {Units.Speed(deltaV)} aboard.");
         foreach (var m in ActiveMissions.Where(m => m.Estimate.Crew > crew.Count && (!useful || m.Estimate.Crew <= seats))) warnings.Add($"{m.Title}: needs {m.Estimate.Crew} aboard.");
+        if (crew.Count == 0 && !Wakes(craft) && WayOut?.Flag is { } sent && ActiveMissions.FirstOrDefault(m => m.Objectives.Any(o => o is FlagObjective f && f.Name == sent)) is { } far && far.Estimate.DeltaV <= deltaV)
+            warnings.Add($"{far.Title}: no solar panels aboard. A generator is stone cold by the time it gets there, and nothing else would wake it.");
         return new(cost, craft.DryMassKg + craft.FuelKg, deltaV, craft.Assembly.Blueprint.Stages.Count + 1, seats, problems, warnings);
     }
 
@@ -449,16 +453,18 @@ public sealed partial class Campaign
     }
 
     /// <summary>Closes the flight: recovers or parks the craft, pays out, and settles what became of the crew.</summary>
-    public FlightReport EndFlight(FlightSession session)
+    public FlightReport EndFlight(FlightSession session) => EndFlight(session, false);
+    /// <param name="gone">It leaves for another system. The books say so; until it is taken out of them it is a craft like any other that stays behind.</param>
+    private FlightReport EndFlight(FlightSession session, bool gone)
     {
-        var f = Attached(session); Regroup(session); var record = Record; var preview = PreviewEnd(session); var t = session.Telemetry;
+        var f = Attached(session); Regroup(session); var record = Record; var preview = PreviewEnd(session); if (gone) preview = preview with { Outcome = FlightOutcome.Gone }; var t = session.Telemetry;
         var completed = new List<Mission>();
         foreach (var mission in Flown)
         {
             if (!State.Active.TryGetValue(mission.Id, out var active)) continue;
             string key = mission.AcrossFlights ? "*" : record.Vessel; var attempts = active.Attempts;
             if (attempts.TryGetValue(key, out var slots) && slots.Length == mission.Slots && slots[mission.Root!.Slot].Done) { completed.Add(mission); Complete(mission, slots); continue; }
-            if (key != "*" && preview.Outcome is not (FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface)) attempts.Remove(key);
+            if (key != "*" && preview.Outcome is not (FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface or FlightOutcome.Gone)) attempts.Remove(key);
         }
         double science = 0;
         if (preview.Outcome == FlightOutcome.Recovered) { foreach (var data in record.Data) science += Credit(data, 1); record.Data.Clear(); }
@@ -466,7 +472,7 @@ public sealed partial class Campaign
 
         var crew = record.Crew.Select(id => State.Crew.GetValueOrDefault(id)).OfType<CrewMember>().Select(c => SettleCrew(c, record, preview.Outcome, f.HomeBody)).ToList();
         string at = f.Body.Name; double distance = f.DistanceFromHome;
-        if (preview.Outcome is FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface) Leave(session, record);
+        if (preview.Outcome is FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface or FlightOutcome.Gone) Leave(session, record);
         else science += SettleAttached(record.Vessel, preview.Outcome, record.DestroyedAt, at, crew);
         PutAway(session);
         Best("maxAltitude", record.MaxAltitude); Best("maxSpeed", record.MaxSpeed); CountSitting(session, record);

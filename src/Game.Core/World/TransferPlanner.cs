@@ -92,7 +92,7 @@ public static partial class TransferPlanner
     private static double Leaving(CelestialBody body, double radius, double excess) =>
         Math.Sqrt(excess * excess + 2 * body.GravitationalParameter / radius) - Math.Sqrt(body.GravitationalParameter / radius);
     /// <summary>The same with a turn thrown in, for a parking orbit that the way out does not lie in.</summary>
-    private static double Leaving(CelestialBody body, double radius, in Vec3d excess, in Vec3d up)
+    internal static double Leaving(CelestialBody body, double radius, in Vec3d excess, in Vec3d up)
     {
         double mu = body.GravitationalParameter, fast = Math.Sqrt(excess.LengthSquared + 2 * mu / radius), slow = Math.Sqrt(mu / radius), slant = Vec3d.Dot(excess, up) / excess.Length;
         return Math.Sqrt(Math.Max(0, fast * fast + slow * slow - 2 * fast * slow * Math.Sqrt(Math.Max(0, 1 - slant * slant))));
@@ -113,7 +113,7 @@ public static partial class TransferPlanner
 
     /// <summary>The burn that leaves the present orbit for another world at a chosen window.</summary>
     /// <returns>Null when the orbit is not a closed one round <see cref="TransferWindow.From"/>, or the path cannot be found.</returns>
-    public static PlannedBurn? Eject(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, TransferWindow window, double? passAltitude = null)
+    public static PlannedBurn? Eject(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, TransferWindow window, double? passAltitude = null, Swing? swing = null)
     {
         ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target); ArgumentNullException.ThrowIfNull(window);
         if (parent.Name != window.From || orbit.IsHyperbolic || parent.Parent is not { } centre) return null;
@@ -129,7 +129,7 @@ public static partial class TransferPlanner
                     if (Escape(parent, path, around, aim.Excess, clock) is not { } burn) break;
                     node = burn; if (Handover(parent, After(parent, path, burn, clock), clock, burn.Tick) is not { } away || away.Body != centre) { node = null; break; }
                     if (arrived) break;
-                    if (Missing(target, away.Orbit, clock.ToSeconds(new(away.Tick)), day, centre, passAltitude) is not { } missing) { node = null; break; }
+                    if (Missing(target, away.Orbit, clock.ToSeconds(new(away.Tick)), day, centre, passAltitude, swing) is not { } missing) { node = null; break; }
                     arrived = missing.Length < .5; aim.Learn(missing);
                 }
                 if (node is null || !arrived) continue;
@@ -137,6 +137,24 @@ public static partial class TransferPlanner
                 if (cheapest.DeltaV < Fair * window.EjectionDeltaV) return cheapest;
             }
         return cheapest;
+    }
+
+    /// <summary>The burn that leaves the present orbit, and the sun with it, for a star.</summary>
+    /// <param name="excess">Roughly how to leave this world, against it.</param>
+    internal static PlannedBurn? EjectFor(CelestialBody parent, in OrbitalElements orbit, SimClock clock, FarStar star, double at, in Vec3d excess)
+    {
+        double period = orbit.Period, first = Math.Max(at, clock.CurrentSeconds + period / 2 + 60), mu = parent.Parent!.GravitationalParameter;
+        for (int lap = 0; lap < 12; lap++)
+        {
+            var aim = new Homing(excess);
+            for (int round = 0; round < 16; round++)
+            {
+                if (Escape(parent, orbit, first + lap * period, aim.Excess, clock) is not { } burn || Handover(parent, After(parent, orbit, burn, clock), clock, burn.Tick) is not { } away || away.Body != parent.Parent) break;
+                var s = OrbitalMechanics.ToStateVectors(away.Orbit, clock.ToSeconds(new(away.Tick))); if (Swing.Toward(mu, s.Position, star.Way.Normalized(), star.Wanted) is not { } needed) break;
+                Vec3d missing = needed - s.Velocity; if (missing.Length < .5) return Burn(burn, $"Leave for {star.Name}", clock, null); aim.Learn(missing);
+            }
+        }
+        return null;
     }
 
     /// <summary>The cheapest point in one turn, centred on a moment, from which one push escapes with a given velocity.</summary>
@@ -172,15 +190,16 @@ public static partial class TransferPlanner
     /// <param name="arrivalSeconds">When to arrive; the cheapest time near the present one unless given.</param>
     /// <param name="speedMatters">How much a slow arrival is worth, as a share of the push: 0 for a pass, 1 for a craft that has to stop there.</param>
     /// <param name="arriveBy">Latest useful arrival. Also how far ahead to look, for something that comes by once.</param>
+    /// <param name="swing">What the pass is for, which then settles its height and side.</param>
     public static PlannedBurn? Correct(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arrivalSeconds = null,
-        double speedMatters = 0, double? arriveBy = null)
+        double speedMatters = 0, double? arriveBy = null, Swing? swing = null)
     {
         ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target);
         if (target.Parent != parent || target.Orbit is not { } away) return null;
         long tick = Tick(clock, atSeconds); if (tick <= clock.TickCount) return null;
         double at = clock.ToSeconds(new(tick)); var path = orbit; var here = OrbitalMechanics.ToStateVectors(path, at); Vec3d side = Vec3d.Cross(here.Position, here.Velocity);
-        (Vec3d Push, double Meeting)? Reach(double arrival, double height, double most = double.PositiveInfinity) => arrival - at < 60 ? null
-            : Lambert.Solve(here.Position, Aim(target, here, at, arrival, parent, height, most), arrival - at, parent.GravitationalParameter, side) is { } p
+        (Vec3d Push, double Meeting)? Reach(double arrival, double height, double most = double.PositiveInfinity) => arrival - at < 60 || Aim(target, here, at, arrival, parent, height, most, swing) is not { } spot ? null
+            : Lambert.Solve(here.Position, spot, arrival - at, parent.GravitationalParameter, side) is { } p
             ? (p.Departure - here.Velocity, (p.Arrival - target.ParentRelativeState(arrival).Velocity).Length) : null;
         double pass = passAltitude ?? PassingAltitude(target), when = arrivalSeconds ?? 0;
         if (arrivalSeconds is null)
@@ -199,7 +218,12 @@ public static partial class TransferPlanner
         {
             if (Reach(when, aim) is not { } way) break;
             node = Node(path, clock, tick, way.Push);
-            if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) { node = Inside() ?? node; break; }
+            if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) { node = swing is null ? Inside() ?? node : i == 0 ? null : node; break; }
+            if (swing is not null)
+            {
+                if (Handover(target, there.Orbit, clock, there.Tick) is not { } gone || swing.Learn(target, there.Orbit, Swing.Beyond(gone.Orbit, swing.Star)) is not { } better) break;
+                swing = better; continue;
+            }
             double error = there.Orbit.PeriapsisRadius - target.Radius - pass; if (Math.Abs(error) < 500) break;
             aim = Math.Max(aim - error, OfPair(target) ? -.9 * target.Radius : pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
         }
@@ -290,6 +314,22 @@ public static partial class TransferPlanner
         return Burn(Node(orbit, clock, tick, across * (Math.Sqrt(square) / speed - 1)), $"Pass {parent.Name} at {altitude / 1000:N0} km", clock, null);
     }
 
+    /// <summary>One push that sets how high an open path passes and also when, to come by after somebody else.</summary>
+    /// <param name="when">Time at the lowest point, seconds.</param>
+    /// <returns>Null when that is later than anything open could be there, or the craft is not coming in.</returns>
+    internal static PlannedBurn? SetPass(CelestialBody parent, in OrbitalElements orbit, SimClock clock, double atSeconds, double altitude, double when)
+    {
+        long tick = Tick(clock, atSeconds); if (tick <= clock.TickCount) return null; double at = clock.ToSeconds(new(tick)), left = when - at, mu = parent.GravitationalParameter, low = parent.Radius + altitude;
+        var s = OrbitalMechanics.ToStateVectors(orbit, at); double r = s.Position.Length; if (left <= 0 || low <= 0 || low >= r) return null; Vec3d up = s.Position / r, across = s.Velocity - up * Vec3d.Dot(s.Velocity, up); if (across.Length < 1e-9) return null;
+        // The less speed there is far out, the longer it takes from here to the lowest point.
+        double Takes(double excess)
+        { double a = mu / (excess * excess), e = 1 + low / a, cosh = (1 + r / a) / e, f = Math.Acosh(Math.Max(1, cosh)); return (e * Math.Sinh(f) - f) * Math.Sqrt(a * a * a / mu); }
+        double slow = 30, fast = 60000; if (Takes(slow) < left || Takes(fast) > left) return null;
+        for (int i = 0; i < 100; i++) { double middle = (slow + fast) / 2; if (Takes(middle) > left) slow = middle; else fast = middle; }
+        double square = slow * slow, sideways = low * Math.Sqrt(square + 2 * mu / low) / r, falling = Math.Sqrt(Math.Max(0, square + 2 * mu / r - sideways * sideways));
+        return Burn(Node(orbit, clock, tick, across.Normalized() * sideways - up * falling - s.Velocity), $"Pass {parent.Name} at {altitude / 1000:N0} km", clock, null);
+    }
+
     /// <summary>Slows at the lowest point into an orbit reaching up to a chosen height; a circle unless given.</summary>
     public static PlannedBurn? Capture(CelestialBody parent, in OrbitalElements orbit, SimClock clock, double? apoapsisAltitude = null)
     {
@@ -332,16 +372,18 @@ public static partial class TransferPlanner
 
     /// <summary>Point to steer for so that gravity bends the path to the wanted height, passing on the side that goes round eastwards.</summary>
     /// <param name="most">Furthest from the target that this point may be.</param>
-    private static Vec3d Aim(CelestialBody target, in OrbitalState from, double leaves, double arrives, CelestialBody centre, double? passAltitude, double most = double.PositiveInfinity)
+    /// <param name="swing">What the pass is for. Null comes back when a craft that arrives like this cannot have it.</param>
+    private static Vec3d? Aim(CelestialBody target, in OrbitalState from, double leaves, double arrives, CelestialBody centre, double? passAltitude, double most = double.PositiveInfinity, Swing? swing = null)
     {
         var there = target.ParentRelativeState(arrives); double low = target.Radius + (passAltitude ?? PassingAltitude(target));
         if (Lambert.Solve(from.Position, there.Position, arrives - leaves, centre.GravitationalParameter, Vec3d.Cross(from.Position, from.Velocity)) is not { } path) return there.Position;
         Vec3d approach = path.Arrival - there.Velocity; double v = approach.Length; if (v < 1e-6) return there.Position;
+        if (swing is not null) return swing.Pass(target, arrives, approach) is { } turn ? there.Position + Swing.Miss(target, approach, turn) : null;
         double miss = Math.Min(low * Math.Sqrt(1 + 2 * target.GravitationalParameter / (Math.Abs(low) * v * v)), most); Vec3d side = Vec3d.Cross(approach, Vec3d.UnitY);
         return side.Length < 1e-9 ? there.Position : there.Position + side.Normalized() * miss;
     }
 
-    private static Vec3d Normal(in OrbitalElements orbit, double t) { var s = OrbitalMechanics.ToStateVectors(orbit, t); return Vec3d.Cross(s.Position, s.Velocity).Normalized(); }
+    internal static Vec3d Normal(in OrbitalElements orbit, double t) { var s = OrbitalMechanics.ToStateVectors(orbit, t); return Vec3d.Cross(s.Position, s.Velocity).Normalized(); }
     internal static long Tick(SimClock clock, double seconds) => (long)Math.Round((seconds - clock.EpochSeconds) / clock.FixedDeltaTime);
     internal static PlannedManeuver Node(in OrbitalElements orbit, SimClock clock, long tick, in Vec3d push)
     { var (p, n, r) = ManeuverFrame.FromState(OrbitalMechanics.ToStateVectors(orbit, clock.ToSeconds(new(tick)))); return new(tick, new(Vec3d.Dot(push, p), Vec3d.Dot(push, n), Vec3d.Dot(push, r))); }
@@ -349,7 +391,7 @@ public static partial class TransferPlanner
     internal static OrbitalElements After(CelestialBody parent, in OrbitalElements orbit, PlannedManeuver node, SimClock clock)
     { double t = clock.ToSeconds(new(node.Tick)); var s = OrbitalMechanics.ToStateVectors(orbit, t); return OrbitalMechanics.FromStateVectors(s.Position, s.Velocity + ManeuverFrame.ToInertial(node.DeltaVPnr, s), parent.GravitationalParameter, t); }
     /// <summary>The next body to take over and the orbit round it from then on: one step of <see cref="TrajectoryPredictor.Predict"/>, without looking further.</summary>
-    private static (CelestialBody Body, OrbitalElements Orbit, long Tick)? Handover(CelestialBody parent, in OrbitalElements orbit, SimClock clock, long tick)
+    internal static (CelestialBody Body, OrbitalElements Orbit, long Tick)? Handover(CelestialBody parent, in OrbitalElements orbit, SimClock clock, long tick)
     {
         try
         {

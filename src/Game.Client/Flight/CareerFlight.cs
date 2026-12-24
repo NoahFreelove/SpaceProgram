@@ -32,7 +32,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
         screen.Hud.Commands = screen.Hud.Commands! with { Remove =
             name => screen.Hud.Notify($"Take the controls of {name} first. Then it can be brought home", Theme.Warning) };
         screen.Hud.Hatch = new(() => Campaign.Berths(screen.Session), (id, to) => Campaign.CrewMoveProblem(screen.Session, id, to), (id, to) => Campaign.MoveCrew(screen.Session, id, to));
-        career.Hear(); Speak(); Refresh();
+        if (Campaign.IsAway) screen.FaceTheSuns(); career.Hear(); Speak(); Refresh();
     }
     public void Dispose() => _career.Noticed -= OnNotice;
 
@@ -62,6 +62,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
             case NoticeKind.MissionFailed: hud.Notify($"Not this time: {n.Text}", Theme.Warning, 7, Urgency.News); break;
             case NoticeKind.StrayFound: hud.Notify($"{n.Text} can be passed for {Format.DeltaV(Math.Ceiling(n.Amount))}. " + (_screen.MapOpen ? "It is on the list" : $"The map has it ({hud.KeyOf(GameAction.ToggleMap)})"), Theme.Accent, 9, Urgency.News, "stray"); _screen.Map.ShowStrays(_screen.Session); break;
             case NoticeKind.StrayPassed: hud.Notify($"Passed {n.Text}, {Format.Distance(n.Amount)} away", Theme.Good, 7, Urgency.News, "stray"); break;
+            case NoticeKind.ComesPast: hud.Notify($"{n.Text} comes past in {Math.Max(1, Math.Round(n.Amount / 60)):0} minutes. {hud.KeyOf(GameAction.NextCraft)} takes you there", Theme.Accent, 12, Urgency.News, "ship"); break;
             case NoticeKind.Science when n.Text.Length > 0: hud.Notify(n.Text, Theme.Warning, 5, topic: "reading"); break;
             case NoticeKind.Science when n.Amount > 0: hud.Notify($"+{Units.Count(Math.Round(n.Amount, 1))} science", Marks.Science, 4, Urgency.News, "reading"); break;
         }
@@ -79,7 +80,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
     private string? _asked; private StrayWatch? _lookout;
     private void Refresh()
     {
-        _screen.Map.Career = Campaign; if (_lookout != Campaign.Strays) { _lookout = Campaign.Strays; _lookout.Failed += Watchman.Report; }
+        _screen.Map.Career = Campaign; _screen.Map.LetGo = Campaign.Onward is null ? null : LetGo; if (_lookout != Campaign.Strays) { _lookout = Campaign.Strays; _lookout.Failed += Watchman.Report; }
         var hud = _screen.Hud; var open = Campaign.State.Flight is null ? [] : Campaign.Experiments(_screen.Session).Where(o => o.Blocked.Length == 0 && (o.Value >= .05 || o.Job is not null)).ToArray();
         hud.Readings = open.Length; var wanted = open.FirstOrDefault(o => o.Job is not null); string? asked = wanted is null ? null : wanted.Job + wanted.Experiment.Id;
         // The right place for a reading can be behind the craft in a minute or two, so this does not wait to be noticed.
@@ -164,5 +165,11 @@ internal sealed partial class CareerFlight : IFlightCompanion
     private void End()
     {
         _closing = true; CareerFlow.Home(_services, _career, _career.EndFlight());
+    }
+    /// <summary>To another star, and nobody steers any more.</summary>
+    private void LetGo()
+    {
+        if (Campaign.DepartureProblem(_screen.Session) is { } why) { _screen.Hud.Notify(why, Theme.Warning, 9); return; }
+        _closing = true; CareerFlow.Home(_services, _career, _career.Depart());
     }
 }

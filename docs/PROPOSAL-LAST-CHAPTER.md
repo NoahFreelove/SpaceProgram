@@ -1,8 +1,23 @@
 # The last chapter: P.S.
 
 Written 2026-12-23, before any work. Idea A was chosen the same day and is being built in three stages, in the smallest version below. **Stage 1, the ground under it, is in**: the planner
-copes with paths from outside, and a career can have a second place, with its own clock ([PRECISION.md](../PRECISION.md) §95 and §96). Nothing of it is offered to a player before the last stage. Figures with a * were flown by the game itself in a scratch program, starting from the test
-player's saves after each of the three endings. The others are computed from the same data. A day is a day on Terra, six hours; so is a year Terra's.
+copes with paths from outside, and a career can have a second place, with its own clock ([PRECISION.md](../PRECISION.md) §95 and §96). **Stage 2, the flying, is in** (§98): the pass, the leaving, the page that turns, the catch, the bell, and what the ship does after it.
+Nothing of it is offered to a player before the last stage. A day is a day on Terra, six hours; so is a year Terra's.
+
+## What came out differently
+
+The figures under [The flights](#the-flights) are now those of the test player, flown with engines and through air, from its saves after each of the three endings. Building it showed four things that the proposal had wrong:
+
+- **The Visitor does not throw, it turns.** The ship leaves Terra fast enough to get away from the Sun by itself, with 3.5 km/s left over, but 12° beside the Kitchen. The pass bends its way by those 12° and takes a little speed. So the game says "bends your way" and never "throws".
+  That is also why it is cheap: turning by engine out there would take what the straight road costs, 1,400 m/s more.
+- **The right place is not behind it.** It is below the Visitor and in front of it, on the side it is going to; with Luna moved, almost straight below. The map draws that place, how high, which way the Visitor goes, and where the present path leads instead.
+- **The bell goes in at 3 km/s, not 4.5.** After Tureen the planner looks for the gentlest way on. It lands at 10 to 11 g, on a morning, in 6 to 7 minutes from the lowest point. That is a landing like those one knows, under other trees.
+- **To stay costs 2,140 m/s for a round orbit,** and nobody has that left. Whoever has less is offered a long one: 75 by 750 to 1,000 km for about 1,700.
+
+**When it goes wrong.** Too low, on the wrong side, too high, or nothing left to steer with: the map says which it is, where the ship ends up like this, and what it takes to change that. Twenty days before the pass that is 12 to 90 m/s. Afterwards it is 570 for the wrong side, 980 for much too high,
+and 3,400 for much too low, which is more than there is. At Tureen too low is the end of the ship. Then another one can be sent, and it wakes in the same age. Whoever warps on beside the bell is stopped once, four minutes before the ship comes past.
+
+**By program.** The burns are planned on the map and can be flown by the program *Carry out a planned burn*; the test player flies the whole way out like that once. A script cannot choose the pass itself, as it does not see the Visitor's way.
 
 Two things I found out first:
 
@@ -46,19 +61,19 @@ place in a career is too much; its best thought, that somebody stays behind, is 
 ## The flights
 
 The ship is the Plumb Line from the shelf, "a ship with a stone on a string": a probe, and a bell with a shield and a parachute. Two solar wings
-replace its isotope generator, which would be stone cold. It costs about 55,000 crowns and has 5,312 m/s left in low orbit*. The three careers have 118,900, 163,400 and 213,600.
+stand beside its isotope generator, which is stone cold when it wakes. It costs 60,224 crowns and has 5,237 m/s left in low orbit. The three careers have 118,900, 163,400 and 213,600.
 
 | | What one does | Speed and fuel | Time |
 | --- | --- | --- | --- |
-| **1. The throw** | Meet the Visitor out beyond Sable and pass it at the right height, engine off | 3,157 m/s from low orbit; past it at 3.7 km/s, 1,127 km up; leaves the Sun at 3.13 km/s, 0.2° from the way to the Kitchen, without fuel*. If Luna was moved: 3,097 m/s, 1,822 km* | Leave about day 294 after the epilogue, 870 to 910 days to the pass |
-| *or straight* | No Visitor: one long burn on the right day | 3,980 to 4,000 m/s for 3 to 4 km/s left over | Once a year |
-| **2. The catch** | Wake 1.5e11 m out, falling at 6.9 km/s. Pass Tureen on the side where it takes speed away | 892 km above Tureen at 8.5 km/s; then a closed orbit round both suns, without fuel*. 21 to 54 m/s to meet Elevenses, says the game's planner* | About 435 days from Tureen |
-| **3. The bell** | Let go, aim, hold the shield forward | 4.5 km/s into the air; from Luna it is 3.2. Aimed 32 to 38 km up it lands, at 21 to 28 g; at 40 km it burns up* | Minutes |
-| **4. What is left** | The decision below | About 2,000 m/s by way of the Visitor, 1,200 straight | |
+| **1. The pass** | Meet the Visitor out beyond Sable and go by in the right place, engine off | 3,226 m/s from low orbit, 145 to steer when clear of Terra, 2 on the way. Past it 1,216 km up; leaves the Sun at 2.9 km/s, 0.0° from the way to the Kitchen. If Luna was moved: 3,171 and 141 m/s | Leave about 294 days after the start, 883 days to the pass |
+| *or straight* | No Visitor: one long burn on the right day | 4,611 to 4,618 m/s, and 302 to steer | Once a year |
+| **2. The catch** | Wake 1.5e11 m out, falling at 6.5 km/s. Pass Tureen on the side where it takes speed away | 9 m/s to steer, 680 km above Tureen; then a closed orbit round both suns, without fuel. 190 to 214 m/s to meet Elevenses | About 420 days from Tureen |
+| **3. The bell** | Let go, steer the ship clear, hold the shield forward | 83 m/s for the ship. The bell goes in at 3 km/s, aimed 27 km up, and lands at 10 to 11 g | A day, then minutes |
+| **4. What is left** | The decision below | About 1,750 m/s by way of the Visitor, 49 straight | |
 
 It is what the acts taught, asked differently: aim for where it will be; go and stand in the road; a pass that gives speed, and now one that takes it; neither too
-steep nor too shallow. Going straight for the air of Elevenses means 7.2 km/s, and the bell burned up at all five heights I tried*. That is what
-Tureen is for. Whoever leaves the Sun at 3 km/s gets through; at 4 the way through the air is a few kilometres wide*, and at 5 the shield gives up unless the engine helps.
+steep nor too shallow. Going straight for the air of Elevenses means 7.2 km/s, and the bell burned up at all five heights I tried. That is what
+Tureen is for. It catches whatever left the Sun at 2 to 5 km/s.
 
 Nobody misses it by going on holiday: I found windows as late as twelve years on, at 2,900 to 3,500 m/s.
 
@@ -66,10 +81,10 @@ Nobody misses it by going on holiday: I found windows as late as twelve years on
 
 The bell is down and has said its two words. The ship is coming past and has fuel for one thing.
 
-- **Stay.** 1,520 m/s beside Elevenses. The ship goes round above the bell, hears everything it says and writes the letter home. It never sees another world.
+- **Stay.** About 1,700 m/s beside Elevenses, for a long orbit. The ship goes round above the bell, hears everything it says and writes the letter home. It never sees another world.
 - **Go on.** It keeps its fuel and flies past, back to Tureen or in to Crumb. There is more to find, and nobody ever hears the bell again.
 
-By the straight road the ship from the shelf cannot stay, so the pass behind the Visitor is worth its trouble; a player with crowns can buy the
+By the straight road the ship from the shelf cannot stay, so the pass at the Visitor is worth its trouble; a player with crowns can buy the
 same with a bigger rocket. **Who can pay for two ships sends two and need not choose.** Who has nothing gets an advance for one, and one is the whole chapter.
 Science buys small jobs in Varga's workshop at 300 to 600 each, none of them needed: a thicker shield, instruments that keep, a second switch.
 
@@ -131,7 +146,7 @@ Science buys small jobs in Varga's workshop at 300 to 600 each, none of them nee
 | A second place | A career has one world, one date, one list of craft. It becomes a list of places. Records go by the plain name of a body, and both systems have a Crumb, so names outside `sol` get their system in front | 700 | **High**: every save and room touches it |
 | Keeping the first | `Report` and `Attach` call a world lost when the loaded system lacks it. Opening the Kitchen would announce the end of Terra | in the above | High, easy to test |
 | A pass with a purpose | The planner passes the Visitor about 3,000 km up and cannot be asked where one wants to end up. One search serves throw and catch; my scratch version has some 40 lines | 350 | Medium |
-| Arriving from outside | A flight can start in orbit, falling or on the ground, not on an open path. Loading a save of one works*. `TransferPlanner.Correct` had not finished after 100 s for one, and needs a bound | 200 | Low |
+| Arriving from outside | A flight can start in orbit, falling or on the ground, not on an open path. Loading a save of one works. `TransferPlanner.Correct` had not finished after 100 s for one, and needs a bound | 200 | Low |
 | Gone, and arrived | "Left the Sun at 2 to 5 km/s, within a degree of the way", then the page that turns | 150 | Low |
 | Tapes, letter, science | Dialogue with one more condition, which place; no radio home; a page of the book that fills up. Science from there goes into it and is worth nothing at home. Texts for Elevenses exist | 280 | Low |
 | Rooms, calendar | Tracking station and observatory switch between the places. The date there reads "3,146,000 years later, day 12" | 400 | Medium: many small screens |
@@ -142,9 +157,11 @@ Science buys small jobs in Varga's workshop at 300 to 600 each, none of them nee
 across the gap: the Kitchen starts its own near nought, and the years between are a number in the text. The career at home goes on from its Thursday, with its contracts, and the player goes to and
 fro. In the Kitchen there are no new rockets, only what was sent, until its fuel is used up.
 
-**Where it cheats.** Stars drift, and in three million years most would be somewhere else; Halloran says these two are going our way, which is why it is them. To
+**Where it cheats**, as built. Stars drift, and in three million years most would be somewhere else; Halloran says these two are going our way, which is why it is them. To
 meet the Kitchen at all one has to be right to a few millimetres a second; the player has to be within a degree, and mission control spends a year on
-the rest. And the game picks a year of arrival in which Elevenses is where the path from Tureen crosses its own; I found three in the first 300 of Tureen's years.
+the rest. The game picks a year of arrival in which Elevenses is where the path from Tureen crosses its own, out of the first 120 of Tureen's; a second ship, sent years later and at another speed, comes in the same age as the first, in the next year that suits. It always wakes at the same distance and
+120,000 km on the wrong side of Tureen, so that there is something to steer. The speed it left with is the speed it falls in with; the pull of everything in between is left out. The generator is cold, as it should be, but batteries, tanks and parachutes are as good as new, and only the text says how.
+And the ship still obeys the pilot at once, though nobody who could hear it is within nine light years. The story says that it learnt from all your flights; the game lets you fly it.
 
 ## Mods, and existing careers
 

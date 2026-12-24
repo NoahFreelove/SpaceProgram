@@ -3,6 +3,7 @@ using System.Linq;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Flight;
+using Game.Core.Scripts;
 using Game.Core.Vehicles;
 using Game.Core.World;
 
@@ -19,6 +20,7 @@ internal sealed partial class Autopilot
     {
         if (burn is null || Dead) { Journal.Add($"day {Day:0.0}: no burn to fly at {T.BodyName}"); return false; }
         flight.Plan.Clear();
+        if (Computer is { } program) { flight.Plan.Add(burn.Node); flight.Controls.Throttle = 0; Release(); return Compute(program) && flight.Maneuver is null; }
         flight.Plan.Add(burn.Node); flight.Controls.Throttle = 0; Release(); flight.Controls.Sas = SasMode.Hold; for (int i = 0; i < 1500 && T.AngularVelocityBody.Length > .002; i++) Tick();
         flight.Controls.Sas = SasMode.Off; Tick();
         if (flight.Maneuver is not { } first) return false;
@@ -28,7 +30,15 @@ internal sealed partial class Autopilot
         double full = T.MaxThrustNewtons / Math.Max(1, T.MassKg);
         for (int i = 0; i < 3000 * 50 && !Dead && flight.Maneuver is { } m; i++) { flight.Controls.Throttle = Math.Clamp(m.RemainingDeltaV / Math.Max(.1, full), .02, 1); StageWhenEmpty(); Tick(); }
         bool done = flight.Maneuver is null; flight.Controls.Throttle = 0; flight.Controls.Sas = SasMode.Off;
-        Journal.Add($"day {Day:0.0}: {burn.Purpose}, {burn.DeltaV:0} m/s, {T.TotalDeltaV:0} m/s left{(done ? "" : " (NOT FINISHED)")}"); return done;
+        Journal.Add($"day {Day:0.0}: {burn.Purpose}, {burn.DeltaV:0} m/s, {T.TotalDeltaV:0} m/s left{(done ? "" : $" (NOT FINISHED: {flight.Maneuver?.RemainingDeltaV:0.0} m/s to go, thrust {T.ThrustNewtons:0} N, {T.Condition}, charge {T.ChargeJoules:0} J, turning {T.AngularVelocityBody.Length:0.000})")}"); return done;
+    }
+
+    /// <summary>Set to have burns carried out by a program of the craft's own computer, with nobody at the controls.</summary>
+    internal ScriptProgram? Computer { get; set; }
+    private bool Compute(ScriptProgram program)
+    {
+        var script = flight.Computer.Start(program); for (int i = 0; i < 3_000_000 && script.Machine is not null && !Dead; i++) Tick();
+        Journal.Add($"day {Day:0.0}: program {program.Id}: {script.State} {script.Problem} {T.TotalDeltaV:0} m/s left"); return script.State == ScriptState.Finished;
     }
 
     /// <summary>Warps along the present path to the moment another world takes over, as the map shows it.</summary>

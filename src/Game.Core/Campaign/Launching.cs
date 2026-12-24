@@ -95,6 +95,8 @@ internal static class Universe
     internal static (string Left, string World, double Waited, OrbitalElements Path) Carry(ContentDatabase content, WorldDefinition definition, string from, string? there, CraftLoadout design, string name, Arrival arrival)
     {
         var (root, home) = Open(from); var craft = Take(root, "crafts", "vesselName", name); var vessel = Take(home, "Vessels", "Name", name); long tick = (long)Math.Round(arrival.AtSeconds / FlightSession.TickSeconds);
+        // Whatever makes warmth out of an isotope is stone cold after all that time. A panel is as good as the light that falls on it.
+        for (int i = 0; i < design.Parts.Count; i++) if (design.Parts[i].Definition.GeneratorWatts > 0) { var part = Array(craft.AsObject(), "status")[i]!; part["broken"] = true; part["chargeJoules"] = 0; }
         JsonObject flight, world; double waited = 0;
         if (there is null)
         {
@@ -106,7 +108,7 @@ internal static class Universe
             (flight, world) = Open(there); long since = (long)world["Clock"]!["TickCount"]!; if (tick < since) throw new ArgumentException("It would arrive before others that are there already.", nameof(arrival));
             waited = (tick - since) * FlightSession.TickSeconds; var sim = Advance(world, waited); world = Written(sim); Forget(flight, sim);
         }
-        double now = tick * FlightSession.TickSeconds; var middle = Opened(world).System.Root; var path = OrbitalMechanics.FromStateVectors(arrival.Coming.Position, arrival.Coming.Velocity, middle.GravitationalParameter, now);
+        double now = tick * FlightSession.TickSeconds; var system = Opened(world).System; var middle = arrival.Around is { } around ? system[around] : system.Root; var path = OrbitalMechanics.FromStateVectors(arrival.Coming.Position, arrival.Coming.Velocity, middle.GravitationalParameter, now);
         vessel["Parent"] = middle.Name; vessel["Mode"] = nameof(VesselMode.Rails); vessel["Orbit"] = Elements(path); foreach (string gone in (string[])["Position", "Velocity", "LandedBodyFixed", "LandedOrientation", "TouchdownSpeed"]) vessel[gone] = null;
         vessel["AngularVelocity"] = Vector(Vec3d.Zero); vessel["ThrustNewtons"] = 0; craft["plan"] = new JsonArray(); Array(world, "Vessels").Add(vessel); Array(flight, "crafts").Add(craft); flight["active"] = name; flight["startTick"] = tick;
         return (Close(root, home), Close(flight, world), waited, path);

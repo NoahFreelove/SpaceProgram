@@ -105,6 +105,6 @@ public sealed partial class Campaign
         }
     }
     /// <summary>Only its date keeps this mission from being offered.</summary>
-    private bool Promised(Mission m) => !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && !State.Completed.ContainsKey(m.Id) && m.Bodies.All(Reachable)
+    private bool Promised(Mission m) => !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && !State.Completed.ContainsKey(m.Id) && InReach(m)
         && (State.Opened.Contains(m.Id) || !m.Json.Hidden && m.Act <= State.Act && (m.Requires?.Holds(State, TriggerContext.About("")) ?? true));
 }

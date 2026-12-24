@@ -38,6 +38,8 @@ public sealed class Mission
     public bool IsDated => _json.Clock is not null;
     /// <summary>Whether it can also come true with nobody flying.</summary>
     public bool ComesByItself => _json.CompleteWhen is not null;
+    /// <summary>Id of the other system it is about, or null for one at home.</summary>
+    public string? Place => _json.Place;
     public bool AcrossFlights => _json.AcrossFlights;
     public bool Repeatable => _json.Repeatable;
     public IReadOnlyList<Objective> Objectives { get; }

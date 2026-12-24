@@ -25,7 +25,7 @@ internal sealed class ObservatoryRoom : Room
 
     internal ObservatoryRoom(SpaceCentreScreen centre) : base(centre)
     {
-        _tab = Campaign.State.Vessels.Count > 0 ? 0 : 1;
+        _tab = Campaign.State.Vessels.Count + Afar.Length > 0 ? 0 : 1;
         if (News.Of(Career).Any(n => Career.IsNew("news." + n.Id))) _tab = 2;
         _body = Campaign.Content.Rules.HomeBody;
     }
@@ -101,7 +101,7 @@ internal sealed class ObservatoryRoom : Room
         (min, size) = WithHost(min, size); var fresh = News.Of(Career);
         var list = Kit.BeginPanel("list", min, new(ListWidth + 12, size.Y));
         int tab = Tabs(list, min + new Vector2(2, 4),
-            [("Craft", Campaign.State.Vessels.Count), ("Worlds", 0), ("News", fresh.Count(n => Career.IsNew("news." + n.Id)))], _tab);
+            [("Craft", Campaign.State.Vessels.Count + Afar.Length), ("Worlds", 0), ("News", fresh.Count(n => Career.IsNew("news." + n.Id)))], _tab);
         list.Rule(new(min.X, min.Y + 40), ListWidth + 12, Theme.Color(Theme.Line));
         var inner = (Min: min + new Vector2(8, 48), Size: new Vector2(ListWidth, size.Y - 56));
         if (_tab == 0) ListCraft(inner.Min, inner.Size);
@@ -112,7 +112,10 @@ internal sealed class ObservatoryRoom : Room
 
     // ---- ours -----------------------------------------------------------
 
-    private VesselRecord? Craft => Campaign.State.Vessels.GetValueOrDefault(_craft ?? "") ?? Campaign.State.Vessels.Values.FirstOrDefault();
+    /// <summary>Those that have gone to another star, and where. What becomes of them there is only known to whoever turns the page.</summary>
+    private (string Name, string Place, double Years)[] Afar => [.. Campaign.State.Places.Where(p => Campaign.CanVisit(p.Key)).SelectMany(p => p.Value.Vessels.Keys.Select(v => (v, Centre.Services.Content.Get<WorldDefinition>("systems", p.Key).Name, p.Value.YearsLater)))];
+    private static string Later(string place, double years) => $"{place}, {years.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} years from now";
+    private VesselRecord? Craft => Afar.Any(g => g.Name == _craft) ? null : Campaign.State.Vessels.GetValueOrDefault(_craft ?? "") ?? Campaign.State.Vessels.Values.FirstOrDefault();
     private double Clock => Centre.Scene.Session.Clock.CurrentSeconds;
     /// <param name="now">By the clock its orbit is reckoned in.</param>
     internal static string WhereIs(VesselRecord v, double now) =>
@@ -121,7 +124,15 @@ internal sealed class ObservatoryRoom : Room
     private void ListCraft(Vector2 min, Vector2 size)
     {
         var origin = BeginScroll("craft", min, size); var list = Canvas.Window; int n = 0; float width = size.X - 8;
-        if (Campaign.State.Vessels.Count == 0)
+        var afar = Afar; foreach (var g in afar)
+        {
+            var a = origin + new Vector2(0, n++ * 62); var b = a + new Vector2(width, 58); bool on = g.Name == _craft || Craft is null && g == afar[0] && afar.All(o => o.Name != _craft);
+            if (Kit.Pick("v" + g.Name, a, new(width, 58), out float glow)) _craft = g.Name;
+            list.Fill(a, b, Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Mix(new(.075f, .108f, .158f, .7f), new(.12f, .17f, .235f, 1), glow)), 4); if (on) list.Outline(a, b, Theme.Color(Theme.Guide, .5f), 4);
+            Flight.MapView.Star(list, a + new Vector2(22, 29), Theme.Guide, 8); list.Text(Fonts.Strong, a + new Vector2(44, 20), Fonts.Strong.Fit(g.Name, width - 54), Theme.Color(Theme.Text), new(0, .5f));
+            list.Text(Fonts.Small, a + new Vector2(44, 39), Fonts.Small.Fit(Later(g.Place, g.Years), width - 54), Theme.Color(Theme.Dim), new(0, .5f));
+        }
+        if (Campaign.State.Vessels.Count + n == 0)
         {
             Empty(list, min, size, "Nothing of ours is out there. The sky is exactly as we found it."); EndScroll(origin, 1); return;
         }
@@ -145,7 +156,14 @@ internal sealed class ObservatoryRoom : Room
 
     private void DrawCraft(Vector2 min, Vector2 size)
     {
-        var canvas = Kit.BeginPanel("tracking", min, size);
+        var canvas = Kit.BeginPanel("tracking", min, size); var gone = Afar;
+        if (Craft is null && gone.Length > 0)
+        {
+            var far = gone.FirstOrDefault(g => g.Name == _craft); if (far.Name is null) far = gone[0]; canvas.Text(Fonts.Big, min + new Vector2(24, 26), Fonts.Big.Fit(far.Name, size.X - 48), Theme.Color(Theme.Text));
+            canvas.Text(Fonts.Body, min + new Vector2(24, 64), Later(far.Place, far.Years), Theme.Color(Theme.Guide)); Empty(canvas, min, size, "Nobody in this building can follow it any further. What became of it is on a later page.");
+            ImGui.SetCursorScreenPos(new(min.X + size.X - 24 - 200, min.Y + size.Y - 52)); if (Kit.Button("Turn the page", new(200, 38), ButtonKind.Primary)) Centre.GoTo(far.Name);
+            Kit.EndPanel(); return;
+        }
         if (Craft is not { } v)
         {
             Empty(canvas, min, size,
@@ -184,7 +202,7 @@ internal sealed class ObservatoryRoom : Room
         ImGui.SetCursorScreenPos(new(min.X + size.X - 24 - 200, bottom + 14));
         if (Kit.Button("Take the controls", new(200, 38), ButtonKind.Primary))
         {
-            if (Career.Resume(v.Name) is { } problem) Centre.Toast(problem, Theme.Warning); else Centre.Fly();
+            Centre.GoTo(v.Name);
         }
         Kit.EndPanel();
     }

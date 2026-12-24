@@ -68,7 +68,7 @@ public sealed class CampaignPlacesTests
     {
         var c = Busy(); var s = InOrbit(c, "Away"); s.Controls.Throttle = 1; s.Stage(); Coast(c, s, 100, 1); s.Controls.Throttle = 0; Coast(c, s, 5, 1); double mass = s.Vessel.MassKg, burnt = s.Active.Loadout.FuelKg, cost = c.State.Flight!.Cost;
         Assert.Null(c.PlaceOf("Away")); var before = JsonNode.Parse(c.Save(s))!; double date = c.State.TimeSeconds; var arrival = FromOutside(Kitchen); var report = c.Cross(s, arrival);
-        Assert.Equal(FlightOutcome.LeftInOrbit, report.Entry.Outcome); Assert.False(c.InFlight); Assert.Equal(date, c.State.TimeSeconds); Assert.Equal("kitchen", c.PlaceOf("Away")); Assert.DoesNotContain("Away", c.State.Vessels.Keys); Assert.True(JsonNode.DeepEquals(before["flags"], JsonNode.Parse(c.Save())!["flags"]));
+        Assert.Equal(FlightOutcome.Gone, report.Entry.Outcome); Assert.False(c.InFlight); Assert.Equal(date, c.State.TimeSeconds); Assert.Equal("kitchen", c.PlaceOf("Away")); Assert.DoesNotContain("Away", c.State.Vessels.Keys); Assert.True(JsonNode.DeepEquals(before["flags"], JsonNode.Parse(c.Save())!["flags"]));
         // Nobody can use its name again, and the rest of what is out there stays where it is.
         Assert.Contains(c.PlanFlight(new(Craft(c), "Away")).Problems, p => p.Contains("already")); Assert.Contains("Left at home", c.State.Vessels.Keys); Assert.DoesNotContain(JsonNode.Parse(c.State.World!)!["crafts"]!.AsArray(), v => (string?)v!["vesselName"] == "Away"); Assert.DoesNotContain("\\u0022Name\\u0022:\\u0022Away\\u0022", c.State.World);
 
