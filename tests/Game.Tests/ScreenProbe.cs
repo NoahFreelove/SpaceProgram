@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -17,6 +18,7 @@ using Game.Core.Vehicles;
 using ImGuiNET;
 using Silk.NET.Input;
 using Silk.NET.OpenGL;
+using Xunit;
 
 namespace Game.Tests;
 
@@ -24,7 +26,7 @@ namespace Game.Tests;
 /// Nothing is rendered, so a screen's own <see cref="IScreen.Render"/> must not be called.</summary>
 internal sealed class ScreenProbe : IDisposable
 {
-    private readonly nint _context = UiHost.CreateContext(); private readonly List<GCHandle> _pinned = []; private readonly float _scale;
+    private readonly nint _context = Alone(new StackTrace()) ? UiHost.CreateContext() : 0; private readonly List<GCHandle> _pinned = []; private readonly float _scale;
     private Vector2? _press;
     internal GameServices Services { get; }
     internal GameApp App { get; }
@@ -33,6 +35,20 @@ internal sealed class ScreenProbe : IDisposable
     /// <summary>Everything written on the screen in the last frame, in the order it was drawn.</summary>
     internal IReadOnlyList<string> Said { get; private set; } = [];
     internal IReadOnlyList<string> Toasts => Kit.Laid!.Where(l => l.Name.StartsWith("toast: ", StringComparison.Ordinal)).Select(l => l.Name[7..]).ToArray();
+
+    /// <summary>The interface keeps its state in one place for the whole process. Two tests that use it at the same moment bring everything down, but
+    /// only now and then, so a test class that does not take turns is told about it every time.</summary>
+    internal static bool Alone(StackTrace way)
+    {
+        foreach (var frame in way.GetFrames())
+        {
+            var type = frame.GetMethod()?.DeclaringType; while (type?.DeclaringType is { } outer) type = outer;
+            if (type is null || !type.GetMethods().Any(m => m.IsDefined(typeof(FactAttribute), true))) continue;
+            if (type.GetCustomAttributesData().Any(a => a.AttributeType == typeof(CollectionAttribute) && a.ConstructorArguments[0].Value as string == nameof(HudLayoutTests))) return true;
+            throw new InvalidOperationException($"{type.Name} uses the interface, so it has to take turns: [Collection(nameof(HudLayoutTests))].");
+        }
+        return true;
+    }
 
     internal ScreenProbe(ContentDatabase? content = null, GameSettings? settings = null, GameAudio? audio = null, bool capture = false, int width = 1600, int height = 900, float preference = 1, ModCare? mods = null)
     {

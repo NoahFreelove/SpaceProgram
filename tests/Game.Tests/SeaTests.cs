@@ -120,7 +120,7 @@ public sealed class SeaTests(ITestOutputHelper output)
 
     // ---- hulls -------------------------------------------------------------
 
-    private static readonly PartCatalog Catalog = new(TestWorld.Content);
+    internal static readonly PartCatalog Catalog = new(TestWorld.Content);
     internal static FlightSession Afloat(DesignPart[] parts, int hulls)
     {
         var world = TestWorld.World with { LaunchSites = [new("sea", "At sea", "Terra", 0, 150)] }; var s = new FlightSession(TestWorld.Content, world, Catalog.Build(new("test", "Test", parts)), LaunchKind.Descent, "Swimmer", "sea");
@@ -173,16 +173,6 @@ public sealed class SeaTests(ITestOutputHelper output)
         HullShape.Meet(new(a.Loadout.Hull(a.GearDeployed), gap - ta.Rotate(a.Vessel.CenterOfMass), ta), new(b.Loadout.Hull(b.GearDeployed), -tb.Rotate(b.Vessel.CenterOfMass), tb), 0, hits); return hits.Count == 0 ? 0 : hits.Max(h => h.Depth);
     }
 
-    /// <summary>A splash leaves foam on the water. The same fall on land leaves none.</summary>
-    [Theory, InlineData(0, 150, true), InlineData(0, 136.6, false)]
-    public void OnlyWaterKeepsFoam(double latitude, double longitude, bool sea)
-    {
-        using var probe = new ScreenProbe(); var world = TestWorld.World with { LaunchSites = [new("there", "There", "Terra", latitude, longitude)] }; var s = new FlightSession(TestWorld.Content, world, Catalog.Build(new("test", "Test", Capsule)), LaunchKind.Descent, "Swimmer", "there"); s.Deploy("chute");
-        using var visuals = new FlightVisuals(probe.Services); int most = 0; for (int i = 0; i < 60000 && s.Vessel.Mode != VesselMode.Landed; i++) { s.Tick(); if (s.Telemetry.AltitudeTerrain < 200) visuals.Update(s); }
-        for (int i = 0; i < 100; i++) { s.Tick(); visuals.Update(s); most = Math.Max(most, visuals.StainCount); } Assert.Equal(sea, most > 0); if (!sea) return;
-        for (int i = 0; i < 50 * 240; i++) { s.Tick(); visuals.Update(s); } Assert.Equal(0, visuals.StainCount);
-    }
-
     [Theory, InlineData("\"wind\": 80", "ocean.wind"), InlineData("\"foam\": -1", "ocean.foam"), InlineData("\"clarity\": 0", "ocean.clarity"), InlineData("\"swell\": 60", "ocean.swell"), InlineData("\"waves\": 9", "ocean.waves"), InlineData("\"wind\": 3, \"foam\": 0", null)]
     public void AModDescribesItsSea(string words, string? wrong)
     {
@@ -194,5 +184,20 @@ public sealed class SeaTests(ITestOutputHelper output)
             if (wrong is null) Assert.Empty(content.Issues); else Assert.Contains(wrong, Assert.Single(content.Issues).Message, StringComparison.Ordinal);
         }
         finally { Directory.Delete(mods, true); }
+    }
+}
+
+/// <summary>Needs the interface, and there is only one of those.</summary>
+[Collection(nameof(HudLayoutTests))]
+public sealed class SeaFoamTests
+{
+    /// <summary>A splash leaves foam on the water. The same fall on land leaves none.</summary>
+    [Theory, InlineData(0, 150, true), InlineData(0, 136.6, false)]
+    public void OnlyWaterKeepsFoam(double latitude, double longitude, bool sea)
+    {
+        using var probe = new ScreenProbe(); var world = TestWorld.World with { LaunchSites = [new("there", "There", "Terra", latitude, longitude)] }; var s = new FlightSession(TestWorld.Content, world, SeaTests.Catalog.Build(new("test", "Test", SeaTests.Capsule)), LaunchKind.Descent, "Swimmer", "there"); s.Deploy("chute");
+        using var visuals = new FlightVisuals(probe.Services); int most = 0; for (int i = 0; i < 60000 && s.Vessel.Mode != VesselMode.Landed; i++) { s.Tick(); if (s.Telemetry.AltitudeTerrain < 200) visuals.Update(s); }
+        for (int i = 0; i < 100; i++) { s.Tick(); visuals.Update(s); most = Math.Max(most, visuals.StainCount); } Assert.Equal(sea, most > 0); if (!sea) return;
+        for (int i = 0; i < 50 * 240; i++) { s.Tick(); visuals.Update(s); } Assert.Equal(0, visuals.StainCount);
     }
 }

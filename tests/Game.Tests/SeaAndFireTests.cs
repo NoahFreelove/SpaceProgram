@@ -15,6 +15,7 @@ namespace Game.Tests;
 /// Another world comes down on one that has a sea. In the simulation the sea is gone in that moment; for the eye it is there until the fire comes by.
 /// Whatever is drawn in it has to believe the eye.
 /// </summary>
+[Collection(nameof(HudLayoutTests))]
 public sealed class SeaAndFireTests(ITestOutputHelper output)
 {
     [Fact]
