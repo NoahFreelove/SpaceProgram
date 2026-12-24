@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Engine.Sim;
 using Game.Core.Flight;
@@ -15,10 +16,22 @@ namespace Game.Core.Campaigns;
 /// <param name="Around">The body whose pull it is under, when that is not the one in the middle.</param>
 public sealed record Arrival(string System, OrbitalState Coming, double AtSeconds, string? Around = null);
 
+/// <summary>What is said when a craft has gone to another star, and what lies between here and there.</summary>
+/// <param name="Star">What the star is called.</param>
+/// <param name="Speed">Speed it left with, m/s.</param>
+/// <param name="Off">How far beside the straight way, radians.</param>
+/// <param name="LightYears">How far it is.</param>
+/// <param name="Years">How long it takes, in years of home.</param>
+/// <param name="Text">The debrief: one sentence.</param>
+/// <param name="Between">The page that is turned, line by line.</param>
+public sealed record Farewell(string Vessel, string Star, double Speed, double Off, double LightYears, double Years, string Text, IReadOnlyList<string> Between);
+
 // Other systems. The career itself always means home: its date, its money, its people and its list of craft. A flight elsewhere
 // is entered in the books of that place instead, and whatever asks "ours", "present" or "logbook" gets the ones of the flight in progress.
 public sealed partial class Campaign
 {
+    /// <summary>Whether the flight in progress is in another system.</summary>
+    public bool IsAway => State.Flight?.Place is not null;
     /// <summary>The place the flight in progress is in, or null at home.</summary>
     private CareerPlace? Here => State.Flight?.Place is { } id ? State.Places[id] : null;
     private SortedDictionary<string, VesselRecord> Ours => Here?.Vessels ?? State.Vessels;
@@ -114,13 +127,13 @@ public sealed partial class Campaign
     {
         if (DepartureProblem(session) is { } why) throw new InvalidOperationException(why);
         var way = Onward!; var star = Beyond!; var there = Content.Database.Get<WorldDefinition>("systems", way.To); var place = State.Places.GetValueOrDefault(way.To); double time = session.Clock.CurrentSeconds;
-        double excess = Swing.Beyond(Universe.PathOf(session.Vessel, time)!.Value, star).Excess; var system = there.Build();
+        var leaves = Swing.Beyond(Universe.PathOf(session.Vessel, time)!.Value, star); double excess = leaves.Excess; string vessel = Record.Vessel; var system = there.Build();
         var arrival = Welcome.Find(system, star.Way, excess, way.Catch, way.Goal, way.Distance, way.Beside, place?.TimeSeconds ?? 0) ?? throw new InvalidOperationException($"There is no way into {star.Name} at this speed.");
         var report = Cross(session, new(way.To, arrival.Coming, arrival.AtSeconds, system[way.Catch].Parent!.Name)); place = State.Places[way.To];
         // The first one there starts the calendar. Whoever follows is steered to come in the same age.
         if (place.YearsLater <= 0) place.YearsLater = Math.Round(star.LightYears * Heavens.LightYear / excess / (Content.Rules.YearMonths * Content.Rules.MonthDays * Units.DaySeconds));
         if (way.Flag is { } flag) Run([new("setFlag", Name: flag)]); Settle();
-        return report;
+        return report with { Farewell = new(vessel, star.Name, excess, leaves.Off, star.LightYears, place.YearsLater, way.Debrief, [.. (way.Page ?? []).Select(l => l.Replace("{years}", place.YearsLater.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal))]) };
     }
 
     /// <summary>A flight in a system that is no longer installed. It is put away as it is, and the career goes on at home.</summary>

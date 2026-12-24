@@ -52,6 +52,9 @@ public sealed record Swing(string By, FarStar? Star, string? Then = null)
     internal double Lift { get; init; }
     /// <summary>Only passes that leave with a speed well inside what is allowed. For choosing a date, where the cheapest would otherwise only just do.</summary>
     internal bool Roomy { get; init; }
+    /// <summary>For one that comes down there: the lowest point, from the middle, over ground where it is late morning. Anything else lands wherever the way in happens to lead,
+    /// and nobody at the other end switches a lamp on.</summary>
+    internal double? ByDay { get; init; }
 
     /// <summary>Lowest that is worth the risk, from the middle of that world.</summary>
     public static double Floor(CelestialBody by)
@@ -60,11 +63,14 @@ public sealed record Swing(string By, FarStar? Star, string? Then = null)
         return Math.Max(Math.Max(TransferEstimates.LowOrbitRadius(by), by.Radius + 4 * air), Math.Min(250_000, .03 * by.SoiRadius));
     }
 
+    /// <summary>Lowest that is still let pass on the way there, where a push could put it right.</summary>
+    internal static double Bearable(CelestialBody by) { double floor = Floor(by); return floor - .15 * (floor - by.Radius); }
+
     /// <summary>The pass that does it, for a craft that comes in like this.</summary>
     /// <param name="time">When it passes, clock seconds.</param>
     /// <param name="approach">Velocity against that world before its pull has added any.</param>
     /// <returns>Null when no pass at this speed and on this day does.</returns>
-    internal Turning? Pass(CelestialBody by, double time, in Vec3d approach) => Star is not { } star ? Hold(by, time, approach, Lift) : Throw(star, by, time, approach, .3) ?? (Roomy ? null : Throw(star, by, time, approach, .03));
+    internal Turning? Pass(CelestialBody by, double time, in Vec3d approach) => ByDay is { } down ? Morning(by, time, approach, down + Lift) : Star is not { } star ? Hold(by, time, approach, Lift) : Throw(star, by, time, approach, .3) ?? (Roomy ? null : Throw(star, by, time, approach, .03));
 
     private Turning? Throw(FarStar star, CelestialBody by, double time, in Vec3d approach, double room)
     {
@@ -100,6 +106,20 @@ public sealed record Swing(string By, FarStar? Star, string? Then = null)
         return Bend(by, approach, Leaves(way, height), lift);
     }
 
+    /// <summary>Round the side on which the sun, or the pair in the middle, stands as near as can be to 55 degrees high.</summary>
+    private static Turning? Morning(CelestialBody by, double time, in Vec3d approach, double low)
+    {
+        double u = approach.Length, back = 1 / (1 + low * u * u / by.GravitationalParameter), high = Math.Sin(55 * Math.PI / 180), best = double.PositiveInfinity; Vec3d on = approach / u, sun = by.ParentRelativeState(time).Position.Normalized() * -1, side = Vec3d.Cross(on, Vec3d.UnitY), found = default;
+        if (side.Length < 1e-6) return null; side = side.Normalized(); Vec3d other = Vec3d.Cross(side, on);
+        for (int i = 0; i < 180; i++)
+        {
+            double a = i * Math.PI / 90; Vec3d across = side * Math.Cos(a) + other * Math.Sin(a), over = on * back + across * Math.Sqrt(1 - back * back), east = Vec3d.Cross(by.Rotation?.SpinAxis ?? Vec3d.UnitY, over);
+            double off = Math.Abs(Vec3d.Dot(over, sun) - high) + .1 * Math.Abs(over.Y) + (Vec3d.Dot(east, sun) < 0 ? .1 : 0); if (off < best) (best, found) = (off, over);
+        }
+        // It leaves again as fast as it came, bent towards the world it passed.
+        return new(found * low, Math.Sqrt(u * u + 2 * by.GravitationalParameter / low), on * u - found * (2 * u * back));
+    }
+
     /// <summary>How far a closed orbit stays from the way of a world, and how hard it would meet it, both in m/s: a small push half a turn earlier moves the meeting a long way.
     /// Where on its way that world is does not count.</summary>
     internal static double Miss(in OrbitalState from, double mu, in OrbitalElements goal)
@@ -127,7 +147,7 @@ public sealed record Swing(string By, FarStar? Star, string? Then = null)
     /// <summary>Whether a pass does what it is meant for, and not only just.</summary>
     internal bool Good(CelestialBody by, in OrbitalElements near, in WayOut after)
     {
-        double low = near.PeriapsisRadius, floor = Floor(by); if (low < floor - .15 * (floor - by.Radius)) return false;
+        if (near.PeriapsisRadius < Bearable(by)) return false;
         if (Star is not { } star) return after.Excess <= 0;
         double room = .02 * (star.Most - star.Least); return after.Off < .3 * star.Within && after.Excess > star.Least + room && after.Excess < star.Most - room;
     }
@@ -136,6 +156,7 @@ public sealed record Swing(string By, FarStar? Star, string? Then = null)
     internal Swing? Learn(CelestialBody by, in OrbitalElements near, in WayOut after)
     {
         if (Star is { } star) { Vec3d lacks = star.Way.Normalized() - after.Out; return lacks.Length < 2e-4 ? null : this with { Nudge = Nudge + lacks }; }
+        if (ByDay is { } down) { double error = down - near.PeriapsisRadius; return Math.Abs(error) < 500 ? null : this with { Lift = Lift + error }; }
         double off = Floor(by) - near.PeriapsisRadius; return off < 2000 ? null : this with { Lift = Lift + off };
     }
 

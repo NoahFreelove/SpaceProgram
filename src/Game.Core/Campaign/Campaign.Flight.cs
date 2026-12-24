@@ -26,6 +26,8 @@ public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fr
 {
     /// <summary>Science got out of the wreckage.</summary>
     public double Lessons { get; init; }
+    /// <summary>Set for a craft that has gone to another star.</summary>
+    public Farewell? Farewell { get; init; }
 }
 
 /// <summary>An experiment and what running it here and now would bring.</summary>

@@ -133,7 +133,8 @@ internal sealed partial class CareerFlight
             canvas.Text(Fonts.Strong, new(x + width, y + 9), value, Theme.Color(color), new(1, .5f)); y += 24;
         }
         string fate = end.Outcome switch { FlightOutcome.Recovered => $"The trucks bring it home. {Math.Round(end.Fraction
-            * 100)}% of its worth comes back.", FlightOutcome.LeftInOrbit => "It stays up there. The observatory keeps an eye on it.",
+            * 100)}% of its worth comes back.", FlightOutcome.LeftInOrbit when Campaign.IsAway => "It stays where it is, and so does the time there.", FlightOutcome.LeftInOrbit => "It stays up there. The observatory keeps an eye on it.",
+            FlightOutcome.LeftOnSurface when Campaign.IsAway => $"It stays on {_screen.Session.Vessel.Parent.Name}. That is what it was sent for.",
             FlightOutcome.LeftOnSurface => $"It stays on {_screen.Session.Vessel.Parent.Name}. The observatory keeps an eye on it.",
             FlightOutcome.Scrubbed => "It never left the pad. Nothing is lost but the morning.",
             _ => _screen.Session.Active.Condition == HullCondition.Destroyed ? "There is nothing to bring home." : "It is still falling." };

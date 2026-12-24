@@ -84,6 +84,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
     /// <summary>What a flight left behind. Its figures were on the summary already, so only people are heard from here.</summary>
     private void Arrive(FlightReport report)
     {
+        if (report.Farewell is { } gone) Open(new FarewellPage(gone, Career.Day(Career.State.TimeSeconds), () => GoTo(gone.Vessel)));
         foreach (var c in report.Crew)
         {
             if (c.Status == CrewStatus.Lost && Career.State.Crew.TryGetValue(c.Id, out var person))
@@ -155,6 +156,8 @@ internal sealed partial class SpaceCentreScreen : IScreen
     internal T? RoomOf<T>() where T : Room => _room as T;
     internal void GoOutside() { if (_room is null) return; _room.Left(); _room = null; _scene.Visit(null); Services.Audio.PlayUi(UiSound.Back); }
 
+    /// <summary>Takes the controls of a craft that is out there.</summary>
+    internal void GoTo(string vessel) { if (Career.Resume(vessel) is { } problem) Toast(problem, Theme.Warning); else Fly(); }
     /// <summary>Leaves for a flight that <see cref="Centre.Career.Flight"/> already holds.</summary>
     internal void Fly() { Speech.Clear(); Services.App.Show(CareerFlow.FlightScreenFor(Services, Career)); }
 

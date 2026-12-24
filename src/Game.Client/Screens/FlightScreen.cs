@@ -353,6 +353,13 @@ internal sealed partial class FlightScreen : IScreen
             home ? "Recover" : "Terminate", () => Session.RemoveCraft(craft)));
     }
 
+    /// <summary>For a craft that wakes up far from everything: looks past it at what it falls round, with two suns side by side.</summary>
+    internal void FaceTheSuns()
+    {
+        var centre = Session.Vessel.Parent; double now = Session.Clock.CurrentSeconds; if (!centre.IsBarycentre || centre.Children.OrderByDescending(b => b.GravitationalParameter).Take(2).ToArray() is not [var one, var other]) return;
+        Vec3d apart = FlightCameraFrame.Upright(Session.Telemetry.Up, centre.Rotation?.SpinAxis ?? Vec3d.UnitY).Conjugate().Rotate(one.AbsolutePosition(now) - other.AbsolutePosition(now)); (Camera.Yaw, Camera.Pitch) = (Math.Atan2(-apart.Z, apart.X), 1.42); Camera.Distance *= 1.6;
+    }
+
     /// <summary>State before liftoff, kept so the flight can be flown again.</summary>
     private string? _launch;
     /// <summary>When this flight was last quicksaved.</summary>

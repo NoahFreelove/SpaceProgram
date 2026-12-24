@@ -37,7 +37,7 @@ internal sealed partial class MapView : IDisposable
     }
     /// <summary>The world there is a way home to; nowhere for a craft that has left for good.</summary>
     private string HomeOf(FlightSession session) => Abroad ? "" : session.World.Site().Body;
-    private bool Abroad => Career?.State.Flight?.Place is not null;
+    private bool Abroad => Career?.IsAway == true;
     /// <summary>Backs off until both ends of the trip are in the picture.</summary>
     private void ShowWay(FlightSession session, string name)
     {
@@ -47,6 +47,7 @@ internal sealed partial class MapView : IDisposable
             double wide = Math.Max(vessel.Orbit.ApoapsisRadius, session.Telemetry.Orbit is { } o && double.IsFinite(o.Elements.ApoapsisRadius) ? o.Elements.ApoapsisRadius : here.Radius);
             FocusOn(session, here.Name); _goal = Math.Clamp(wide * 3.4, here.Radius * 3.2, 1e13); if (!_framed) { _framed = true; Camera.Distance = _goal; }
         }
+        if (there is null && here.IsCentre || there == here && here.IsCentre) { FocusOn(session, here.Name); _goal = Math.Clamp((session.Vessel.AbsolutePosition(session.Clock.CurrentSeconds) - here.AbsolutePosition(session.Clock.CurrentSeconds)).Length * 3.4, here.Radius * 3.2, 1e13); if (!_framed) { _framed = true; Camera.Distance = _goal; } }
         if (there is null || there == here) return;
         var line = new HashSet<CelestialBody>(); for (var b = here; b is not null; b = b.Parent) line.Add(b); var end = there; double reach = 0;
         for (var b = there; b is not null && !line.Contains(b); b = b.Parent) end = b; var centre = line.Contains(there) ? there : end.Parent!;
@@ -119,7 +120,7 @@ internal sealed partial class MapView : IDisposable
             var min = new Vector2(at.X - 8, y); bool wanted = Wanted.Any(m => m.Body == place.Name); var ink = place.Cost <= have ? Theme.Good : double.IsNaN(place.Cost) ? Theme.Faint : Theme.Warning;
             if (Kit.Hit("to-" + place.Name, min, new(w + 16, 30), out _, out float glow, wanted ? $"For: {place.About}" : null)) TravelTo(session, place.Name);
             if (glow > 0) canvas.Fill(min, min + new Vector2(w + 16, 30), Theme.Color(Theme.Raised, glow), 4);
-            canvas.Disc(new(at.X + 4, y + 15), 3.5f, Theme.Color(ink)); float cost = double.IsNaN(place.Cost) ? 0 : 82;
+            if (place.Name == Career?.Beyond?.Name) { Star(canvas, new(at.X + 4, y + 15), Theme.Guide, 6.5f); wanted = true; } else canvas.Disc(new(at.X + 4, y + 15), 3.5f, Theme.Color(ink)); float cost = double.IsNaN(place.Cost) ? 0 : 82;
             float name = canvas.Text(Fonts.Strong, new(at.X + 18, y + 15), place.Name, Theme.Color(Theme.Text), new(0, .5f));
             canvas.Text(Fonts.Small, new(name + 10, y + 15), Fonts.Small.Fit(place.About, at.X + w - cost - name - 14), Theme.Color(wanted ? Theme.Accent : Theme.Dim), new(0, .5f));
             if (cost > 0) canvas.Text(Fonts.Small, new(at.X + w, y + 15), "~" + Format.DeltaV(Math.Round(place.Cost / 10) * 10), Theme.Color(Theme.Dim), new(1, .5f)); y += 31;
@@ -141,7 +142,7 @@ internal sealed partial class MapView : IDisposable
         }
         if (_desk.Searching) Bar(canvas, new(x, y - 3), w, _desk.Progress);
         bool shielded = session.Active.Loadout.AblatorKg > 0;
-        if (plan.Air && plan.Step != TripStep.Arrived)
+        if (plan.Air && plan.Swing is null && plan.Step != TripStep.Arrived)
         {
             ImGui.SetCursorScreenPos(new(x, y)); int way = Kit.Segmented("arrive", ["Stop with the engine", "Stop in the air"], (int)_desk.Arrival, w, 26); y += 33;
             if (way != (int)_desk.Arrival) { _desk.Go(plan.To, (TripArrival)way); return y; }
@@ -157,7 +158,7 @@ internal sealed partial class MapView : IDisposable
         var option = Chosen(session, plan); bool dates = plan.Options.Count > 1;
         var (heading, text) = set ? BurnWords(session, plan, option, node!, calendar, now) : plan.Meeting is null ? SwingWords(session, plan, calendar, now) ?? Words(plan, calendar, now) : MeetingWords(plan, calendar, now);
         canvas.Text(Fonts.Strong, new(x, y + 8), heading, Theme.Color(Theme.Accent), new(0, .5f)); y = Wrapped(canvas, new(x, y + 20), w, text, Theme.Text) + 8;
-        if (!set && dates && plan.Swing?.Star is null) { y = DrawChart(canvas, session, plan, option, new(x, y), w, now); y = DrawDates(canvas, session, plan, option, calendar, new(x, y), w, now); } else if (!set && dates) y = DrawDates(canvas, session, plan, option, calendar, new(x, y), w, now);
+        if (!set && dates && plan.Swing?.Star is null) { y = DrawChart(canvas, session, plan, option, new(x, y), w, now); y = DrawDates(canvas, session, plan, option, calendar, new(x, y), w, now); } else if (!set && dates) y = DrawRoads(canvas, session, plan, option, calendar, new(x, y), w, now);
         if (!set && option is not null && plan.Step != TripStep.Arrived && (plan.Arrival != TripArrival.Pass || plan.Route.Count > 0)) y = DrawPurse(canvas, session, plan, option, calendar, new(x, y), w);
         return DrawTripActions(session, plan, option, new(x, y + 2), w, now, set);
     }
@@ -221,6 +222,11 @@ internal sealed partial class MapView : IDisposable
     private float DrawTripActions(FlightSession session, TripPlan plan, TripOption? option, Vector2 at, float w, double now, bool set)
     {
         float y = at.Y; if (_desk.Problem is { } trouble) y = Wrapped(ImGuiCanvas, new(at.X, y), w, trouble, Theme.Warning) + 6;
+        if (plan.Swing is { By: { } passed, Wanted: not null } swing && session.Vessel.Parent.Name != passed)
+        {
+            ImGui.SetCursorScreenPos(new(at.X, y)); bool near = Focus == passed;
+            if (Kit.Button(near ? "Look at the whole way" : "Look at the pass", new(w, 28), ButtonKind.Quiet)) { if (near) ShowWay(session, session.Vessel.Parent.Name); else ShowPass(session, swing); } y += 34;
+        }
         ImGui.SetCursorScreenPos(new(at.X, y)); var wide = new Vector2(w, 32);
         if (set)
         {
@@ -311,7 +317,7 @@ internal sealed partial class MapView : IDisposable
 
     private static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     private static Vector4 ReachColor(TripPlan plan, TripOption option, FlightSession session) => TripAdvice.Reach(plan, option, session.DeltaVForBurn) switch
-    { TripReach.ThereAndBack => Theme.Good, TripReach.OneWay when plan.Arrival == TripArrival.Pass => Theme.Good, TripReach.OneWay => Theme.Warning, TripReach.PassBy => new(1, .6f, .3f, 1), _ => Theme.Danger };
+    { TripReach.ThereAndBack => Theme.Good, TripReach.OneWay when plan.Arrival == TripArrival.Pass || plan.Swing is not null => Theme.Good, TripReach.OneWay => Theme.Warning, TripReach.PassBy => new(1, .6f, .3f, 1), _ => Theme.Danger };
 
     /// <summary>What a window says of the sky. The angle of the burn belongs to an orbit round the planet; from one of its moons it means nothing.</summary>
     internal static string WindowWords(TransferWindow k, string from) => $"Phase angle {k.PhaseAngle:0}°, "

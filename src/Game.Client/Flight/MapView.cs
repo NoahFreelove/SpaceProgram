@@ -54,7 +54,9 @@ internal sealed partial class MapView(GameServices services)
     internal void Notch(int by) => _notch = by;
     private int _notch;
     internal void Scroll(float notches) { double from = _goal > 0 ? _goal : Camera.Distance; _goal = Math.Clamp(from * Math.Pow(Notch(notches > 0 ? from * .999 : from * 1.001), -notches), 500, Furthest); }
-    internal void Turn(IMouse mouse, bool allowed) => Camera.Update(mouse, allowed, services.Settings);
+    internal void Turn(IMouse mouse, bool allowed) { double yaw = Camera.Yaw, pitch = Camera.Pitch; Camera.Update(mouse, allowed, services.Settings); if (yaw != Camera.Yaw || pitch != Camera.Pitch) _face = null; }
+    /// <summary>Yaw and pitch the camera is turning to by itself.</summary>
+    private (double Yaw, double Pitch)? _face;
 
     private static Vec3d? Locate(FlightSession session, string name, double time) => session.System.Bodies.FirstOrDefault(b => b.Name == name)?.AbsolutePosition(time) ?? session.Controller.Vessels.FirstOrDefault(v => v.Name == name)?.AbsolutePosition(time);
 
@@ -66,12 +68,13 @@ internal sealed partial class MapView(GameServices services)
         if (!_framed)
         {
             // First look: the whole current orbit in view.
-            _framed = true; FaceTheCraft(session, target, time); double apex = session.Telemetry.Orbit is { } o && double.IsFinite(o.ApoapsisAltitude) ? o.Elements.ApoapsisRadius : session.Vessel.Parent.Radius; _goal = Camera.Distance = Math.Clamp(apex * 2.9, session.Vessel.Parent.Radius * 3.4, 1e13);
+            _framed = true; FaceTheCraft(session, target, time); double apex = session.Telemetry.Orbit is { } o && double.IsFinite(o.ApoapsisAltitude) ? o.Elements.ApoapsisRadius : Math.Max(session.Vessel.Parent.Radius, (session.Vessel.AbsolutePosition(time) - target).Length); _goal = Camera.Distance = Math.Clamp(apex * 2.9, session.Vessel.Parent.Radius * 3.4, 1e13);
         }
         if (_followed is not null && _followed != name && Locate(session, _followed, time) is { } before) _drift += before - target;
         _followed = name; double ease = 1 - Math.Exp(-frameSeconds * 9); _drift *= 1 - ease; if (_drift.Length < 1) _drift = Vec3d.Zero;
         double body = session.System.Bodies.FirstOrDefault(b => b.Name == name)?.Radius ?? 0; _goal = Math.Max(_goal, Math.Max(500, body * 1.25)); Camera.MinDistance = Math.Max(500, body * 1.02);
         Camera.Distance = Math.Max(Camera.MinDistance, Camera.Distance * Math.Pow(_goal / Camera.Distance, ease)); Camera.Up = Camera.Axis = Vec3d.UnitY;
+        if (_face is { } face) { double left = Math.IEEERemainder(face.Yaw - Camera.Yaw, 2 * Math.PI); Camera.Yaw += left * ease; Camera.Pitch += (face.Pitch - Camera.Pitch) * ease; if (Math.Abs(left) + Math.Abs(face.Pitch - Camera.Pitch) < 1e-3) _face = null; }
         // Lifted above the middle of the screen, which the instruments crowd from below.
         // Beside the panel on the left while that is open, so that what is being planned stays in the open.
         _beside += ((_tripOpen ? (TripWidth + 14) / 2 : 0) - _beside) * ease; double height = Math.Tan(Camera.State.VerticalFovRadians / 2) * Camera.Distance, unit = 2 * height / Math.Max(1, ImGui.GetIO().DisplaySize.Y);
@@ -241,7 +244,7 @@ internal sealed partial class MapView(GameServices services)
         Span<Vector2> places = under ? [new(-width / 2, 9), new(-width / 2, 24)] : [new(12, -height / 2), new(-12 - width, -height / 2), new(-width / 2, 13), new(-width / 2, -13 - height)];
         foreach (var offset in places)
         {
-            Vector2 min = at + offset, max = min + new Vector2(width, height); bool clash = false; foreach (var (a, b) in _taken) if (min.X < b.X && max.X > a.X && min.Y < b.Y && max.Y > a.Y) { clash = true; break; }
+            Vector2 min = at + offset, max = min + new Vector2(width, height), edge = ImGui.GetIO().DisplaySize; bool clash = strong && at.X > 0 && at.X < edge.X && (min.X < 4 || max.X > edge.X - 4); foreach (var (a, b) in _taken) if (min.X < b.X && max.X > a.X && min.Y < b.Y && max.Y > a.Y) { clash = true; break; }
             if (clash) continue;
             _taken.Add((min - new Vector2(3), max + new Vector2(3))); // Dark behind it: a name over sunlit cloud cannot be read by its outline alone.
             canvas.Fill(min - new Vector2(5, 1), max + new Vector2(5, 1), Theme.Color(new Vector4(.012f, .018f, .03f, .55f * color.W)), 5); canvas.TextOver(font, new(min.X, min.Y + height / 2), text, Theme.Color(color), new(0, .5f)); return;

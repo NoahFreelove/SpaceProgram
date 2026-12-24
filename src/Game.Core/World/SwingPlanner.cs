@@ -16,8 +16,12 @@ namespace Game.Core.World;
 /// <param name="Leads">What the present path leads to in the end.</param>
 public sealed record SwingView(string? By, FarStar? Star, Turning? Wanted, Turning? Now, WayOut? Leads)
 {
+    /// <summary>Lowest that is safe, from the middle of the world passed; 0 where nothing is passed.</summary>
+    public double Lowest { get; init; }
+    /// <summary>The present path goes through the ground or the air of the world it passes, or only just clears them.</summary>
+    public bool TooLow => Now is { } pass && pass.Lowest.Length < Lowest;
     /// <summary>Whether the present path does what it is meant to.</summary>
-    public bool Done => Leads is { } way && (Star is { } star ? way.Suits(star) : way.Excess <= 0);
+    public bool Done => !TooLow && Leads is { } way && (Star is { } star ? way.Suits(star) : way.Excess <= 0);
 }
 
 /// <summary>The part of <see cref="TripPlanner"/> for trips that end with a star instead of a world, and for passes that are meant for something.</summary>
@@ -129,7 +133,7 @@ public static class SwingPlanner
         var by = start.Here; var orbit = start.Orbit!.Value; var clock = start.Clock; double now = clock.CurrentSeconds, ahead = -orbit.MeanAnomalyAt(now) / orbit.MeanMotion; var as_ = Swing.Of(orbit);
         if (!orbit.IsHyperbolic) return trip with { Step = TripStep.Correct, Problem = $"{by.Name} has caught you instead of throwing you. A push at the lowest point gets you away again." };
         var leads = Follow(start) is { } on ? Swing.Beyond(on.Orbit, swing.Star) : (WayOut?)null; bool good = leads is { } way && swing.Good(by, orbit, way);
-        trip = trip with { PassAltitude = as_.Lowest.Length - by.Radius, PassSpeed = as_.Speed, NextSeconds = ahead > 0 ? now + ahead : Follow(start)?.Seconds, Swing = new(by.Name, swing.Star, null, as_, leads) };
+        trip = trip with { PassAltitude = as_.Lowest.Length - by.Radius, PassSpeed = as_.Speed, NextSeconds = ahead > 0 ? now + ahead : Follow(start)?.Seconds, Swing = new(by.Name, swing.Star, null, as_, leads) { Lowest = Swing.Bearable(by) } };
         if (ahead < 0) return trip with { Step = TripStep.Coast, WantedAltitude = trip.PassAltitude!.Value, Options = [new(now, 0, 0, 0, double.NaN)] };
         if (good || ahead < Late) return trip with { Step = TripStep.Coast, WantedAltitude = trip.PassAltitude!.Value, Options = [new(now, ahead, 0, 0, double.NaN)], Swing = trip.Swing! with { Wanted = as_ } };
         long tick = TransferPlanner.Tick(clock, now + Math.Min(300, ahead / 10)); double at = clock.ToSeconds(new(tick)); var s = OrbitalMechanics.ToStateVectors(orbit, at); Vec3d push = default; Turning? wanted = null; OrbitalElements then = orbit; WayOut? after = null;

@@ -340,19 +340,19 @@ public static class TripPlanner
         {
             // Here the height alone says nothing: what counts is where the pass leads.
             (Turning Pass, WayOut? After)? seen = course is { } met ? SwingPlanner.See(gate, met.Orbit, clock, TransferPlanner.Tick(clock, met.Seconds), swing.Star) : null;
-            near_ = seen is { After: { } leads } && swing.Good(gate, course!.Value.Orbit, leads); trip = trip with { Swing = new(gate.Name, swing.Star, near_ ? seen!.Value.Pass : null, seen?.Pass, seen?.After) }; if (near_) pass = low!.Value; small = false;
+            near_ = seen is { After: { } leads } && swing.Good(gate, course!.Value.Orbit, leads); trip = trip with { Swing = new(gate.Name, swing.Star, near_ ? seen!.Value.Pass : null, seen?.Pass, seen?.After) { Lowest = World.Swing.Bearable(gate) } }; if (near_) pass = low!.Value; small = false;
         }
         // A small moon is passed within minutes. Whoever waits for its pull to take over before braking has flown by.
         if (small && gate == target && (near_ || low > 0 && left < 7200) && TransferPlanner.Capture(gate, course!.Value.Orbit, clock) is { } brake)
             return trip with { Step = TripStep.Stop, Burn = brake, PassAltitude = low, WantedAltitude = pass, NextSeconds = brake.AtSeconds, Options = [Way(0, course.Value.Orbit, near.TimeSeconds)] };
         if (near_)
             return trip with { Step = TripStep.Coast, PassAltitude = low, WantedAltitude = pass, NextSeconds = course!.Value.Seconds, Options = [Way(0, course.Value.Orbit, near.TimeSeconds)] };
-        PlannedBurn? best = null;
+        PlannedBurn? best = null; var morning = start.Abroad && trip.Arrival == TripArrival.Air && gate == target && here.IsCentre ? new Swing(gate.Name, null) { ByDay = gate.Radius + pass } : null;
         // Early is usually cheapest. Where it is not, waiting is worth it only if it saves something.
         foreach (double share in new[] { 0, .25, .5 })
         {
             cancel.ThrowIfCancellationRequested();
-            if (TransferPlanner.Correct(here, orbit, clock, gate, now + 600 + share * left, pass, speedMatters: passing || here.Parent is null ? 0 : 1, arriveBy: passing ? By(start, trip, near.TimeSeconds) : null, swing: start.Swing) is { } fix && (best is null || fix.DeltaV < best.DeltaV * .9 - 1)) best = fix;
+            if (TransferPlanner.Correct(here, orbit, clock, gate, now + 600 + share * left, pass, speedMatters: passing || here.Parent is null ? 0 : 1, arriveBy: passing ? By(start, trip, near.TimeSeconds) : null, swing: start.Swing ?? morning) is { } fix && (best is null || fix.DeltaV < best.DeltaV * .9 - 1)) best = fix;
             progress?.Report(.4 + share);
         }
         // Not on the way there at all, only on a long orbit: a better moment may come further round.

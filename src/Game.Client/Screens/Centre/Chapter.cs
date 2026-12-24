@@ -14,7 +14,7 @@ internal abstract class Page(Action read)
     protected virtual double Parting => .5;
     protected float Leave => _leaving < 0 ? 1 : (float)Math.Clamp(1 - _leaving / Parting, 0, 1);
     internal bool Finished => _leaving > Parting;
-    internal void Finish() => read();
+    internal virtual void Finish() => read();
     /// <summary>Turns the page.</summary>
     internal void Next() { if (_leaving < 0 && Age >= .35 && !Turn()) _leaving = 0; }
     /// <summary>Passes over whatever is left of it.</summary>
@@ -25,6 +25,8 @@ internal abstract class Page(Action read)
     internal virtual void Update(double seconds, GameServices services) { Age += seconds; if (_leaving >= 0) _leaving += seconds; }
     protected float In(double from) => (float)Math.Clamp((Age - from) / .7, 0, 1) * Leave;
     protected abstract void Write(Canvas canvas, Vector2 screen, double clock);
+    /// <summary>Whether a click anywhere turns the page. Not while there is something on it to choose.</summary>
+    protected virtual bool Whole => true;
     /// <summary>True when the page draws a scene of its own instead of the yard.</summary>
     internal virtual bool HasScene => false;
     internal virtual void DrawScene() { }
@@ -36,7 +38,7 @@ internal abstract class Page(Action read)
     {
         var canvas = Kit.BeginArea("chapter", Vector2.Zero, screen);
         Backdrop(canvas, screen);
-        if (Kit.Hit("turn", Vector2.Zero, screen, out _, out _)) Next();
+        if (Whole && Kit.Hit("turn", Vector2.Zero, screen, out _, out _)) Next();
         Write(canvas, screen, clock);
         if (Hint is { } hint)
             canvas.TextOver(Focus.Shown ? Fonts.Body : Fonts.Small, new(screen.X - 40, screen.Y - 44), hint, Theme.Color(Theme.Faint, In(2)), new(1, .5f));

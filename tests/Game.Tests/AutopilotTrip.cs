@@ -7,6 +7,9 @@ namespace Game.Tests;
 /// <summary>Travelling the way a player does: name a world, take what the trip panel offers, press its buttons.</summary>
 internal sealed partial class Autopilot
 {
+    /// <summary>Told at every stop of a trip what the panel says there.</summary>
+    internal System.Action<TripPlan>? Stopped { get; set; }
+
     /// <summary>Follows the trip desk from wherever the craft is until it says that it has arrived, or until only the air is left to do its work.</summary>
     /// <param name="pick">Which of the ways on offer to take; the first one that leads as far as any unless given.</param>
     internal bool Travel(TripDesk desk, string to, TripArrival arrival = TripArrival.Orbit, System.Func<TripOption, bool>? pick = null)
@@ -16,6 +19,7 @@ internal sealed partial class Autopilot
         {
             do Tick(); while (T.ThrustNewtons > 0); desk.Finish(flight); if (desk.Plan is not { } plan) { Journal.Add($"no plan: {desk.Problem}"); return false; }
             Journal.Add($"day {Day:0.0}: [{plan.Step}] {plan.From} to {to}{(plan.PassAltitude is { } p ? $", passing at {p / 1000:0} km (want {plan.WantedAltitude / 1000:0})" : "")} {plan.Problem ?? desk.Problem}");
+            Stopped?.Invoke(plan);
             switch (plan.Step)
             {
                 case TripStep.Arrived: return true;
