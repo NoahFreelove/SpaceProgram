@@ -36,7 +36,7 @@ internal sealed class SurfaceTile(LodPatchId id, SurfaceTile? parent, int slot)
 {
     internal readonly LodPatchId Id = id; internal readonly SurfaceTile? Parent = parent; internal readonly int Slot = slot;
     internal readonly SurfaceTile?[] Children = new SurfaceTile?[4];
-    internal Vec3d Origin, Direction; internal double BoundRadius, MaxHeight, Skirt, Distance; internal long LastUsed;
+    internal Vec3d Origin, Direction; internal double BoundRadius, MaxHeight, Lowest, Skirt, Distance; internal long LastUsed;
     /// <summary>0 has the parent's shape and shading, 1 its own.</summary>
     internal float Morph = 1;
     /// <summary>Its children are drawn instead of it.</summary>
@@ -167,7 +167,7 @@ internal sealed class PlanetSurface(SurfaceShape shape)
             if (parent is null) _roots[data.Id.Face] = tile; else parent.Children[data.Id.X & 1 | (data.Id.Y & 1) << 1] = tile;
         }
         if (data.Id.Depth == 0) Measure(data);
-        tile.Origin = data.Origin; tile.Direction = data.Up; tile.BoundRadius = data.BoundRadius; tile.MaxHeight = data.MaxHeight; tile.Skirt = data.Skirt;
+        tile.Origin = data.Origin; tile.Direction = data.Up; tile.BoundRadius = data.BoundRadius; tile.MaxHeight = data.MaxHeight; tile.Lowest = data.Lowest; tile.Skirt = data.Skirt;
         tile.Stale = !ReferenceEquals(data.Shape.Ground, Shape.Ground) && (data.Shape.OceanLevel != Shape.OceanLevel || data.Shape.Ground is null || Shape.Ground?.ChangesSince(data.Shape.Ground) is not { } changes || Touches(tile, changes));
         return tile;
     }

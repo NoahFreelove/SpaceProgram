@@ -104,6 +104,8 @@ internal sealed class ParticlePool(int capacity)
                 Vec3d trail = (p.Velocity - (air ? driftAir : driftOrbit)) * -p.Streak; double longest = p.StartSize * 55; if (trail.LengthSquared > longest * longest) trail = trail.Normalized() * longest; if (air) trail = x * trail.X + y * trail.Y + z * trail.Z;
                 renderer.DrawStreak(world, world + trail, size, color);
             }
+            else if (p.Shape == SpriteShape.Spray)
+            { Vec3d flies = p.Velocity * .035; double most = size * 2.5; if (flies.LengthSquared > most * most) flies = flies.Normalized() * most; if (air) flies = x * flies.X + y * flies.Y + z * flies.Z; renderer.DrawSprite(new Sprite(world, size, color, 0, p.Rotation, p.Shape) { Stretch = flies }, p.Blend); }
             else renderer.DrawSprite(new Sprite(world, size, color, 0, p.Rotation, p.Shape), p.Blend);
         }
     }

@@ -191,7 +191,7 @@ internal sealed partial class FlightScreen : IScreen
     {
         // On the map the lines are those of the last tick. An event is watched from where it was then, too.
         var vessel = Session.Vessel; if (MapOpen || Watch.Active) alpha = 1; Hud.Alpha = alpha;
-        Camera.Focus = FlightView.RenderPosition(Session, vessel, alpha); Camera.Up = Session.Telemetry.Up;
+        Camera.Focus = FlightView.FocusPosition(Session, vessel, alpha); Camera.Up = Session.Telemetry.Up;
         Camera.Axis = vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY;
         KeepAboveGround(Camera, vessel.Parent, alpha);
         if (MapOpen) Map.Frame(Session, _frameSeconds); else Watch.Frame(Session, _frameSeconds);
@@ -204,7 +204,7 @@ internal sealed partial class FlightScreen : IScreen
     {
         double time = FlightView.TimeAt(Session, alpha);
         Vec3d local = camera.Position - body.AbsolutePosition(time), fixedDirection = (body.Rotation?.ToBodyFixed(local, time) ?? local).Normalized();
-        double floor = body.SurfaceRadiusAt(fixedDirection) + 1;
+        double floor = body.SurfaceRadiusAt(fixedDirection) + 1; if (body.SeaLevelAltitude is { } sea && local.Length < body.Radius + sea + 30) floor = Math.Max(floor, body.Radius + sea + .8 + SeaRide.Of(Session).HeightAt(body, fixedDirection));
         if (local.Length < floor) camera.Focus += local.Normalized() * (floor - local.Length);
     }
 

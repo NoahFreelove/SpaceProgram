@@ -144,7 +144,7 @@ public sealed partial class SceneRenderer
         foreach (ref readonly var item in CollectionsMarshal.AsSpan(_sprites))
         {
             var s = item.Sprite;
-            Add(CameraRelative.ToRenderPosition(s.Position, camera.WorldPosition), s.Radius, s.MinPixels, s.Color, new(0, 0, 0, s.Rotation),
+            Add(CameraRelative.ToRenderPosition(s.Position, camera.WorldPosition), s.Radius, s.MinPixels, s.Color, new(CameraRelative.ToRenderDirection(s.Stretch), s.Rotation),
                 new((float)s.Shape, item.Blend == SpriteBlend.Additive ? 1 : 0, s.Rotation * .6180f, 0));
         }
         foreach (ref readonly var s in CollectionsMarshal.AsSpan(_streaks))
@@ -199,6 +199,7 @@ public sealed partial class SceneRenderer
         out vec2 vUv;
         out vec2 vDisk;
         out float vDistance;
+        flat out float vLong;
         flat out vec4 vColor;
         flat out vec4 vParams;
         flat out float vRadius;
@@ -206,7 +207,7 @@ public sealed partial class SceneRenderer
         {
             vec2 corner = vec2((gl_VertexID & 1) != 0 ? 1.0 : -1.0, (gl_VertexID & 2) != 0 ? 1.0 : -1.0);
             vec3 c = (uView * vec4(aCenter.xyz, 1.0)).xyz, axis = mat3(uView) * aAxis.xyz, p;
-            float len = length(axis);
+            float len = length(axis); vLong = 1.0 + len / aCenter.w;
             if (len > 1e-5)
             {
                 vec3 dir = axis / len, side = cross(dir, normalize(-c));
@@ -229,6 +230,7 @@ public sealed partial class SceneRenderer
         in vec2 vUv;
         in vec2 vDisk;
         in float vDistance;
+        flat in float vLong;
         flat in vec4 vColor;
         flat in vec4 vParams;
         flat in float vRadius;
@@ -263,6 +265,14 @@ public sealed partial class SceneRenderer
                 vec2 k = abs(vDisk);
                 a = exp(-r * r * 30.0) + 0.09 * exp(-r * 4.0) * pow(max(1.0 - r * r, 0.0), 3.0)
                   + 0.25 * (exp(-k.y * 90.0) * exp(-k.x * 5.0) + exp(-k.x * 90.0) * exp(-k.y * 7.0)) * (1.0 - smoothstep(0.6, 1.0, r));
+            }
+            else if (shape == 6)
+            {
+                // Dense in the middle, single drops at the rim; far away only their mean.
+                float edge = 1.0 - r * r; if (edge <= 0.0) discard;
+                vec3 q = vec3(vUv * vec2(1.0, vLong) * vRadius * 0.62, 0.0) + fract(vec3(0.71, 1.37, 2.11) * vParams.z); vec2 far = fwidth(q.xy); float blur = clamp(max(far.x, far.y) * 60.0, 0.0, 1.0);
+                float n = texture(uNoise, q).r * 0.30 + texture(uNoise, q * 3.7 + 0.37).g * 0.30 + texture(uNoise, q * 11.3 + 0.71).g * 0.40, level = mix(0.72, 0.45, sqrt(edge)), wide = 0.05 + 0.25 * blur;
+                a = smoothstep(level - wide * 0.5, level + wide, n) * smoothstep(0.0, 0.35, edge); rgb *= mix(0.58, 1.16, smoothstep(0.40, 0.72, n)) * (1.0 + 1.1 * pow(max(-uSun.z, 0.0), 6.0));
             }
             else if (shape == 5) { float x = vDisk.x; a = exp(-x * x * 6.0) * smoothstep(-1.0, 0.6, vDisk.y) * (1.0 - smoothstep(0.85, 1.0, vDisk.y)); }
             else { a = exp(-r * r * 3.5) - 0.03; }

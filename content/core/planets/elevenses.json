@@ -6,7 +6,7 @@
   "cliffColor": [0.21, 0.155, 0.12],
   "poleColor": [0.8, 0.84, 0.88],
   "poleLatitude": 72,
-  "ocean": { "shallowColor": [0.05, 0.27, 0.25], "deepColor": [0.006, 0.036, 0.058], "levelMeters": 0, "roughness": 0.11 },
+  "ocean": { "shallowColor": [0.05, 0.27, 0.25], "deepColor": [0.006, 0.036, 0.058], "levelMeters": 0, "roughness": 0.11, "wind": 5, "swell": 0.6, "clarity": 18 },
   "atmosphere": {
     "rayleigh": [6.6e-06, 1.45e-05, 3.1e-05],
     "mie": 5.5e-06,

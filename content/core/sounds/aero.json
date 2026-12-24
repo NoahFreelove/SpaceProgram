@@ -55,6 +55,16 @@
     ]
   },
   {
+    "id": "ambient.water", "description": "Small waves against a hull that swims",
+    "seconds": 14, "loop": true, "stereo": true, "seed": 38, "lufs": -31, "peakDb": -8,
+    "layers": [
+      { "source": "Pink", "width": 0.9, "flutter": 1, "flutterHz": 0.55, "filters": [ { "type": "Bandpass", "hz": 520, "q": 0.7 } ] },
+      { "source": "White", "width": 1, "gainDb": -15, "flutter": 1, "flutterHz": 0.8, "filters": [ { "type": "Bandpass", "hz": 2600, "q": 0.6 } ] },
+      { "source": "Crackle", "rate": 5, "shockMs": 9, "gainDb": -3, "width": 0.9, "flutter": 1, "flutterHz": 0.7, "filters": [ { "type": "Bandpass", "hz": 610, "q": 4 } ] },
+      { "source": "Crackle", "rate": 2.2, "shockMs": 14, "gainDb": -3, "width": 0.8, "flutter": 0.9, "flutterHz": 0.4, "filters": [ { "type": "Bandpass", "hz": 290, "q": 4 } ] }
+    ]
+  },
+  {
     "id": "ambient.cabin", "description": "Fans, a pump, one relay that never quite settles",
     "seconds": 9, "loop": true, "stereo": true, "seed": 37, "lufs": -38, "peakDb": -12,
     "layers": [

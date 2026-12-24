@@ -14,7 +14,7 @@ namespace Game.Client.Visuals;
 
 /// <summary>Smoke, fire, dust, plasma and debris around the flight. Cosmetic only: reads the
 /// session, never changes it, and runs on the simulation clock so captures repeat.</summary>
-internal sealed class FlightEffects(GameServices services, CraftVisuals craftVisuals) : IDisposable
+internal sealed partial class FlightEffects(GameServices services, CraftVisuals craftVisuals) : IDisposable
 {
     internal const int MaxParticles = 6000, MaxDebris = 48;
     /// <summary>Radiance of white steam in full sun, matched to the clouds behind it.</summary>
@@ -40,7 +40,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     internal ReadOnlySpan<Particle> Particles => _pool.Items;
     internal int DebrisCount => _debrisCount;
 
-    internal void Clear() { _known.Clear(); _acquainted = false; _pool.Clear(); _debrisCount = 0; _trail.Clear(); _smoulder = 0; _vapour = _plasma = _steam = _drive = _fire = 0; }
+    internal void Clear() { _known.Clear(); _acquainted = false; _pool.Clear(); _debrisCount = 0; _trail.Clear(); _smoulder = 0; _vapour = _plasma = _steam = _drive = _fire = 0; ClearWater(); }
 
     // ---- frames ---------------------------------------------------------
 
@@ -71,7 +71,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         double step = Math.Min(dt, .25); // under warp the smoke moves on faster than it spreads
         craftVisuals.Update(session, step);
         foreach (var craft in session.Crafts.Each()) if (craft.Engines.Count > 0) Exhaust(session, craft, step);
-        Partings(session); Billow(step); Aerodynamics(session, step); Smoulder(step);
+        Partings(session); Billow(step); Aerodynamics(session, step); Smoulder(step); StepWater(session, step);
     }
 
     /// <summary>Anything that has just come off leaves gas and sparks where it was attached.</summary>
@@ -138,6 +138,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         Vec3d hit = below * ground;
         float scale = (float)power;
         if (pad) { _steam = 1; _drive = Math.Max(_drive, strength); _trench = (site!.BodyFixedDirection, east, ground, MathF.Max(scale, 1)); return; }
+        if (OverWater(below)) { Wash(session, below, height, strength, scale, dt); return; }
         Vector3 dust = air ? new(.60f, .50f, .37f) : new(.46f, .45f, .43f); Vec3d side = Side(up), other = Vec3d.Cross(up, side);
         _launchCarry += (float)(dt * 95 * strength);
         for (; _launchCarry >= 1; _launchCarry--)
@@ -230,9 +231,9 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         var vessel = session.VesselOf(craft); var state = vessel.ParentRelativeState(session.Clock.CurrentSeconds); QuatD orientation = vessel.ParentRelativeAttitude(session.Clock.CurrentSeconds).Orientation; double radius = craft.Loadout.RadiusMeters;
         switch (e.Kind)
         {
-            case FlightEventKind.Destroyed: Explosion(state, Math.Clamp(1.2 + .35 * Math.Pow(vessel.MassKg / 1000, .42) + craft.Loadout.FuelKg * 1e-4, 1.2, 9), radius); break;
+            case FlightEventKind.Destroyed: Explosion(session, state, Math.Clamp(1.2 + .35 * Math.Pow(vessel.MassKg / 1000, .42) + craft.Loadout.FuelKg * 1e-4, 1.2, 9), radius); break;
             case FlightEventKind.Touchdown when craft.Condition != HullCondition.Destroyed: Touchdown(state, e.Magnitude, radius); break;
-            case FlightEventKind.Splashdown: Splash(state, e.Magnitude, radius); break;
+            case FlightEventKind.Splashdown: Splash(session, ToAir(state.Position), AirDirection(orientation.Rotate(Vec3d.UnitY)) * ((craft.Loadout.HeightMeters - craft.Loadout.LowestMeters) / 2), e.Magnitude, radius); break;
             case FlightEventKind.FairingJettisoned when Site() is { } part: Separation(state.Velocity, state.Position + At(part, PartDimensions.Height(part.Definition)), orientation.Rotate(Vec3d.UnitY), PartDimensions.Radius(part.Definition), 40); break;
             case FlightEventKind.PartFailed or FlightEventKind.Damaged or FlightEventKind.StructuralFailure: Sparks(state.Position + (Site() is { } hurt ? At(hurt, 0) : Vec3d.Zero), state.Velocity, 50, radius * .7); break;
             case FlightEventKind.ParachuteDeployed when Site() is { } pack && craft.Loadout.Status[pack.Index].Phase == PartPhase.Reefed: Puff(state, At(pack, PartDimensions.Height(pack.Definition)), 10, .5f); break;
@@ -268,19 +269,6 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
             Start = i % 3 == 0 ? new(.8f, .8f, .78f, .95f) : new(.8f, .25f, .035f, .95f), End = i % 3 == 0 ? new(.8f, .8f, .78f, .8f) : new(.8f, .25f, .035f, .8f), Life = _pool.Range(2, 5), StartSize = _pool.Range(.15f, .5f), EndSize = _pool.Range(.12f, .4f), Rotation = _pool.Next() * 40, FadeIn = .01f, Shape = SpriteShape.Smoke });
     }
 
-    /// <summary>Hitting water: a crown of spray, then mist drifting off.</summary>
-    private void Splash(in OrbitalState state, double speed, double radius)
-    {
-        Vec3d at = ToAir(state.Position), up = at.Normalized(), side = Side(up), other = Vec3d.Cross(up, side); double sea = _body!.Radius + (_body.SeaLevelAltitude ?? 0); float force = (float)Math.Clamp(.5 + speed / 9, .6, 3), r = (float)radius, fall = -(float)(_body.GravitationalParameter / (sea * sea));
-        int count = (int)(50 + 50 * force);
-        for (int i = 0; i < count; i++)
-        {
-            double a = Math.PI * 2 * (i + _pool.Next()) / count; Vec3d out_ = side * Math.Cos(a) + other * Math.Sin(a); Vec3d from = up * (sea + .1) + out_ * (radius * _pool.Range(.8f, 1.2f));
-            _pool.Add(new() { Position = from, Velocity = out_ * (_pool.Range(1.5f, 5) * force) + up * (_pool.Range(3, 9) * force), Drag = .35f, Lift = fall, Floor = sea, Start = new(.86f, .92f, .95f, .62f), End = new(.8f, .88f, .92f, .10f), Life = _pool.Range(.8f, 1.5f) * MathF.Sqrt(force), StartSize = .16f * r + .08f, EndSize = (.7f + r) * MathF.Sqrt(force), Rotation = _pool.Next() * 40, FadeIn = .02f, Shape = SpriteShape.Smoke });
-            if (i % 3 == 0) _pool.Add(new() { Position = from, Velocity = out_ * (_pool.Range(1, 3) * force) + up * _pool.Range(.3f, 1.2f), Wind = Wind(at, 0) * .6, Drag = 1, Lift = .1f, Turbulence = .8f, Floor = sea, Start = new(.9f, .93f, .95f, .34f), End = new(.9f, .93f, .95f, .06f), Life = _pool.Range(3, 7), StartSize = .5f + r * .5f, EndSize = 3 + r * 3 * force, Rotation = _pool.Next() * 40, FadeIn = .1f, Shape = SpriteShape.Smoke });
-        }
-    }
-
     private void Puff(in OrbitalState state, in Vec3d offset, int count, float size)
     { for (int i = 0; i < count; i++) _pool.Add(new() { Space = ParticleSpace.Orbit, Position = state.Position + offset, Velocity = state.Velocity + _pool.Direction() * _pool.Range(1, 5), Start = new(.9f, .9f, .9f, .5f), End = new(.8f, .8f, .8f, .1f), Life = _pool.Range(.6f, 1.4f), StartSize = size * .4f, EndSize = size * 3, Rotation = _pool.Next() * 40, FadeIn = .03f, Shape = SpriteShape.Smoke }); }
 
@@ -299,9 +287,9 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         }
     }
 
-    private void Explosion(in OrbitalState state, double size, double radius)
+    private void Explosion(FlightSession session, in OrbitalState state, double size, double radius)
     {
-        Vec3d at = ToAir(state.Position), up = at.Normalized(), drift = AirVelocity(state.Position, state.Velocity); double ground = _body!.SurfaceRadiusAt(up), height = at.Length - ground; bool air = Dense(state.Position), low = height < size * 5; float s = (float)size;
+        Vec3d at = ToAir(state.Position), up = at.Normalized(), drift = AirVelocity(state.Position, state.Velocity); double ground = _body!.SurfaceRadiusAt(up), height = at.Length - ground; bool air = Dense(state.Position), low = height < size * 5, wet = low && OverWater(up); float s = (float)size;
         if (low) { drift = Vec3d.Zero; at = up * (ground + Math.Max(height * .4, 1)); }
         double floor = height < 3000 ? ground + .2 : 0; float gravity = -(float)(_body.GravitationalParameter / at.LengthSquared);
         _pool.Add(new() { Position = at, Velocity = drift, Start = new(26, 22, 16, 1), End = new(6, 2.6f, .8f, 0), Life = .28f, StartSize = s * 5.5f, EndSize = s * 7.5f, FadeIn = .01f, Shape = SpriteShape.Flare, Blend = SpriteBlend.Additive });
@@ -322,14 +310,15 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
             Vec3d d = _pool.Direction(); if (low && Vec3d.Dot(d, up) < 0) d -= up * (Vec3d.Dot(d, up) * 2);
             _pool.Add(new() { Position = at, Velocity = drift + d * (size * _pool.Range(4, 21)), Drag = air ? .5f : 0, Lift = gravity, Floor = floor, Start = new(9, 4.6f, 1.4f, 1), End = new(2.4f, .45f, .06f, .7f), Life = _pool.Range(.8f, 3.2f), StartSize = .055f + .012f * s, EndSize = .02f, Streak = .045f, Blend = SpriteBlend.Additive });
         }
-        if (low && air) for (int i = 0; i < 44; i++)
+        if (wet) Splash(session, at, Vec3d.Zero, 5 + size * 3.2, Math.Max(radius, size * .55));
+        else if (low && air) for (int i = 0; i < 44; i++)
         {
             double a = Math.PI * 2 * (i + _pool.Next()) / 44; Vec3d side = Side(up), out_ = side * Math.Cos(a) + Vec3d.Cross(up, side) * Math.Sin(a);
             _pool.Add(new() { Position = up * (ground + .4) + out_ * size, Velocity = out_ * (size * _pool.Range(7, 10)), Drag = 1.9f, Lift = .2f, Turbulence = 1.4f, Floor = ground + .3, Start = new(.66f, .56f, .43f, .5f), End = new(.6f, .52f, .42f, .1f), Life = _pool.Range(2, 4.5f), StartSize = s * .4f, EndSize = s * 1.9f, Rotation = _pool.Next() * 40, FadeIn = .04f, Shape = SpriteShape.Smoke });
         }
         for (int i = 0; i < 26; i++)
         { Vec3d d = _pool.Direction(); if (low && Vec3d.Dot(d, up) < 0) d -= up * (Vec3d.Dot(d, up) * 1.7); Throw(at + d * (radius * .8), drift + d * (size * _pool.Range(2, 9)) + up * (low ? size * 1.5 : 0), _pool.Range(.10f, .34f) * (.6 + radius * .7), low ? 240 : 30, .9f, true, i % 3); }
-        if (low && air) { _smoulder = 45; _smoulderAt = up * ground; _smoulderSize = Math.Max(1.2, radius * 1.3); }
+        if (low && air) { _smoulder = wet ? 7 : 45; _smoulderAt = up * ground; _smoulderSize = Math.Max(1.2, radius * 1.3); }
     }
 
     // ---- tumbling debris ----------------------------------------------------
@@ -352,6 +341,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
             if (_body.Rotation is { } rotation) d.Velocity -= Vec3d.Cross(rotation.SpinAxis * rotation.AngularVelocity.Length, d.Velocity) * (2 * dt);
             double density = _body.Atmosphere?.DensityAt(r - _body.Radius) ?? 0; d.Velocity *= Math.Exp(-density * .06 * dt); d.Position += d.Velocity * dt; d.Angle += d.Spin * dt;
             if (d.Floor <= 0 || d.Position.Length > d.Floor + d.Size * .25) continue;
+            if (d.Floor <= SeaRadius + .01 && OverWater(up)) { Plop(d.Position, d.Size, d.Velocity.Length); _debris[--i] = _debris[--_debrisCount]; continue; }
             d.Position = d.Position.Normalized() * (d.Floor + d.Size * .25); double sink = Vec3d.Dot(d.Velocity, up); d.Velocity = (d.Velocity - up * sink) * .55 - up * (sink * .28); d.Spin *= .5; if (d.Velocity.Length < 1.2) d.Resting = true;
         }
     }
@@ -366,6 +356,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         Vector3 sun = EffectLight.Sun(session, _body, relative, time);
         if (_pool.Count > 0) _pool.Draw(services.Renderer, centre, orientation, lead, sun * SteamBrightness, AirVelocity(relative, session.Telemetry.Velocity), session.Telemetry.Velocity, Glows(session, alpha, centre, orientation));
         if (_debrisCount > 0) DrawDebris(centre, orientation, lead);
+        if (_stainCount > 0 || _wash.Level > 0) MarkWater(centre, orientation, lead);
         if (_vapour > .02f || _plasma > .02f) DrawShock(session, alpha, sun);
     }
 
