@@ -58,12 +58,20 @@ public static class TripAdvice
             TripReach.OneWay when plan.Swing?.Star is not null => $"Enough to get away, with {Speed(spare)} left for the other end. That is all there will be.",
             TripReach.OneWay when plan.Swing is { By: { } by } => $"Enough for {by}, with {Speed(spare)} to spare. What {plan.To} takes shows once you are past.",
             TripReach.OneWay when plan.Arrival == TripArrival.Pass => $"Enough to be there when it goes by, with {Speed(spare)} to spare. Nobody has worked out a way home.",
+            TripReach.OneWay when plan.GoneAhead is not null => $"Enough for that, with {Speed(spare)} to spare.",
             TripReach.OneWay when double.IsNaN(both) => $"Enough to get there and stay, with {Speed(spare)} to spare.",
             TripReach.OneWay => $"Enough to get there and stay. Coming home as well takes {Speed(missing)} more.",
             TripReach.PassBy => $"Enough to fly past. Stopping there takes {Speed(missing)} more.",
             _ => plan.AscentDeltaV > 0 && craft.DeltaV < plan.AscentDeltaV ? $"Not enough to reach orbit from here: {Speed(plan.AscentDeltaV - craft.DeltaV)} short." : $"Not enough to get there: {Speed(missing)} short.",
         };
         var help = new List<string>(); if (!(missing > 0) || plan.Swing is not null && reach == TripReach.OneWay) return new(reach, spare, 0, verdict, help);
+        // Nobody can bring anything else out there. What is left to say is what it could still do.
+        if (plan.Abroad)
+        {
+            if (plan.Air && plan.Arrival == TripArrival.Orbit && craft.Shielded) help.Add($"Let the air at {plan.To} do the stopping.");
+            else if (reach == TripReach.PassBy) help.Add("A long, thin orbit takes less than a round one. If there is enough for that, it is offered when you get there.");
+            return new(reach, spare, missing, verdict, help);
+        }
         var later = plan.Options.Where(o => o != option && Reach(plan, o, craft.DeltaV) > reach).OrderBy(o => o.DepartureSeconds).FirstOrDefault();
         if (later is not null)
             help.Add($"{(later.DepartureSeconds > option.DepartureSeconds ? "Wait for" : "Leave earlier, on")} {calendar.Day(later.DepartureSeconds)}: that is within reach{(Reach(plan, later, craft.DeltaV) == TripReach.ThereAndBack ? ", and so is the way home" : "")}.");

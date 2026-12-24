@@ -148,8 +148,19 @@ public sealed record Swing(string By, FarStar? Star, string? Then = null)
     internal bool Good(CelestialBody by, in OrbitalElements near, in WayOut after)
     {
         if (near.PeriapsisRadius < Bearable(by)) return false;
-        if (Star is not { } star) return after.Excess <= 0;
+        if (Star is not { } star) return after.Excess <= 0 && !Astray(by, near, after);
         double room = .02 * (star.Most - star.Least); return after.Off < .3 * star.Within && after.Excess > star.Least + room && after.Excess < star.Most - room;
+    }
+
+    /// <summary>How much worse than the best pass one may be, counted as <see cref="Miss(in OrbitalState, double, in OrbitalElements)"/> does, before it is worth steering for that one.
+    /// It comes to something like 500 m/s with the engine afterwards.</summary>
+    private const double Slack = 1200;
+    /// <summary>For a craft that wants to be kept: it is, but from there the world it is going to is dear to reach.</summary>
+    internal bool Astray(CelestialBody by, in OrbitalElements near, in WayOut after)
+    {
+        if (Star is not null || after.Excess > 0 || by.Parent is not { } middle) return false; OrbitalElements? goal = null; foreach (var world in middle.Children) if (world.Name == Then) goal = world.Orbit; if (goal is not { } there) return false;
+        double low = near.EpochSeconds - near.MeanAnomalyAtEpoch / near.MeanMotion, mu = middle.GravitationalParameter; var at = by.ParentRelativeState(low); if (Hold(by, low, Coming(near).Approach, 0) is not { } best) return false;
+        return Miss(OrbitalMechanics.ToStateVectors(after.Orbit, after.Orbit.EpochSeconds), mu, there) > Miss(new(at.Position, at.Velocity + best.Leaves), mu, there) + Slack;
     }
 
     /// <summary>The same, steered by what the last try came to; null once there is nothing left to learn.</summary>

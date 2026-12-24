@@ -4,6 +4,7 @@ using Engine.Sim;
 using Game.Core.Campaigns;
 using Game.Core.Content;
 using Game.Core.Flight;
+using Game.Core.Scripts;
 using Game.Core.World;
 using Game.Craft;
 
@@ -29,10 +30,12 @@ internal sealed partial class CareerPlayer
         if (C.State.Completed.ContainsKey("ps") is false && !C.State.Active.ContainsKey("ps")) { C.State.Opened.Add("ps"); C.Changed(); C.Accept("ps"); }
         var design = Postscript(_content); string name = C.UnusedName(design.Name); var request = new FlightRequest(C.Content.Parts.Catalog.Build(design), name); var plan = C.PlanFlight(request); Write($"day {Today:0.0}: {name}, {plan.Cost:N0} of {C.State.Funds:N0} cr. {string.Join(" ", plan.Problems)}");
         if (!plan.CanLaunch) return false; F = C.BeginFlight(request); P = Pilot(F);
-        using var desk = new TripDesk { Beyond = C.Beyond }; bool there = Orbit(97000) && Do(() => Write($"        in orbit with {Left:0} m/s")) && Watch("throw") && P.Travel(desk, Star, TripArrival.Orbit, o => o.Past is null == straight); foreach (string line in P.Journal) Write("        - " + line);
+        using var desk = new TripDesk { Beyond = C.Beyond }; bool there = Orbit(97000) && Do(() => Write($"        in orbit with {Left:0} m/s")) && Watch("throw") && Do(() => P.Computer = ByProgram ? ScriptLibrary.Programs(_content).Single(p => p.Id == "burn") : null) && P.Travel(desk, Star, TripArrival.Orbit, o => o.Past is null == straight); foreach (string line in P.Journal) Write("        - " + line);
         Write($"        day {Today:0.0}, {T.BodyName}, {Left:0} m/s left, {C.DepartureProblem(F!) ?? "gone"}"); if (!there || C.DepartureProblem(F!) is not null) return false;
         var report = C.Depart(F!); F = null; Listen(); Write($"     => {report.Entry.Outcome}, {C.State.Places["kitchen"].YearsLater:N0} years"); Reload(); _name = name; return true;
     }
+    /// <summary>Whether the way out is flown by the program that comes with the game, burn by burn as the map plans them.</summary>
+    internal bool ByProgram { get; set; }
     private string _name = "";
     /// <summary>Receives a save at every stop worth a picture, under a name.</summary>
     internal Action<string, string>? Kept { get; set; }
@@ -52,13 +55,13 @@ internal sealed partial class CareerPlayer
     {
         var f = F!; string bell = f.Active.VesselName; string? ship = null; var before = f.Crafts.Select(c => c.VesselName).ToHashSet();
         while (ship is null && f.Active.Loadout.HasNextStage) { f.Stage(); for (int i = 0; i < 50; i++) P.Tick(); ship = f.Crafts.FirstOrDefault(c => !c.IsDebris && !before.Contains(c.VesselName))?.VesselName; }
-        Write($"        let go: {bell} and {ship}"); if (ship is null || !f.SwitchTo(ship)) return false; for (int i = 0; i < 500; i++) P.Tick();
-        using (var desk = new TripDesk { Abroad = C.IsAway })
+        Write($"        let go: {bell} and {ship}"); Keep("bell-off"); if (ship is null || !f.SwitchTo(ship)) return false; for (int i = 0; i < 500; i++) P.Tick();
+        Keep("ship-steers"); using (var desk = new TripDesk { Abroad = C.IsAway })
         {
-            desk.Go("Elevenses", TripArrival.Air); desk.Finish(f); var plan = desk.Plan!; Write($"        ship: [{plan.Step}] {plan.Burn?.DeltaV:0.0} m/s, ahead {plan.GoneAhead}, {plan.Problem}"); desk.Accept(f); desk.Finish(f); if (desk.Placed is not { } burn || !P.Fly(burn)) return false;
+            desk.Go("Elevenses", TripArrival.Air); desk.Finish(f); var plan = desk.Plan!; Write($"        ship: [{plan.Step}] {plan.Burn?.DeltaV:0.0} m/s, ahead {plan.GoneAhead}, {plan.Problem}"); desk.Accept(f); desk.Finish(f); if (desk.Placed is not { } burn || !P.Fly(burn)) return false; Keep("ship-steered");
             Write($"        ship passes {T.Orbit!.PeriapsisAltitude / 1000:0} km up at {f.Clock.CurrentSeconds + T.Orbit.TimeToPeriapsis:0}, {Left:0} m/s left");
         }
-        if (!f.SwitchTo(bell)) return false; Keep("bell-goes"); f.Controls.Sas = SasMode.Retrograde; double low = f.Clock.CurrentSeconds + T.Orbit!.TimeToPeriapsis; Write($"        bell at {T.Orbit.PeriapsisAltitude / 1000:0.0} km at {low:0}"); if (!P.Coast(() => T.AltitudeDatum < 100000, 50)) return false;
+        if (!f.SwitchTo(bell)) return false; P.Tick(); Keep("bell-goes"); f.Controls.Sas = SasMode.Retrograde; double low = f.Clock.CurrentSeconds + T.Orbit!.TimeToPeriapsis; Write($"        bell at {T.Orbit.PeriapsisAltitude / 1000:0.0} km at {low:0}"); if (!P.Coast(() => T.AltitudeDatum < 100000, 50)) return false;
         f.Controls.Frame = SpeedFrame.Surface; f.Controls.Sas = SasMode.Retrograde; double worst = 0; for (int i = 0; i < 4000 * 50 && !Lost && T.Chutes != ChuteSafety.Safe; i++) { P.Tick(); worst = Math.Max(worst, T.GForce); }
         double opened = f.Clock.CurrentSeconds; f.DeployParachutes(); for (int i = 0; i < 4000 * 50 && !Lost && f.Vessel.Mode != VesselMode.Landed; i++) P.Tick();
         Write($"        bell {T.Condition} {T.Situation}, {worst:0.0} g, cloth after {opened - low:0} s, down after {f.Clock.CurrentSeconds - low:0} s at {T.LatitudeDegrees:0.0}, {T.LongitudeDegrees:0.0}"); Listen(); Keep("bell-down"); return !Lost && Finished("ps-bell");

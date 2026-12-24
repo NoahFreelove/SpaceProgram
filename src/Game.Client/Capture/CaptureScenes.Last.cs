@@ -26,7 +26,7 @@ internal static partial class CaptureScenes
             yield return new(name + "-list", s => { var f = Flying(s, file); f.PlanTrip(); return f; }, Frames: 200);
             for (int line = -1; line < 3; line++) { int at = line; yield return new($"{name}-page{at + 1}", s => Gone(s, file, at), Frames: at < 0 ? 200 : 40); }
             yield return new(name + "-turning", s => Gone(s, file, -1), (screen, frame) => { if (frame == 120) ((SpaceCentreScreen)screen).Chapter!.Next(); }, 148);
-            yield return Visit(name + "-craft", s => AtHome(s, Kept(s, file)), 190, "click door5", "wait 40", "click tab0", "wait 60");
+            yield return Visit(name + "-craft", s => { var c = Kept(s, file); if (c.Campaign.DepartureProblem(c.Flight!) is null) c.Depart(); return AtHome(s, c); }, 190, "click door5", "wait 40", "click tab0", "wait 20", "click vPostscript", "wait 40");
         }
     }
 

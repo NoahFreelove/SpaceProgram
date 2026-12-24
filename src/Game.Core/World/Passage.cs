@@ -15,6 +15,9 @@ public static class Passage
     public static bool IsPassing(CelestialBody body)
     { ArgumentNullException.ThrowIfNull(body); return !body.IsCentre && body.Parent!.IsCentre && body.Orbit is { Eccentricity: > Thin }; }
 
+    /// <summary>What it is called in a sentence. Things that only come by have an article; worlds have a name.</summary>
+    public static string The(CelestialBody body, bool first = false) => (IsPassing(body) ? first ? "The " : "the " : "") + body.Name;
+
     /// <summary>A distance at which to let it pass: well inside its pull, and with room to spare.</summary>
     public static double Altitude(CelestialBody body)
     { ArgumentNullException.ThrowIfNull(body); return Math.Max(TransferPlanner.PassingAltitude(body), .4 * body.SoiRadius - body.Radius); }

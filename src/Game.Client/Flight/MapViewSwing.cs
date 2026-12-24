@@ -19,8 +19,7 @@ internal sealed partial class MapView
 
     private static CelestialBody? Passed(FlightSession session, TripPlan plan) => plan.Swing?.By is { } by ? session.System.Bodies.FirstOrDefault(b => b.Name == by) : null;
     private static double PassTime(TripPlan plan, double now) => Math.Max(now, plan.Options.FirstOrDefault()?.ArrivalSeconds ?? plan.NextSeconds ?? now);
-    /// <summary>What it is called in a sentence. Things that only come by have an article; worlds have a name.</summary>
-    private static string The(CelestialBody body, bool first = false) => Passage.IsPassing(body) ? (first ? "The " : "the ") + body.Name : body.Name;
+    private static string The(CelestialBody body, bool first = false) => Passage.The(body, first);
 
     /// <summary>On which side of a world its lowest point lies: before or behind it on its way, above or below, towards its sun or away from it.</summary>
     internal static string Side(CelestialBody world, in Turning pass, double time)
@@ -37,7 +36,7 @@ internal sealed partial class MapView
         if (plan.Swing is not { } swing) return null; var by = Passed(session, plan); string to = swing.Star?.Name ?? plan.To, up = Format.Distance(plan.WantedAltitude); double when = PassTime(plan, now);
         string it = by is null ? "it" : The(by), side = by is not null && (swing.Wanted ?? swing.Now) is { } pass ? Side(by, pass, when) : "past", ends = Outcome(swing), does = swing.Star is null ? "it slows you down enough to stay" : $"it bends your way towards {to}";
         string stands = by is null || swing.Now is not { } seen ? ends : seen.Lowest.Length < by.Radius ? $"you hit {it}" : $"you pass {Side(by, seen, when)} {it} at {Format.Distance(seen.Lowest.Length - by.Radius)}, {(seen.Lowest.Length < by.AtmosphereTopRadius ? "which is in its air" : swing.TooLow ? "which is too low" : $"and {ends}")}";
-        bool beside = by is not null && by == session.Vessel.Parent, past = beside && !(session.Telemetry.Orbit is { TimeToPeriapsis: > 0 }), dear = plan.Burn is { } burn && burn.DeltaV > session.DeltaVForBurn;
+        bool beside = by is not null && by == session.Vessel.Parent, past = beside && !(session.Telemetry.Orbit is { TimeToPeriapsis: > 0 }), dear = plan.Burn is { } burn && burn.DeltaV > session.DeltaVForBurn; string size = Format.DeltaV(plan.Burn?.DeltaV ?? 0);
         return plan.Step switch
         {
             TripStep.Launch => ("First, get into orbit", $"That takes about {Format.DeltaV(plan.AscentDeltaV)} from {plan.From}. What is below is for afterwards."),
@@ -50,7 +49,9 @@ internal sealed partial class MapView
             TripStep.Coast when by is null || swing is { Now: null, Leads: null } => ("On the way out", $"{plan.From} still has hold of you. {(by is null ? "The rest" : $"Where you pass {it}")} is settled once you are clear of it."),
             TripStep.Coast when swing.Done => ("On course", $"Leave it alone. You pass {side} {it} at {up}, and {does}."),
             TripStep.Coast => ("On course", $"As things stand {stands}. A small push later on puts that right. Now it would be guesswork."),
-            TripStep.Correct when by is null => ("Push the rest yourself", $"As things stand {ends}. This burn puts that right." + (dear ? " It is more than you have left. This one goes nowhere in particular, but another can be sent." : "")),
+            TripStep.Correct when dear && swing.Done => ("On course", $"You pass {side} {it} at {up}, and {does}. Nobody has to touch anything."),
+            TripStep.Correct when dear => ("Not enough left to steer", $"As things stand {(by is null ? ends : stands)}. Putting that right takes {size}, and {(session.DeltaVForBurn < 1 ? "there is nothing left" : $"you have {Format.DeltaV(session.DeltaVForBurn)}")}. Another one can be sent."),
+            TripStep.Correct when by is null => ("Push the rest yourself", $"As things stand {ends}. This burn puts that right."),
             TripStep.Correct when swing.Done => ("A touch more", $"This would do already. One small push makes it exact: {side} {it}, at {up}."),
             TripStep.Correct => (swing.Star is null ? $"Let {it} catch you" : $"Let {it} turn you", $"As things stand {stands}. Pass {side} {it} at {up}, and {does}."),
             _ => null,
@@ -69,7 +70,7 @@ internal sealed partial class MapView
     private static string Outcome(SwingView swing)
     {
         if (swing.Leads is not { } way) return "nobody can tell yet where that leads";
-        if (swing.Star is not { } star) return way.Excess > 0 ? "you fly out again" : "you stay";
+        if (swing.Star is not { } star) return way.Excess > 0 ? "you fly out again" : swing.Astray ? "you stay, but far from where you want to go" : "you stay";
         return way.Excess <= 0 ? "you stay with the Sun" : way.Off > star.Within ? $"you leave {Degrees(way.Off)} beside {star.Name}" : way.Excess < star.Least ? $"you leave for {star.Name} too slowly" : way.Excess > star.Most ? $"you leave for {star.Name} too fast to be stopped there"
             : $"you leave for {star.Name} at {Kilometres(way.Excess)}";
     }
@@ -99,10 +100,13 @@ internal sealed partial class MapView
     internal void ShowPass(FlightSession session, SwingView swing)
     {
         if (session.System.Bodies.FirstOrDefault(b => b.Name == swing.By) is not { } by) return;
-        Focus = by.Name; _goal = Math.Clamp(((swing.Wanted ?? swing.Now)?.Lowest.Length ?? by.Radius) * 9, by.Radius * 3.2, by.SoiRadius); if (!_framed) { _framed = true; Camera.Distance = _goal; }
+        Focus = by.Name; double aim = (swing.Wanted ?? swing.Now)?.Lowest.Length ?? by.Radius, own = swing.Now?.Lowest.Length ?? 0; _goal = Math.Clamp(Math.Max(aim, .6 * Math.Min(own, 5 * aim)) * 9, by.Radius * 3.2, 2.5 * by.SoiRadius); if (!_framed) { _framed = true; Camera.Distance = _goal; }
         // Seen square on, so that the bend in the path is as large as it really is.
         if ((swing.Wanted ?? swing.Now) is not { } pass || Vec3d.Cross(pass.Lowest, pass.Leaves) is var square && square.Length < 1e-9 * pass.Lowest.Length) return;
-        Vec3d from = Game.Core.Flight.FlightCameraFrame.Upright(Vec3d.UnitY, Vec3d.UnitY).Conjugate().Rotate(square.Normalized() * (square.Y < 0 ? -1 : 1)); _face = (Math.Atan2(from.X, from.Z), Math.Clamp(Math.Asin(Math.Clamp(from.Y, -1, 1)), .25, 1.45));
+        Vec3d look = square.Normalized() * (square.Y < 0 ? -1 : 1), low = pass.Lowest.Normalized();
+        // A pass on another side lies in another plane, and square on the two would look the same. Then half from behind, where one sees which side is which.
+        if (swing.Now is { } real && Math.Abs(Vec3d.Dot(real.Lowest.Normalized(), look)) > .25) look = (look - (pass.Leaves - low * (2 * Vec3d.Dot(pass.Leaves, low))).Normalized() * .8).Normalized();
+        Vec3d from = Game.Core.Flight.FlightCameraFrame.Upright(Vec3d.UnitY, Vec3d.UnitY).Conjugate().Rotate(look); _face = (Math.Atan2(from.X, from.Z), Math.Clamp(Math.Asin(Math.Clamp(from.Y, -1, 1)), .25, 1.45));
     }
 
     private void DrawSwing(Canvas canvas, MapProjection view, FlightSession session, double now)
@@ -143,13 +147,14 @@ internal sealed partial class MapView
         }
         // Where the present path goes from there.
         if (swing is { Leads: { } leads, Now: { } at } && at.Lowest.Length > by.Radius && Path(by, at) is { } real)
-            Onward(real, real.AnomalyAtRadius(Math.Min(by.SoiRadius, reach * 3.4)) ?? 1, at, done ? Theme.Good : Theme.Warning, swing.Star is null ? done ? "then you stay" : "as things stand, you fly out again" : done ? $"then on to {star}, {Kilometres(leads.Excess)}" : leads.Excess <= 0 ? "as things stand, you stay with the Sun" : $"as things stand, {Degrees(leads.Off)} beside {star}", done);
+            Onward(real, real.AnomalyAtRadius(Math.Min(by.SoiRadius, reach * 3.4)) ?? 1, at, done ? Theme.Good : Theme.Warning, swing.Star is null ? done ? "then you stay" : $"as things stand, {(swing.TooLow ? "too low" : Outcome(swing))}" : done ? $"then on to {star}, {Kilometres(leads.Excess)}" : leads.Excess <= 0 ? "as things stand, you stay with the Sun" : $"as things stand, {Degrees(leads.Off)} beside {star}", done);
         return true;
 
         void Onward(in ConicPath path, double end, in Turning turn, Vector4 color, string text, bool right)
         {
             Vec3d from = anchor + path.At(end); if (Arrow(canvas, view, from, from + turn.Leaves.Normalized() * (reach * .9), color, 2.4f, 9) is not { } tip) return;
-            if (right && swing.Star is not null) Star(canvas, tip, Theme.Guide); Tag(canvas, tip + new Vector2(0, 5), text, color, true, true);
+            if (right && swing.Star is not null) Star(canvas, tip, Theme.Guide); bool steep = view.TryProject(from, out var start) && Math.Abs(tip.Y - start.Y) > Math.Abs(tip.X - start.X);
+            Tag(canvas, tip + (steep ? new Vector2(6, 0) : new Vector2(0, 5)), text, color, !steep, true);
         }
     }
 

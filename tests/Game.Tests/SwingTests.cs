@@ -120,6 +120,45 @@ public class SwingTests
         Assert.InRange(spent, 0, 320); Assert.InRange(Swing.Coming(end.Orbit!.Value).Approach.Length, 2500, 3500);
     }
 
+    private static TripStart Arriving(double excess = 3000)
+    {
+        var system = Kitchen.Build(); var found = Welcome.Find(system, There.Way, excess, "Tureen", "Elevenses", 1.5e11, 1.2e8)!; var clock = new SimClock(.02, 0); clock.Advance(TransferPlanner.Tick(clock, found.AtSeconds)); var centre = system["Tureen"].Parent!;
+        return new(system, clock, centre, OrbitalMechanics.FromStateVectors(found.Coming.Position, found.Coming.Velocity, centre.GravitationalParameter, clock.CurrentSeconds), system["Elevenses"]) { Abroad = true };
+    }
+
+    /// <summary>Too low leads through the air, and that is said as long as it can be helped. Too high it stays as well, but where everything else is dear to reach, and that is said too.</summary>
+    [Theory, InlineData(.8, true), InlineData(2, false)]
+    public void AClumsyCatchIsToldInTime(double share, bool low)
+    {
+        var start = Arriving(); var beside = Fly(start, "Elevenses", TripArrival.Air, a => a.Here.Name == "Tureen").End; var (_, miss) = Swing.Coming(beside.Orbit!.Value); double early = 20 * Units.DaySeconds;
+        start = Fly(start, "Elevenses", TripArrival.Air, a => a.Clock.CurrentSeconds > beside.Clock.CurrentSeconds - 90 * Units.DaySeconds).End; var at = Coast(start, beside.Clock.CurrentSeconds - early); var s = OrbitalMechanics.ToStateVectors(at.Orbit!.Value, at.Clock.CurrentSeconds);
+        at = at with { Orbit = OrbitalMechanics.FromStateVectors(s.Position, s.Velocity + miss * ((share - 1) / early), at.Here.GravitationalParameter, at.Clock.CurrentSeconds) };
+        var told = TripPlanner.Plan(at, "Elevenses", TripArrival.Air); Assert.Equal((null, TripStep.Correct, low, false), (told.Problem, told.Step, told.Swing!.TooLow, told.Swing.Done)); Assert.True(low || told.Swing.Astray); Assert.InRange(told.Burn!.DeltaV, .3, 30);
+        var good = TripPlanner.Plan(Coast(Burn(at, told.Burn), beside.Clock.CurrentSeconds - early + 5000), "Elevenses", TripArrival.Air); Assert.False(good.Swing!.TooLow || good.Swing.Astray);
+    }
+
+    /// <summary>There is nobody at the other end with a lamp: whatever comes down there comes down on a morning.</summary>
+    [Fact]
+    public void ItComesDownByDay()
+    {
+        var end = Fly(Arriving(), "Elevenses", TripArrival.Air, a => a.Here.Name == "Elevenses").End; var orbit = end.Orbit!.Value; double low = orbit.EpochSeconds - orbit.MeanAnomalyAtEpoch / orbit.MeanMotion; Vec3d up = OrbitalMechanics.ToStateVectors(orbit, low).Position.Normalized(), here = end.Here.AbsolutePosition(low);
+        Assert.InRange(orbit.PeriapsisRadius - end.Here.Radius, 24000, 30000); foreach (var sun in end.System.Suns.Take(2)) Assert.InRange(Math.Asin(Vec3d.Dot(up, (sun.AbsolutePosition(low) - here).Normalized())) * 180 / Math.PI, 35, 75);
+    }
+
+    /// <summary>The bell and the ship come apart above the air. The ship is steered over it and a little later; the bell needs nobody, and one that cannot pay for a round orbit is offered a long one.</summary>
+    [Fact]
+    public void ShipAndBellPartAboveTheAir()
+    {
+        var at = Fly(Arriving(), "Elevenses", TripArrival.Air, a => a.Here.Name == "Elevenses").End; double low = at.Clock.CurrentSeconds + TripPlanner.TimeToPeriapsis(at.Orbit!.Value, at.Clock.CurrentSeconds)!.Value;
+        var bell = TripPlanner.Plan(at with { DeltaV = 0, Beside = "ship" }, "Elevenses", TripArrival.Air); Assert.Equal((TripStep.Coast, true, "ship", null), (bell.Step, bell.Falls, bell.SteerFirst, bell.Burn)); Assert.Null(TripPlanner.Plan(at with { DeltaV = 0, Beside = "ship", Abroad = false }, "Elevenses", TripArrival.Air).SteerFirst);
+        var ship = at with { DeltaV = 1800, Ahead = ("bell", low) }; var plan = TripPlanner.Plan(ship, "Elevenses", TripArrival.Air); Assert.Equal((TripStep.Correct, "bell"), (plan.Step, plan.GoneAhead)); Assert.InRange(plan.Burn!.DeltaV, 20, 150);
+        ship = Burn(ship, plan.Burn); double later = ship.Clock.CurrentSeconds + TripPlanner.TimeToPeriapsis(ship.Orbit!.Value, ship.Clock.CurrentSeconds)!.Value; Assert.InRange(later - low, 600, 900); Assert.True(ship.Orbit.Value.PeriapsisRadius > ship.Here.AtmosphereTopRadius + 5000);
+        Assert.Equal((TripStep.Coast, "bell"), (TripPlanner.Plan(ship, "Elevenses", TripArrival.Air).Step, TripPlanner.Plan(ship, "Elevenses", TripArrival.Air).GoneAhead));
+        // The bell is down. What the ship has left decides how long an orbit it can stop in.
+        ship = Coast(ship with { Ahead = null }, later - 900); var round = TripPlanner.Plan(ship with { DeltaV = 4000 }, "Elevenses").Burn!; var held = TripPlanner.Plan(ship, "Elevenses").Burn!; Assert.True(round.DeltaV > 1800); Assert.InRange(held.DeltaV, 1000, 1800);
+        var stays = Burn(ship, held); Assert.True(stays.Steady); Assert.Equal(TripStep.Arrived, TripPlanner.Plan(stays with { DeltaV = 1800 - held.DeltaV }, "Elevenses").Step);
+    }
+
     /// <summary>A craft that is not too fast, or has nothing to slow it down, is told the ordinary way.</summary>
     [Fact]
     public void NobodyIsSentRoundWithoutNeed()

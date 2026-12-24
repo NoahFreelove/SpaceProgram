@@ -357,7 +357,7 @@ internal sealed partial class FlightScreen : IScreen
     internal void FaceTheSuns()
     {
         var centre = Session.Vessel.Parent; double now = Session.Clock.CurrentSeconds; if (!centre.IsBarycentre || centre.Children.OrderByDescending(b => b.GravitationalParameter).Take(2).ToArray() is not [var one, var other]) return;
-        Vec3d apart = FlightCameraFrame.Upright(Session.Telemetry.Up, centre.Rotation?.SpinAxis ?? Vec3d.UnitY).Conjugate().Rotate(one.AbsolutePosition(now) - other.AbsolutePosition(now)); (Camera.Yaw, Camera.Pitch) = (Math.Atan2(-apart.Z, apart.X), 1.42); Camera.Distance *= 1.6;
+        Vec3d apart = FlightCameraFrame.Upright(Session.Telemetry.Up, centre.Rotation?.SpinAxis ?? Vec3d.UnitY).Conjugate().Rotate(one.AbsolutePosition(now) - other.AbsolutePosition(now)); (Camera.Yaw, Camera.Pitch) = (Math.Atan2(-apart.Z, apart.X), 1.42); Camera.Distance *= .8;
     }
 
     /// <summary>State before liftoff, kept so the flight can be flown again.</summary>
