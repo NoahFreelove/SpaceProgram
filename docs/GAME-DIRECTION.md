@@ -98,10 +98,26 @@ that somebody has to patch within days. A script flies as a pilot does, through 
 controls and rules, and a hand on the stick always wins; [the guide](SCRIPTING.md) has everything it can read and do. Four programs come with the game: into orbit, a burn, a landing with engines that looks for level ground, and a landing with parachutes.
 Players decide which mods run, and read before that what the scripts of a mod may do: new and changed ones wait until they are switched on, and saves know their mods.
 
-Next: a test on Intel graphics with Noah at the machine.
+Work was paused on 2026-12-23 at Noah's wish, with everything that had been begun merged. When it goes on:
 
-What matters most besides: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
-Intel and AMD graphics.
+1. **What Noah says after playing.** A person at the controls matters most, above all in Acts II to IV, which were rebuilt after the first diary.
+   Nobody has listened to the sounds of the sea and of worlds that collide.
+2. **The last chapter, third stage**: people, letters, recordings, the invitation. The flying is done and tested
+   ([the proposal](PROPOSAL-LAST-CHAPTER.md)), but no player is offered it until the story is there.
+3. **A test on Intel graphics** with Noah at the machine, and AMD when there is one.
+4. **A test run that stood still**, once, on 2026-12-23 at about 19:10, on the branch of the collisions. The cause is not known and may be in the
+   tests or in the game; it did not come back in 18 whole runs. If it does, `dotnet-stack report -p <pid of the Game.Tests host>` before
+   anything is stopped.
+
+Known and small:
+
+- Scripts: a program that refuses to fly is reported as a green "Finished"; the description of a copied program is cut off; `say("Hello")` gives a hard error; nothing points to F6.
+- Sea: glitter near the sun looks woven, rows repeat faintly from 1,000 m, large whitecaps are flat, a hull is cut straight on Low.
+- Collisions: seen from the pad the camera jumps a few metres at contact; the shadow on the new ring has a stepped edge; Terra's night side shows a
+  straight edge a minute after contact; the sea under the burning sky is too dark; the floor of the basin on Rust is plain.
+- Light: white speckles in the shade on the pad, grey inside clouds, black ground at night, a map label over clouds.
+- Last chapter: the ship is a dark shape against the two suns, is called "Postscript probe 1" after the split, and its page in the observatory is plain.
+- Others: "Start elsewhere" in the pause menu, a pause after loading in mid-flight, "Program" beside "Programme", the planner's "no way" where there is one, "only just" for Firefly from Rust.
 
 ## Code layout
 
