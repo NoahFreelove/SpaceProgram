@@ -451,6 +451,7 @@ Five words turn up everywhere, so they come first.
 | `completeWhen` | A condition instead of objectives: the mission completes when the world makes it true, flown or not |
 | `variants` | Other words or other terms because of something decided earlier, see below |
 | `acrossFlights` | Progress adds up over several flights. Otherwise each craft starts afresh |
+| `place` | It belongs to this other system, by the id in `systems/`; see [Leaving for another star](#campaign) |
 | `autoAccept`, `hidden`, `repeatable` | Starts itself; only offered after `unlockMission`; may be done again |
 
 A mission about a body is only offered while that body exists. Core missions about Luna are
@@ -788,6 +789,33 @@ one still does. Patch it.
 ```json
 // campaign/easier.json
 { "id": "meridian", "$patch": true, "startFunds": 40000, "grantBase": 3000, "bodyScience": { "Luna": 4 } }
+```
+
+**Leaving for another star.** `crossings` is a list of ways out of the home system. The first one whose `when` holds is the one on the map. A craft that leaves the Sun in the right direction and at the right speed can be let go there. It is then gone for
+everybody at home, and the player can turn the page and go on flying it at the other end, in the year it arrives. No fuel, crew or craft comes from home any more, a generator is cold by then, and only what makes electricity from light wakes up.
+
+| Property | Meaning |
+| --- | --- |
+| `to` | Required. The system, by its id in `systems/`. It needs a `place` of its own in the sky |
+| `catch`, `goal` | Required. A big world there that can slow a craft down, and one worth going to. Both go round the middle of that system |
+| `by` | A world at home whose pull can bend the way there. The map then plans the pass. Without it only the straight way out is offered |
+| `when` | A condition. Before it holds, nothing in the game mentions this way |
+| `flag` | Raised once a craft is on its way |
+| `least`, `most`, `within` | What counts as leaving for it: speed left over in m/s, and degrees beside the straight way |
+| `distance`, `beside` | How far out the craft wakes, and how far on the wrong side of the big world it would pass if nobody did anything, in metres |
+| `debrief`, `page` | What is said at home, in one sentence, and what stands on the page between here and there, line by line. `{years}` is how long it took |
+
+A mission with a `place`, such as `"place": "kitchen"`, belongs to that system: it is offered, shown and done only while a craft is flown there, and costs and pays at home as always.
+
+```json
+// campaign/easy-star.json: the way to the Kitchen from the epilogue on, straight, and with more room for mistakes
+{
+  "id": "meridian", "$patch": true,
+  "crossings": { "$prepend": [ {
+    "to": "kitchen", "catch": "Tureen", "goal": "Elevenses", "when": { "flags": { "epilogue": true } }, "within": 3,
+    "debrief": "It went that way.", "page": [ "Somebody waters the plants.", "{years} years go by." ]
+  } ] }
+}
 ```
 
 ## Worlds

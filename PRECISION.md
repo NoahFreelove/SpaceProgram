@@ -3955,3 +3955,18 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
 - **Steps of the picture.** Waves stand up fully below 500 m and lie down until 2,200 m; the mesh around the camera ends at 2,600 m of height, where it is flat anyway. Its corners are raised by the sagitta of their edges, `l² / 8R`, or the sea floor would show through along the horizon.
 - **When waves lie down.** With time warp (none left at 50×), where the water is shallower than they are high, and towards ice. A wave that turns by more than about a radian from one picture to the next is left out, as it would only flicker.
 - **Hulls that touch move as one body.** Closer than 0.4 m they share one motion, beyond 3.5 m each has its own. Three pieces of a rocket side by side, moved by up to 0.7 m, do not get deeper into each other than the simulation has them; without it they did by 0.2 m.
+
+## §98 — A pass that is meant for something (2026-12-23)
+
+- **One search for being turned and for being caught.** A craft leaves a world as fast as it came, against that world, and only in another direction. So of all the speeds with which it could leave the Sun towards a star, only the one that
+  fits is left (`Swing.Throw`: 24 steps of speed, then 50 halvings), and that gives the turn, the side and the height. For a craft that wants to be kept (`Hold`) 36 sides and five heights are tried, and the best one is refined until a step is a thousandth.
+- **The answer is flown and corrected.** The turn at a point leaves out what the Sun does meanwhile. So the push is predicted through the real handover, and what is missing at the far end is added to what is asked for, until the way out is right to 2e-4 rad (0.01°) or
+  the lowest point to 2 km. Twelve rounds at most; three or four are usual.
+- **Good enough is not the same as possible.** What counts for having left is 2 to 5 km/s and one degree. The planner calls a pass good only within 0.3° and with 60 m/s in hand at both ends, so that it does not leave a craft at the edge.
+- **Kept, but where?** A pass that keeps the craft can still leave it on an orbit from which nothing is near. `Swing.Miss` counts how far that orbit stays from the way of the next world, in m/s. Up to 1,200 worse than the best counts as good; that came to 268 instead of
+  214 m/s in one case and would allow about 500. The pass at 9,000 km above Tureen instead of 720 counted 3,841 and cost 1,882 m/s afterwards.
+- **The same every time.** All of it is a function of the copied flight. There is no clock in it, no thread order and no chance, and the year of arrival (`Welcome.Find`) is a function of speed and direction. `SwingTests` ask twice and compare to the last bit.
+  A plan to another star takes 70 to 100 ms off the main thread, a correction 5 to 15, the year of arrival 190 to 320.
+- **Which year it is over there is chosen.** Nobody could say it to a year after three million. The first 120 years of Tureen's are looked through for one in which Elevenses is where the way from Tureen leads.
+- **The bell comes down in the morning.** The height of a dive leaves its side open. At another star it goes round to where the pair in the middle stands as near as can be to 55° high (180 sides tried), which costs nothing so far out.
+- **The other half comes 720 s later.** The ship is steered over the air and that much behind the bell, which is on the ground 395 to 440 s after its lowest point. It took 83 m/s, a day before.

@@ -8,7 +8,7 @@ namespace Game.Core.World;
 
 /// <summary>The way into a system for something that has been falling towards it for ages. Nobody can say in which year it gets there, so the year is chosen,
 /// and it is one in which the big world on the way stands where it can catch it and the small one behind stands where that leads.</summary>
-/// <remarks>A pure function of its arguments. PRECISION.md §97.</remarks>
+/// <remarks>A pure function of its arguments. PRECISION.md §98.</remarks>
 public static class Welcome
 {
     private const int Years = 120, Days = 240, Seasons = 12, Parts = 180, Likely = 10;

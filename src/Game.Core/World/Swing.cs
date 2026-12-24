@@ -37,7 +37,7 @@ public readonly record struct Turning(Vec3d Lowest, double Speed, Vec3d Leaves);
 /// <summary>A pass that is meant for something: to be thrown out towards another star, or to be slowed down enough to be kept.</summary>
 /// <remarks>The two are the same piece of flying. A craft leaves a world as fast as it came, against that world, but in another direction,
 /// and the world itself is moving. How high and on which side it is passed settles the direction, and that settles everything else.
-/// PRECISION.md §97.</remarks>
+/// PRECISION.md §98.</remarks>
 /// <param name="By">The world to pass.</param>
 /// <param name="Star">Where to be thrown. Null for a craft that wants to stay.</param>
 /// <param name="Then">For one that stays: the world to go to afterwards, round the same centre.</param>
