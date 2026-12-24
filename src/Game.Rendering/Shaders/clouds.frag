@@ -47,7 +47,7 @@ vec4 cirrus(vec3 origin, vec3 d, bool blocked, float r, out float km) {
     vec3 bend = sin(q.yzx * 0.043 + 1.7) * 5.0 + sin(q.zxy * 0.11 + 0.6) * 1.8, at = q + bend; float region = textureLod(uWeather, q + bend, max(0.0, lod - 2.8)).a;
     float sheet = textureLod(uCloudNoise, at * vec3(1.0, 1.5, 1.0) / 71.0, max(0.0, lod - 0.8)).a - 0.5, fibre = textureLod(uCloudNoise, (at + sheet * 12.0) * vec3(1.0, 4.0, 1.0) / 43.0, lod).a - 0.5, hair = textureLod(uCloudNoise, (at + sheet * 9.0) * vec3(1.0, 6.0, 1.0) / 17.0, lod + 1.4).a - 0.5;
     // Where there is much of it, it closes into a milky veil; the rest is combed into fibres.
-    float much = region + sheet * 0.7 - 0.12, amount = smoothstep(0.0, 1.1, much) * max(0.0, 1.0 + (fibre * 1.9 + hair * 1.6) * mix(1.0, 0.35, saturate(much))); amount *= smoothstep(170.0, 70.0, r < shell ? km : 0.0); if (amount <= 0.002) return vec4(0.0);
+    float much = region + sheet * 0.7 - 0.12, amount = smoothstep(0.0, 1.1, much) * max(0.0, 1.0 + (fibre * 1.9 + hair * 1.6) * mix(1.0, 0.35, saturate(much))); amount *= smoothstep(170.0, 70.0, r < shell ? km : 0.0); if (uBlastLook.y == 1.0) amount *= smoothstep(0.0, 25.0, length(p - uBlast.xyz) - uBlast.w); if (amount <= 0.002) return vec4(0.0);
     float alpha = 1.0 - exp(-amount * 0.52 / max(0.38, slant)), mu = dot(p, uToSun.xyz) / shell, cosSun = dot(d, uToSun.xyz);
     vec3 light = sunlightAt(p, 3.0) * (mix(hg(cosSun, 0.68), 0.25, 0.55) * 1.7) + skyIrradiance(mu) * 0.55 * eclipse(p);
 #ifdef TWIN

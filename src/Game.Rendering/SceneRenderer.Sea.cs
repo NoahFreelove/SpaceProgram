@@ -46,7 +46,7 @@ public sealed partial class SceneRenderer
     private ShaderProgram? _seaSurface; private ShaderProgram _waves = null!; private GpuTexture _waveShift = null!, _waveSlope = null!; private uint _seaBuffer, _waveBuffer, _seaVao, _seaIndices;
     private SeaBlock _seaBlock; private readonly Dictionary<string, (OceanAppearance Look, double Radius, double Gravity, SeaSwell Swell)> _swells = new(StringComparer.Ordinal);
     private readonly List<HullInSea> _hulls = []; private readonly List<SeaMark> _marks = [];
-    private BodyFrame? _sea; private bool _seaStands; private double _seaAbove, _seaStand; private Vec3d _seaFoot; private SeaSwell? _swellNow;
+    private BodyFrame? _sea; private bool _seaStands; private double _seaAbove, _seaStand, _seaLift; private Vec3d _seaFoot; private MoltenWorld? _seaFire; private SeaSwell? _swellNow;
 
     /// <summary>Adds a hull that lies in the water. Only the nearest few are used.</summary>
     public void AddHull(in HullInSea hull) => _hulls.Add(hull);
@@ -82,9 +82,9 @@ public sealed partial class SceneRenderer
         _seaBlock = default; _sea = null; _seaStands = false; _swellNow = null;
         if (_host is { Look.Ocean: { } look, IsStar: false } host && Has(LandscapeFeatures.GroundDetail) && host.Altitude - look.LevelMeters < SeaLit && StretchOf(host.Instance.Name).W == 0 && WaterInSight(host, look.LevelMeters))
         {
-            var planet = host.Instance; var toBody = planet.Orientation.Conjugate(); Vec3d eye = toBody.Rotate(_view.Camera.WorldPosition - planet.Position); double radius = planet.Radius + look.LevelMeters; _sea = host; _seaFoot = eye.Normalized(); _seaAbove = eye.Length - radius;
-            var swell = _swellNow = SwellOf(planet, look); swell.Set(_seaFoot, _view.TimeSeconds, _view.Waves * Math.Clamp((SeaLit - _seaAbove) / 20000, 0, 1), _view.Pace); _seaStand = WavesStand(_seaAbove);
-            _seaStands = SeaRises && host.Shape.OceanLevel is not null && _seaAbove is > .2 and < SeaMesh;
+            var planet = host.Instance; var toBody = planet.Orientation.Conjugate(); Vec3d eye = toBody.Rotate(_view.Camera.WorldPosition - planet.Position); double radius = planet.Radius + look.LevelMeters; _sea = host; _seaFoot = eye.Normalized(); _seaFire = MeltOf(host); _seaLift = _seaFire?.Lifted(_seaFoot) ?? 0; _seaAbove = eye.Length - radius - _seaLift;
+            var swell = _swellNow = SwellOf(planet, look); swell.Set(_seaFoot, _view.TimeSeconds, _view.Waves * Math.Clamp((SeaLit - _seaAbove) / 20000, 0, 1), _view.Pace); double left = _seaFire?.WavesLeft(_seaFoot, _seaAbove, radius) ?? 1; _seaStand = WavesStand(_seaAbove) * left;
+            _seaStands = SeaRises && host.Shape.OceanLevel is not null && _seaAbove is > .2 and < SeaMesh && left > 0;
             _seaBlock.Now = new((float)swell.Wind, (float)Math.Max(1e-3, swell.Strength), (float)swell.Height, (float)(_view.TimeSeconds * .1838 % 1)); _seaBlock.Per = new((float)(1 / SeaSwell.Period(0)), (float)(1 / SeaSwell.Period(1)), (float)(1 / SeaSwell.Period(2)), (float)(1 / SeaSwell.Period(3)));
             swell.WriteSeen(_seaBlock.Seen); swell.Gusts.CopyTo(_seaBlock.Gust); SeaSwell.Origins(_seaFoot * radius, _seaBlock.Base);
             Nearest(_hulls, h => h.Position, MostHulls); Nearest(_marks, m => m.Position, MostMarks); var camera = _view.Camera.WorldPosition;
@@ -102,8 +102,11 @@ public sealed partial class SceneRenderer
         float reads = WaveReads(_quality); if (reads != _waveReads) _waveSlope.SetAnisotropy(_waveReads = reads);
     }
     private float _waveReads;
-    /// <summary>Whether any of the ground that is drawn may lie below the sea.</summary>
-    private bool WaterInSight(BodyFrame body, double level) { foreach (var tile in _surfaces[body.Instance.Name].Visible) if (tile.Lowest < level) return true; return false; }
+    /// <summary>Whether any of the ground that is drawn may lie below the sea, and has not melted.</summary>
+    private bool WaterInSight(BodyFrame body, double level)
+    {
+        var fire = MeltOf(body); foreach (var tile in _surfaces[body.Instance.Name].Visible) if (tile.Lowest < level && !(fire is { } f && f.Covers(tile.Direction, tile.BoundRadius / body.Instance.Radius))) return true; return false;
+    }
     /// <summary>Most places along a pixel's strip of water that are read. More would keep only those waves that run across the view, and weave the glitter into a cloth.</summary>
     private static float WaveReads(RenderQuality quality) => quality switch { RenderQuality.High => 4, RenderQuality.Medium => 3, _ => 2 };
     private void Nearest<T>(List<T> things, Func<T, Vec3d> where, int most)
@@ -126,7 +129,8 @@ public sealed partial class SceneRenderer
         var planet = host.Instance; double radius = planet.Radius + host.Look.Ocean!.LevelMeters, above = _seaAbove; Vec3d east = Vec3d.Cross(Math.Abs(_seaFoot.Y) < .99 ? Vec3d.UnitY : Vec3d.UnitX, _seaFoot).Normalized(), north = Vec3d.Cross(_seaFoot, east);
         double start = Math.Max(2.5, above * .4), reach = 1.25 * (Math.Sqrt(2 * radius * Math.Max(0, above)) + Math.Sqrt(2 * radius * (_swellNow!.Height + .5))) + 200, growth = Math.Log(1 + reach / start) / SeaRings;
         var program = For(_seaSurface ??= ShaderProgram.Graphics(_gl, "sea.vert", "sea.frag"), host); BindBody(host); BindLighting(); _groundNoise.Bind(2); _patterns.Bind(3); behind.Color!.Bind(28); _depthCopy!.Depth!.Bind(29); SetLook(program, host.Look, host.Resources, host.Shape); SetSea(program, host);
-        program.Set("uGrid", new Vector4(SeaRings, SeaSpokes, SeaBatch, (float)above)); program.Set("uRings", new Vector3((float)start, (float)growth, (float)_seaStand)); program.Set("uFootEast", CameraRelative.ToRenderDirection(east)); program.Set("uFootNorth", CameraRelative.ToRenderDirection(north)); program.Set("uFootUp", CameraRelative.ToRenderDirection(_seaFoot));
+        program.Set("uGrid", new Vector4(SeaRings, SeaSpokes, SeaBatch, (float)(above + _seaLift))); program.Set("uRings", new Vector3((float)start, (float)growth, (float)_seaStand)); program.Set("uFootEast", CameraRelative.ToRenderDirection(east)); program.Set("uFootNorth", CameraRelative.ToRenderDirection(north)); program.Set("uFootUp", CameraRelative.ToRenderDirection(_seaFoot));
+        SetHeave(program, host);
         ResetState(); _gl.Disable(EnableCap.CullFace); _scene.Bind(); program.Use(); _gl.BindVertexArray(_seaVao);   // far waves are seen from the side, and a hole where one turns away would show the bed
         Span<Vector4> planes = stackalloc Vector4[4]; FrustumPlanes(planet.Orientation, planes); const int batches = SeaSpokes / SeaBatch; const int perDraw = 3;   // a third of a usual view, so that no single draw fills the picture
         for (int i = 0; i < batches;)

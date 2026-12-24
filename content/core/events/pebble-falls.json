@@ -2,13 +2,14 @@
   "id": "pebble-falls",
   "name": "Pebble Comes Down",
   "world": "sol",
-  "description": "Rust loses its inner moon an hour and a half after the start. Rust will get over it. The ground on that side will not.",
+  "onTheCalendar": true,
+  "description": "On the second day Rust loses its inner moon. Rust will get over it. The ground on that side will not.",
   "events": [
     {
       "id": "pebble-falls",
       "trigger": {
         "type": "atTime",
-        "seconds": 120
+        "seconds": 27200
       },
       "effects": [
         {

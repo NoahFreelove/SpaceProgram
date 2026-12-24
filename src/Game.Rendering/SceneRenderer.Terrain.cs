@@ -46,7 +46,7 @@ public sealed partial class SceneRenderer
     }
     private void ResetTerrain()
     {
-        _pool?.Dispose(); _surfaces.Clear(); _orders.Clear(); _wishes.Clear(); _factory.Publish(_orders); var s = Settings; Volatile.Write(ref _tileSide, s.TileMaps); _pool = new(_gl, _tileIndices, s.TileSlots, s.TileMaps); _patterns.SetAnisotropy(GrainReads(_quality));
+        _pool?.Dispose(); _surfaces.Clear(); _awaited.Clear(); _orders.Clear(); _wishes.Clear(); _factory.Publish(_orders); var s = Settings; Volatile.Write(ref _tileSide, s.TileMaps); _pool = new(_gl, _tileIndices, s.TileSlots, s.TileMaps); _patterns.SetAnisotropy(GrainReads(_quality));
     }
 
     private static SurfaceShape ShapeOf(in PlanetInstance planet)
@@ -79,7 +79,7 @@ public sealed partial class SceneRenderer
         {
             _wishes.Done(order);
             // Tiles ordered before a change of quality or of world have nowhere to go.
-            if (built.Side == _pool.Side && _surfaces.ContainsValue(order.Surface) && order.Surface.Accept(built, _rent, _giveBack) is { } tile) { _pool.Upload(tile.Slot, built); _tilesBuilt++; }
+            if (built.Side == _pool.Side && (_surfaces.ContainsValue(order.Surface) || IsAwaited(order.Surface)) && order.Surface.Accept(built, _rent, _giveBack) is { } tile) { _pool.Upload(tile.Slot, built); _tilesBuilt++; }
             _factory.Return(built);
         }
     }
@@ -89,20 +89,20 @@ public sealed partial class SceneRenderer
         _orders.Clear(); _terrainFrame++; Span<Vector4> planes = stackalloc Vector4[4];
         foreach (var body in _order)
         {
-            var planet = body.Instance; if (!_surfaces.TryGetValue(planet.Name, out var surface) || surface.Shape.Radius != planet.Radius || surface.Shape.Ground is null != body.Shape.Ground is null) { if (surface is not null) Forget(surface); _surfaces[planet.Name] = surface = new(body.Shape); }
-            surface.Reshape(body.Shape); FrustumPlanes(planet.Orientation, planes);
+            var planet = body.Instance; if (!_surfaces.TryGetValue(planet.Name, out var surface) || surface.Shape.Radius != planet.Radius || surface.Shape.Ground is null != body.Shape.Ground is null) { if (surface is not null) Forget(surface); _surfaces[planet.Name] = surface = Awaited(planet) ?? new(body.Shape); }
+            surface.Reshape(body.Shape); surface.Melt = MeltOf(body); FrustumPlanes(planet.Orientation, planes);
             surface.Update(planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position), planes, 1 / _frame.Quality.W, Settings.CellPixels * _crowding, step, _terrainFrame, _orders);
         }
-        _factory.Publish(_wishes.With(_orders, _inPicture ??= InPicture));
+        SelectAwaited(planes, step); _factory.Publish(_wishes.With(_orders, _inPicture ??= InPicture));
     }
-    private bool InPicture(PlanetSurface surface) { foreach (var body in _order) if (ReferenceEquals(_surfaces[body.Instance.Name], surface)) return true; return false; }
+    private bool InPicture(PlanetSurface surface) { foreach (var body in _order) if (ReferenceEquals(_surfaces[body.Instance.Name], surface)) return true; return IsAwaited(surface); }
     private void Forget(PlanetSurface surface) { _wishes.Forget(surface); foreach (var tile in surface.Tiles) _pool.Release(tile.Slot); }
 
     /// <summary>A free slot, taken from the tiles unused for longest when there is none.</summary>
     private int RentSlot()
     {
         if (_pool.TryRent(out int slot)) return slot;
-        _idle.Clear(); foreach (var surface in _surfaces.Values) foreach (var tile in surface.Tiles) if (!tile.HasChildren && tile.LastUsed < _terrainFrame - 2) _idle.Add((surface, tile));
+        _idle.Clear(); foreach (var surface in AllSurfaces()) foreach (var tile in surface.Tiles) if (!tile.HasChildren && tile.LastUsed < _terrainFrame - 2) _idle.Add((surface, tile));
         _idle.Sort(static (a, b) => a.Tile.LastUsed != b.Tile.LastUsed ? a.Tile.LastUsed.CompareTo(b.Tile.LastUsed) : b.Tile.Id.Depth.CompareTo(a.Tile.Id.Depth));
         for (int i = 0; i < _idle.Count && i < _pool.Slots / 16; i++) { _idle[i].Surface.Remove(_idle[i].Tile); _pool.Release(_idle[i].Tile.Slot); }
         return _pool.TryRent(out slot) ? slot : -1;
@@ -166,7 +166,7 @@ public sealed partial class SceneRenderer
     private void DrawSurface(BodyFrame body, int first, int count, bool inBands)
     {
         var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : !Has(LandscapeFeatures.GroundDetail) ? _planetPlain ??= ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW", "PLAIN")
-            : _quality == RenderQuality.Low ? _planetLow : _planet; program = For(program, body); BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); SetSea(program, body); program.Set("uStretch", StretchOf(body.Instance.Name)); program.Set("uGrain", GrainReads(_quality)); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); SetStoneShadows(program, ReferenceEquals(body, _host)); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
+            : _quality == RenderQuality.Low ? _planetLow : _planet; var melt = MeltOf(body); if (melt is not null) program = _planetMolten!; program = For(program, body); BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); SetSea(program, body); program.Set("uStretch", StretchOf(body.Instance.Name)); if (melt is { } molten) SetMelt(program, molten, Below(body)); program.Set("uGrain", GrainReads(_quality)); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); SetStoneShadows(program, ReferenceEquals(body, _host)); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
         if (inBands) DrawTilesInBands(first, count); else DrawTiles(first, count);
     }
 

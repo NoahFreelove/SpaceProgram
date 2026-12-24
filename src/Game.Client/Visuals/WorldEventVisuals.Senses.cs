@@ -23,6 +23,7 @@ internal sealed partial class WorldEventVisuals
             bool grounded = local.Length - s.Body.SurfaceRadiusAt(fixed_.Normalized()) < 400;
             strength += EventPhysics.Tremble(s.Energy, s.Body.Atmosphere?.DensityAt(height) ?? 0, distance, age, grounded);
         }
+        strength += Quaking(session, eye, now);
         if (strength < .002) return Vec3d.Zero; double angle = Math.Min(1, strength) * .014;
         return new Vec3d(Math.Sin(now * 41) + .6 * Math.Sin(now * 67 + 1), Math.Sin(now * 47 + 2) + .7 * Math.Sin(now * 73 + 4),
             .6 * Math.Sin(now * 33 + 3)) * (angle * .6);
@@ -32,7 +33,7 @@ internal sealed partial class WorldEventVisuals
     internal void Listen(FlightSession session)
     {
         double now = session.Clock.CurrentSeconds, before = _heardUntil; _heardUntil = now;
-        if (!(now > before) || session.AppliedWarp > 4 || _chronicle.Strikes.Count == 0) return;
+        if (!(now > before) || session.AppliedWarp > 4) return; ListenToWorlds(session, before, now); if (_chronicle.Strikes.Count == 0) return;
         foreach (var s in _chronicle.Strikes)
         {
             if (now < s.Landing || now > s.Landing + 4000 || !ReferenceEquals(session.Vessel.Parent, s.Body) || s.Body.Atmosphere is not { } air) continue;

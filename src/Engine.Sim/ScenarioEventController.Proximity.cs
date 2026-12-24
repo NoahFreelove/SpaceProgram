@@ -11,7 +11,7 @@ public sealed partial class ScenarioEventController
     private readonly List<(int Event, int Trigger, Vessel Vessel, CelestialBody Target, Vec3d Relative, double Radius)> _segments = [];
     internal long PlanStep(long requested)
     {
-        _predicted.Clear(); _segments.Clear(); _work = 0;
+        _predicted.Clear(); _segments.Clear(); _work = 0; LookAhead();
         long end = checked(_clock.TickCount + requested);
         if (_bodies.NBodyWindows.Count != 0) end = Math.Min(end, _bodies.NBodyWindows[0].DeadlineTick);
         // Integrated vessel proximity is tested on each settled fixed-tick

@@ -26,7 +26,7 @@ public sealed partial class SceneRenderer
     [StructLayout(LayoutKind.Sequential)]
     private struct BodyBlock
     {
-        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight, Belt, BeltAxis, BeltSide, Blast, BlastLook, ToSun2, Light2; internal OccluderArray Occluder2;
+        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight, Belt, BeltAxis, BeltSide, Blast, BlastLook, ToSun2, Light2; internal OccluderArray Occluder2; internal Vector4 Hot, HotSite;
     }
 
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
@@ -129,7 +129,7 @@ public sealed partial class SceneRenderer
         }
         block.RingColor.W = look.Atmosphere?.GroundHaze ?? 1;
         if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), block.RingColor.W); }
-        DescribeRubble(planet.Name, ref block); DescribeBlast(planet, ref block); return block;
+        DescribeRubble(planet.Name, ref block); DescribeBlast(planet, ref block); DescribeMelt(planet, ref block); return block;
     }
 
     /// <summary>Bodies that can stand between a body and one of its suns. Suns that hide each other are dealt with in <see cref="LampsAt"/>.</summary>
@@ -154,8 +154,9 @@ public sealed partial class SceneRenderer
         {
             if (ReferenceEquals(other, body) || other.IsStar) continue;
             Vec3d to = other.Instance.Position - body.Instance.Position; double distance = to.Length, size = other.Instance.Radius / distance; to /= distance; var sun = other.Sun;
-            double glow = Moonlight(size, Vec3d.Dot(sun.Way, -to)) * sun.Strength; if (other.Twin) glow += Moonlight(size, Vec3d.Dot(other.Sun2.Way, -to)) * other.Sun2.Strength; if (glow <= best) continue;
-            best = glow; var color = MeanColor(other.Look, 1e9) * sun.Tint; direction = new(CameraRelative.ToRenderDirection(to), 0); light = new((Vector3.One * .7f + color / Math.Max(.02f, Math.Max(color.X, Math.Max(color.Y, color.Z))) * .3f) * new Vector3(.80f, .92f, 1.12f) * (float)glow, 0);
+            double glow = Moonlight(size, Vec3d.Dot(sun.Way, -to)) * sun.Strength; if (other.Twin) glow += Moonlight(size, Vec3d.Dot(other.Sun2.Way, -to)) * other.Sun2.Strength; // One that goes under gives less and less, and none once it is half in.
+            glow *= Math.Clamp((distance - body.Instance.Radius) / other.Instance.Radius, 0, 1); double fire = FireOf(other, size); if (glow + fire <= best) continue;
+            best = glow + fire; var color = MeanColor(other.Look, 1e9) * sun.Tint; direction = new(CameraRelative.ToRenderDirection(to), 0); light = new((Vector3.One * .7f + color / Math.Max(.02f, Math.Max(color.X, Math.Max(color.Y, color.Z))) * .3f) * new Vector3(.80f, .92f, 1.12f) * (float)glow + new Vector3(1.0f, .42f, .13f) * (float)fire, 0);
         }
         return (direction, light);
     }

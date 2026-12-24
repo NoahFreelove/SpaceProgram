@@ -21,6 +21,7 @@ uniform vec3 uShallow, uDeep, uSeedOffset;
 uniform vec4 uOcean;
 uniform vec3 uSink;
 #include "sea.glsl"
+#include "fire.glsl"
 
 float distanceAt(vec2 uv, vec3 ray) { float z = textureLod(uBehindDepth, uv, 0.0).r; return z <= 0.0 ? 1e9 : uForward.w / (z * max(1e-4, dot(ray, uForward.xyz))); }
 // The same of whatever is closest to the eye around a place in the picture.
@@ -67,6 +68,7 @@ void main() {
     turnTo(1); second = arriving(vSun2, up, metres, footprint); turnTo(0);
 #endif
     SeaLook k; vec3 color = seaColor(s, Bright(sun, vSky), Bright(second, vSky), ambient, vSky, length(uCenter.xyz) - uCenter.w, k); pointLights(vRelative, k.n, v, k.water, vec3(0.02), max(k.rough, 0.2), color);
+    if (uMeltSite.w > 0.0) { Front f = frontAt(mat3(uMeltTurn) * d, footprint); color += 0.02 * f.shine + f.line; }   // as planet.frag does on water further away
     // The last centimetres of water on a beach are not there at all. Far away the ground knows its shores better than its corners do, which lie a hundred metres apart.
     vec4 there = textureLod(uBehind, uv, 0.0); float shown = charted > 2.0 ? 1.0 : smoothstep(0.0, 0.05, below);
     if (metres > 120.0 && first < 6.0 + metres * 0.01) shown *= 1.0 - smoothstep(0.3, 0.7, there.a) * smoothstep(120.0, 400.0, metres); color = mix(there.rgb, color * vThrough + vHaze, shown);

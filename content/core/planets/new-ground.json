@@ -1,0 +1,19 @@
+{
+  "id": "new-ground",
+  "lowColor": [0.017, 0.014, 0.013],
+  "midColor": [0.046, 0.030, 0.022],
+  "highColor": [0.125, 0.074, 0.045],
+  "cliffColor": [0.034, 0.026, 0.022],
+  "crackColor": [0.010, 0.009, 0.009],
+  "plainColor": [0.016, 0.015, 0.016],
+  "volcanoColor": [0.062, 0.043, 0.035],
+  "craters": 0.12,
+  "fractures": 0.7,
+  "relief": 1.3,
+  "boulders": 0.9,
+  "stones": { "shape": "clinker", "largest": 5, "clusters": 0.75, "dust": 0.1 },
+  "ground": [
+    { "pattern": "ropes", "size": 1.6, "strength": 0.9, "on": "open", "bare": 0.35, "tone": 0.2, "echoes": 1 },
+    { "pattern": "cracks", "size": 9, "strength": 0.9, "on": "open", "bare": 0.4, "tone": 0.12, "echoes": 0 }
+  ]
+}

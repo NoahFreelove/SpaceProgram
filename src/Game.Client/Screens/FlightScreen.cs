@@ -203,8 +203,7 @@ internal sealed partial class FlightScreen : IScreen
     private void KeepAboveGround(FlightCamera camera, Engine.Sim.CelestialBody body, double alpha)
     {
         double time = FlightView.TimeAt(Session, alpha);
-        Vec3d local = camera.Position - body.AbsolutePosition(time), fixedDirection = (body.Rotation?.ToBodyFixed(local, time) ?? local).Normalized();
-        double floor = body.SurfaceRadiusAt(fixedDirection) + 1; if (body.SeaLevelAltitude is { } sea && local.Length < body.Radius + sea + 30) floor = Math.Max(floor, body.Radius + sea + .8 + SeaRide.Of(Session).HeightAt(body, fixedDirection));
+        Vec3d local = camera.Position - body.AbsolutePosition(time); double floor = _view.FloorAt(Session, body, camera.Position, time);
         if (local.Length < floor) camera.Focus += local.Normalized() * (floor - local.Length);
     }
 

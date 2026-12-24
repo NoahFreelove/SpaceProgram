@@ -24,6 +24,7 @@ internal sealed partial class WorldEventVisuals(GameServices services)
     /// <summary>Catches up with the events. Call before anything else here each frame.</summary>
     internal void Watch(FlightSession session)
     {
+        _met = session;
         var chronicle = EventChronicle.Of(session); chronicle.Update(session); if (ReferenceEquals(chronicle, _chronicle)) return;
         if (session.Bodies.Events is not null) services.Renderer.PrepareEvents();
         _chronicle = chronicle; _cloudGeneration = -1; _heardUntil = double.NaN; _boomOf = null;   // another flight was loaded
@@ -34,13 +35,13 @@ internal sealed partial class WorldEventVisuals(GameServices services)
 
     internal void Draw(FlightSession session, FlightCamera camera, bool map = false, double alpha = 1)
     {
-        double now = FlightView.TimeAt(session, alpha); _eye = camera.Position; _lead = FlightView.Lead(session, alpha); _sun = session.System.SunOver(_eye, now).AbsolutePosition(now);
+        double now = FlightView.TimeAt(session, alpha); _eye = camera.Position; _ahead = camera.Orientation.Rotate(-Vec3d.UnitZ); _lead = FlightView.Lead(session, alpha); _sun = session.System.SunOver(_eye, now).AbsolutePosition(now);
         // The gas turns at its own pace but never faster than an eye can follow, whatever the warp.
         if (now > _last) _gasClock += Math.Min(now - _last, .12); _last = now;
         foreach (var body in _chronicle.Bodies) if (IsDark(body)) DrawHole(body, now, map);
         foreach (var strike in _chronicle.Strikes) DrawStrike(strike, now, map);
         if (!map) foreach (var strike in _chronicle.Strikes) DrawFront(session, strike, now);
-        if (!map && Passing is { } p) DrawStray(session, p, now); DrawTides(session, now); DrawDebris(session, now, map); if (!map) DrawMeteors(now);
+        if (!map && Passing is { } p) DrawStray(session, p, now); DrawMeetings(session, now, map); DrawTides(session, now); DrawDebris(session, now, map); if (!map) DrawMeteors(now);
     }
 
     private void DrawHole(CelestialBody hole, double now, bool map)

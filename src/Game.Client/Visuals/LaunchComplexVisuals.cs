@@ -94,14 +94,14 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         double now = session.Clock.CurrentSeconds, dt = double.IsNaN(_time) ? 0 : now - _time, time = FlightView.TimeAt(session, alpha); _time = now;
         foreach (var definition in session.World.LaunchSites.Each())
         {
-            var body = session.System[definition.Body]; Vec3d up = definition.BodyFixedDirection; QuatD spin = body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
-            Vec3d centre = body.AbsolutePosition(time), at = centre + spin.Rotate(up * body.SurfaceRadiusAt(up)); double distance = (camera.Position - at).Length;
+            var body = session.System[definition.Body]; Vec3d up = definition.BodyFixedDirection; if (!Meetings.Stands(session, body, up, time, out var turn)) continue; QuatD spin = (body.Rotation?.OrientationAt(time) ?? QuatD.Identity) * turn;
+            Vec3d centre = body.AbsolutePosition(time), at = centre + spin.Rotate(up * body.SurfaceRadiusAt(turn.Rotate(up))); double distance = (camera.Position - at).Length;
             if (distance > DrawDistance) continue;
             // Coming in from orbit the site is prepared in the background; standing next to it there is nothing else to show.
             if (Ready(body, definition, distance < 20_000 || services.IsCapture && distance < DetailDistance * 4) is not { } site) continue;
             Fit(site, session, body, definition, at, time);
             Update(site, session, at, time, dt);
-            QuatD orientation = spin * site.Orientation; at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
+            QuatD orientation = spin * site.Orientation; if (!body.Remade) at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
             float dark = 1 - EffectLight.Daylight(session, body, at - centre, time); bool field = StartPlan.IsFieldPad(definition); float lamps = dark * (field ? FieldGlow : 1);
             // One shadow map covers every caster, so the campus only joins in when the view is too wide to see its texels.
             double craft = (session.Vessel.AbsolutePosition(time) - at).Length; bool wide = (camera.Position - session.Vessel.AbsolutePosition(time)).Length > 260 && distance < 5000, near = wide || craft < 400;

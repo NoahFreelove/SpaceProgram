@@ -67,7 +67,7 @@ internal sealed partial class FlightEffects(GameServices services, CraftVisuals 
         // Shock and vapour are eased towards the craft being flown; another craft must not inherit them.
         if (_flown != session.Active.VesselName) { _flown = session.Active.VesselName; _vapour = _plasma = 0; }
         if (_body != vessel.Parent || !(dt >= 0) || dt > 4) { if (_body is not null) Clear(); _body = vessel.Parent; _time = now; craftVisuals.Update(session, 0); return; }
-        Advance(now); dt = _owed; _owed = 0; if (dt == 0) return;
+        FollowSea(session); Advance(now); dt = _owed; _owed = 0; if (dt == 0) return;
         double step = Math.Min(dt, .25); // under warp the smoke moves on faster than it spreads
         craftVisuals.Update(session, step);
         foreach (var craft in session.Crafts.Each()) if (craft.Engines.Count > 0) Exhaust(session, craft, step);

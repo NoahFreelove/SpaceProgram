@@ -9,7 +9,8 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
 {
     public static Calendar For(StarSystem system, WorldDefinition world)
     {
-        var home = system[world.Site().Body]; double day = Math.Abs(home.Rotation?.SiderealPeriodSeconds ?? 21600);   // negative where the sun rises in the west
+        // A world that has been struck turns faster or slower, or is gone. The dates go on as they were.
+        string name = world.Site().Body; CelestialBody? home = null; foreach (var b in system.Bodies) if (b.Name == name) home = b; if (home is null || home.Remade) home = world.Build()[name]; double day = Math.Abs(home.Rotation?.SiderealPeriodSeconds ?? 21600);   // negative where the sun rises in the west
         return new(day, home.Orbit is { IsHyperbolic: false } orbit ? Math.Max(1, Math.Floor(orbit.Period / day)) : 426);
     }
 

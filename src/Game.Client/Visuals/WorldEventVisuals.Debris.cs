@@ -37,6 +37,8 @@ internal sealed partial class WorldEventVisuals
         internal required DebrisField Field; internal required Track[] Tracks; internal required double[] Lead; internal required Vec3d[] Offset;
         internal required RubbleCloud[] Clouds; internal int Count;
         internal double Birth, MoonRadius, MoonAngle, MoonDistance, Inner, Outer, Thickness, Spread; internal Vec3d Normal, Reference, Side;
+        /// <summary>Seconds over which it leaves the place where it was made, and the collision that made it.</summary>
+        internal double Stream = StreamSeconds; internal Meeting? From; internal bool Thrown;
     }
 
     private const double StreamSeconds = 9000, DustSeconds = 32000, GrindSeconds = 70000;
@@ -86,18 +88,19 @@ internal sealed partial class WorldEventVisuals
         }
     }
 
-    private void Stress(CelestialBody body, in Vec3d axis, double damage, double pull, double now)
+    private void Stress(CelestialBody body, in Vec3d axis, double damage, double pull, double now) => Stress(body.Name, body.AbsolutePosition(now), body.Radius, axis, damage, pull, now);
+    private void Stress(string name, in Vec3d at, double radius, in Vec3d axis, double damage, double pull, double now)
     {
-        services.Renderer.DrawTidalStress(new(body.Name, axis, (float)damage, (float)pull, (float)(1500 + 420 * damage))); if (damage < .35) return;
+        services.Renderer.DrawTidalStress(new(name, axis, (float)damage, (float)pull, (float)(1500 + 420 * damage))); if (damage < .35) return;
         // Pieces of crust lift off along the line of the tide and hang there.
-        Vec3d at = body.AbsolutePosition(now), side = Vec3d.Cross(axis, Vec3d.UnitY).Normalized(), other = Vec3d.Cross(axis, side);
+        Vec3d side = Vec3d.Cross(axis, Vec3d.UnitY).Normalized(), other = Vec3d.Cross(axis, side);
         int pieces = (int)(420 * Smooth((damage - .35) / .65));
         for (int i = 0; i < pieces; i++)
         {
             double a = Hash(i * 5 + 1) * 2 * Math.PI, c = 1 - 1.1 * Math.Pow(Hash(i * 5 + 2), 1.4), s = Math.Sqrt(Math.Max(0, 1 - c * c)),
                 end = Hash(i * 5 + 3) < .5 ? -1 : 1, high = 1.0 + (.02 + .60 * Math.Pow(Hash(i * 5 + 4), 2.2)) * Smooth((damage - .35) / .65);
-            Vec3d d = axis * (c * end) + (side * Math.Cos(a) + other * Math.Sin(a)) * s; double size = body.Radius * (.004 + .035 * Math.Pow(Hash(i * 5), 5));
-            services.Renderer.DrawRock(new(at + d * (body.Radius * high * (1 + pull * c * c)), QuatD.FromAxisAngle(d, i + now * .0006 * (1 + Hash(i))),
+            Vec3d d = axis * (c * end) + (side * Math.Cos(a) + other * Math.Sin(a)) * s; double size = radius * (.004 + .035 * Math.Pow(Hash(i * 5), 5));
+            services.Renderer.DrawRock(new(at + d * (radius * high * (1 + pull * c * c)), QuatD.FromAxisAngle(d, i + now * .0006 * (1 + Hash(i))),
                 size, (float)Hash(i * 3), (float)(700 + 1100 * Hash(i * 11) * damage)));
         }
     }
@@ -108,12 +111,12 @@ internal sealed partial class WorldEventVisuals
     {
         var fields = session.Bodies.DebrisFields;
         if (_cloudGeneration != session.Bodies.Generation || _cloudFields != fields.Count) {
-            _clouds.Clear(); foreach (var field in fields) if (field.Particles.Count > 0) _clouds.Add(Gather(field));
+            _clouds.Clear(); foreach (var field in fields) if (field.Particles.Count > 0) _clouds.Add(Gather(session, field));
             _cloudGeneration = session.Bodies.Generation; _cloudFields = fields.Count; }
         foreach (var cloud in _clouds) DrawCloud(cloud, now, map);
     }
 
-    private Cloud Gather(DebrisField field)
+    private Cloud Gather(FlightSession session, DebrisField field)
     {
         var pieces = field.Particles; int count = pieces.Count; double birth = double.PositiveInfinity; var normal = Vec3d.Zero; var tracks = new Track[count];
         for (int i = 0; i < count; i++) { var orbit = pieces[i].Orbit; tracks[i] = new(orbit); birth = Math.Min(birth, orbit.EpochSeconds);
@@ -128,15 +131,19 @@ internal sealed partial class WorldEventVisuals
         double angle = 0, distance = 0, size = 0;
         if (heir is not null) { Vec3d p = heir.ParentRelativeState(broken).Position; angle = Math.Atan2(Vec3d.Dot(p, side), Vec3d.Dot(p, reference));
             distance = p.Length; }
+        // Two worlds that ran into each other: it all comes out of the place where they touched.
+        Meeting? from = null; foreach (var m in Meetings.Of(session)) if (Math.Abs(m.Contact - birth) < 1 && (m.Larger.Name == field.Parent.Name || m.Collision.Around == field.Parent.Name)) from = m;
+        bool ring = from is not null && from.Larger.Name == field.Parent.Name, streams = heir is not null && from is null || ring;
+        if (ring) { Vec3d p = from!.Film.Normal * from.Film.Radius; angle = Math.Atan2(Vec3d.Dot(p, side), Vec3d.Dot(p, reference)); distance = p.Length * .97; }
         for (int i = 0; i < count; i++) { var o = pieces[i].Orbit; Vec3d p = tracks[i].At(birth); double z = Vec3d.Dot(p, normal); tall += z * z;
             inner = Math.Min(inner, o.PeriapsisRadius); outer = Math.Max(outer, o.ApoapsisRadius); mean += o.SemiMajorAxis;
             size += Math.Pow(pieces[i].RadiusMeters, 3); }
-        mean /= count; if (heir is null) distance = mean; double moon = Math.Min(Math.Cbrt(size) * .52, distance * .04); var lead = new double[count];
+        mean /= count; if (!streams) distance = mean; double moon = ring ? .45 * from!.Film.FarRadius : Math.Min(Math.Cbrt(size) * .52, distance * .04); var lead = new double[count];
         var offset = new Vec3d[count];
         for (int i = 0; i < count; i++)
         {
             Vec3d p = tracks[i].At(birth);
-            lead[i] = heir is null ? 0 : EventPhysics.Lead(Math.Atan2(Vec3d.Dot(p, side), Vec3d.Dot(p, reference)), angle, tracks[i].Radius < distance);
+            lead[i] = !streams ? 0 : EventPhysics.Lead(Math.Atan2(Vec3d.Dot(p, side), Vec3d.Dot(p, reference)), angle, tracks[i].Radius < distance);
             double u = 2 * Hash(i * 7 + 1) - 1, a = Hash(i * 7 + 2) * 2 * Math.PI, r = Math.Cbrt(Hash(i * 7 + 3));
             offset[i] = new Vec3d(Math.Sqrt(1 - u * u) * Math.Cos(a), u, Math.Sqrt(1 - u * u) * Math.Sin(a)) * (moon * r);
         }
@@ -144,7 +151,8 @@ internal sealed partial class WorldEventVisuals
         {
             Field = field, Tracks = tracks, Lead = lead, Offset = offset, Clouds = new RubbleCloud[count], Birth = birth, MoonRadius = moon,
                 MoonAngle = angle, MoonDistance = distance, Normal = normal, Reference = reference, Side = side, Thickness = Math.Sqrt(tall / count),
-            Inner = Math.Max(field.Parent.Radius * 1.02, inner - margin), Outer = Math.Max(outer, heir is null ? 0 : distance + 2 * moon) + margin,
+            Inner = Math.Max(field.Parent.Radius * 1.02, inner - margin), Outer = Math.Max(outer, !streams ? 0 : distance + 2 * moon) + margin,
+            Stream = ring ? Math.Clamp(from!.Film.Pace * 5, 600, StreamSeconds) : StreamSeconds, From = from, Thrown = from is not null && !ring,
         };
     }
 
@@ -153,9 +161,9 @@ internal sealed partial class WorldEventVisuals
         var renderer = services.Renderer; double age = Math.Max(0, now - c.Birth); Vec3d centre = c.Field.Parent.AbsolutePosition(now);
         double away = (_eye - centre).Length; if (away > c.Outer * 900) return;
         var pieces = c.Field.Particles; int n = Math.Min(pieces.Count, c.Tracks.Length), count = 0;
-        double widest = 0, grown = Math.Exp(-age / GrindSeconds), scatter = (1 + age / 700) * Math.Exp(-age / StreamSeconds * .8),
+        double widest = 0, grown = Math.Exp(-age / GrindSeconds), scatter = (1 + age / 700) * Math.Exp(-age / c.Stream * .8),
             glow = EventPhysics.CoolingMelt(age, 1750, 1500);
-        bool close = away < c.Outer * 60; int piles = 0;
+        bool close = away < c.Outer * 60; int piles = 0; var (lane, width) = c.Thrown ? Lane(c, now) : (0, 1);
         for (int i = 0; i < n; i++)
         {
             var piece = pieces[i]; if (piece.Consumed) continue; Vec3d at; double angle, radius;
@@ -165,16 +173,17 @@ internal sealed partial class WorldEventVisuals
             {
                 at = c.Tracks[i].At(now); double z = Vec3d.Dot(at, c.Normal), x = Vec3d.Dot(at, c.Reference), y = Vec3d.Dot(at, c.Side);
                 angle = Math.Atan2(y, x); radius = Math.Sqrt(x * x + y * y);
-                if (c.Lead[i] != 0 && age < StreamSeconds * 40)
+                if (c.Lead[i] != 0 && age < c.Stream * 40)
                 {
-                    (angle, radius) = EventPhysics.Stream(angle, c.Lead[i], radius, c.MoonDistance, age, StreamSeconds);
+                    (angle, radius) = EventPhysics.Stream(angle, c.Lead[i], radius, c.MoonDistance, age, c.Stream);
                     at = c.Reference * (Math.Cos(angle) * radius) + c.Side * (Math.Sin(angle) * radius)
-                        + c.Normal * (z * EventPhysics.Dispersal(age, StreamSeconds * .8)) + c.Offset[i] * scatter;
+                        + c.Normal * (z * EventPhysics.Dispersal(age, c.Stream * .8)) + c.Offset[i] * scatter;
                 }
+                else if (c.Thrown) at = Leaving(c, at, centre, now, age, i);
             }
             double spread = EventPhysics.ShearedSpread(.010, .015, c.Tracks[i].Motion, age); widest = Math.Max(widest, spread);
             c.Clouds[count++] = new((float)(angle % (2 * Math.PI)), (float)radius, (float)spread,
-                (float)(c.MoonRadius * .25 + (c.Outer - c.Inner) * .011), .35f + 1.3f * (float)Hash(i));
+                (float)(c.MoonRadius * .25 + (c.Outer - c.Inner) * .011), (.35f + 1.3f * (float)Hash(i)) * (float)Smooth(Math.Abs(radius - lane) / width - .6));
             if (!close || map && away > c.Outer * 8) continue;
             double shown = piece.RadiusMeters * (.075 + .40 * grown), near = (centre + at - _eye).Length;
             float hot = glow > 700 ? (float)(glow * (.72 + .28 * Hash(i * 3 + 9))) : 0;
@@ -183,13 +192,21 @@ internal sealed partial class WorldEventVisuals
             if (near < piece.RadiusMeters * 16) Nearest(_piles, new(near, centre + at, turn, piece.RadiusMeters, i, hot), ref piles);
         }
         for (int k = 0; k < piles; k++) DrawPile(_piles[k]);
-        c.Spread = widest; if (count == 0) return;
-        double settled = EventPhysics.Settled(widest), dust = 1 - Math.Exp(-age / DustSeconds), fresh = .0012 + .9988 * dust;
+        c.Spread = widest; if (count == 0 || c.Field.Parent.IsCentre) return;   // round a sun it is a few stones on a very long way
+        double settled = EventPhysics.Settled(widest), dust = 1 - Math.Exp(-age / DustSeconds), fresh = (.0012 + .9988 * dust) * (c.Thrown ? Math.Pow(Math.Min(1, widest / 1.5), 2) * .6 : 1);
         var colour = Vector3.Lerp(new(.17f, .155f, .14f), new(.21f, .195f, .18f), (float)settled);
         // While the pieces still run separately the map moves with them; an even ring looks the same however it turns.
         renderer.DrawRubble(new(c.Field.Id + 1, c.Field.Parent.Name, c.Normal, c.Reference, c.Inner, c.Outer, c.Thickness * (.5 + .5 * dust),
             (float)(RingOpacity * fresh), (float)settled, colour), c.Clouds.AsSpan(0, count), c.Field, (long)Math.Floor(now / (settled > .98 ? 600 : 24)));
         DrawGrains(c, now, centre, fresh * RingOpacity);
+    }
+
+    /// <summary>What got away for good: out of the wound at first, soon on the way the simulation has it on.</summary>
+    private Vec3d Leaving(Cloud c, in Vec3d at, in Vec3d centre, double now, double age, int i)
+    {
+        var film = c.From!.Film; if (c.From.Collision.LargerIsGone) return c.From.Middle(now) is { } from ? from - centre + (at - from + centre) * (1 - Math.Exp(-Math.Max(0, age - film.Through) / (film.Through * (.9 + 2.2 * Hash(i * 19 + 4))))) : at;
+        double slow = film.Pace * (.35 + .5 * Hash(i * 19 + 4)); if (age > slow * 14 || _chronicle.Find(c.From.Larger.Name) is not { } world) return at;
+        Vec3d middle = world.AbsolutePosition(now) - c.From.Behind(age) - centre; double way = 1 - Math.Exp(-age / slow); return middle + film.Over(age) * (film.Radius * .9 * (1 - way)) + (at - middle) * way;
     }
 
     internal readonly record struct Pile(double Distance, Vec3d Position, QuatD Turn, double Radius, int Seed, float Kelvin);

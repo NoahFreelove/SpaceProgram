@@ -28,17 +28,29 @@ internal sealed partial class FlightEffects
     internal int StainCount => _stainCount;
     private void ClearWater() { _stainCount = _spoutCount = 0; _wash = default; }
 
-    private double SeaRadius => _body!.Radius + (_body.SeaLevelAltitude ?? 0);
+    /// <summary>The ground there was, as long as it is drawn: after another world has come down its sea is there until the fire comes.</summary>
+    private StruckWorld? _struck; private (CelestialBody? Of, BodyRotation? Spin) _turning;
+    private double SeaRadius => _struck is { } s ? s.Body.Radius + (s.Body.SeaLevelAltitude ?? 0) + s.Lift : _body!.Radius + (_body.SeaLevelAltitude ?? 0);
+    /// <summary>Foam stays on its water when the simulation gives the world other axes.</summary>
+    private void FollowSea(FlightSession session)
+    {
+        _struck = SeaRide.Of(session).Struck(_body!); if (_turning.Of == _body && _turning.Spin == _body!.Rotation) return; if (_turning.Of == _body && _turning.Spin is { } was && _body!.Rotation is { } now)
+        {
+            QuatD turn = now.OrientationAt(_time).Conjugate() * was.OrientationAt(_time); for (int i = 0; i < _stainCount; i++) _stains[i].Place = turn.Rotate(_stains[i].Place);
+            for (int i = 0; i < _spoutCount; i++) _spouts[i].Place = turn.Rotate(_spouts[i].Place); _wash.Place = turn.Rotate(_wash.Place); _washLeft = turn.Rotate(_washLeft);
+        }
+        _turning = (_body, _body!.Rotation);
+    }
     private double Pull => _body!.GravitationalParameter / (SeaRadius * SeaRadius);
     /// <summary>Whether there is open water at a place of the turning frame.</summary>
-    private bool OverWater(in Vec3d up) => _body!.SeaLevelAltitude is not null && _body.SurfaceRadiusAt(up) <= SeaRadius + .01 && !Climate.IsFrozen(services.Content, _body, up);
+    private bool OverWater(in Vec3d up) => _struck is { } s ? s.HasWater(s.Here(up)) && !Climate.IsFrozen(services.Content, s.Body, s.Here(up)) : _body!.SeaLevelAltitude is not null && _body.SurfaceRadiusAt(up) <= SeaRadius + .01 && !Climate.IsFrozen(services.Content, _body, up);
     /// <summary>Radius of the surface as it is drawn there, with its waves.</summary>
     private double WaterLine(FlightSession session, in Vec3d up) => SeaRadius + SeaRide.Of(session).HeightAt(_body!, up);
 
     /// <summary>What flies up is white because it is full of air. In a sea that does not foam it keeps its colour.</summary>
     private Vector3 SprayColor()
     {
-        if (_spray.Of == _body) return _spray.Color; var white = new Vector3(.88f, .93f, .95f); _spray = (_body, white); if (FlightView.AppearanceOf(services.Content, _body!).Ocean is not { } sea) return white;
+        if (_spray.Of == _body) return _spray.Color; var white = new Vector3(.88f, .93f, .95f); _spray = (_body, white); if ((_struck?.Look ?? FlightView.AppearanceOf(services.Content, _body!)).Ocean is not { } sea) return white;
         var own = new Vector3(sea.ShallowColor[0], sea.ShallowColor[1], sea.ShallowColor[2]); float most = Math.Max(own.X, Math.Max(own.Y, own.Z)); if (most > 0) _spray.Color = Vector3.Lerp(own * (.5f / most), white, Math.Clamp(sea.Foam * 2, 0, 1)); return _spray.Color;
     }
     private (CelestialBody? Of, Vector3 Color) _spray;
@@ -132,15 +144,16 @@ internal sealed partial class FlightEffects
     /// <summary>Tells the renderer what the water still shows of all this.</summary>
     private void MarkWater(in Vec3d centre, in QuatD orientation, double lead)
     {
-        var renderer = services.Renderer; double now = _time + lead, brisk = Math.Sqrt(Pull / 9.81);
+        if (_struck is { } struck && !struck.HasWater(struck.Here((_stainCount > 0 ? _stains[0].Place : _wash.Place).Normalized()))) { ClearWater(); return; }
+        var renderer = services.Renderer; double sea = SeaRadius, now = _time + lead, brisk = Math.Sqrt(Pull / 9.81);
         for (int i = 0; i < _stainCount; i++)
         {
             ref readonly var s = ref _stains[i]; float age = (float)Math.Max(0, now - s.Born), grown = s.Size * (1 + .8f * (1 - MathF.Exp(-age / 3))), foam = s.Foam * MathF.Exp(-age / s.Stays) * Math.Min(1, age * 8), width = .16f * s.Size + .3f, ring = s.Size * .7f + 2.3f * MathF.Sqrt(width) * (float)brisk * age;
             float steep = s.Ring / (1 + ring / s.Size * .35f) * Math.Clamp((16 - age) / 8, 0, 1) * Math.Min(1, age * 4); if (foam < .02f && steep < .004f) continue;
-            renderer.AddSeaMark(new(centre + orientation.Rotate(s.Place), grown, foam, ring, steep, width * (1 + .05f * age)));
+            renderer.AddSeaMark(new(centre + orientation.Rotate(s.Place.Normalized() * sea), grown, foam, ring, steep, width * (1 + .05f * age)));
         }
         if (_wash.Level <= 0) return; float level = _wash.Level, size = _wash.Size;
         for (int k = 0; k < 2; k++)
-        { float part = (float)((now * 1.1 + k * .5) % 1); renderer.AddSeaMark(new(centre + orientation.Rotate(_wash.Place), size * 1.5f, k == 0 ? Math.Min(1, .35f + level) : 0, size * (1 + 2.2f * part), .30f * level * 4 * part * (1 - part), .25f * size + .2f)); }
+        { float part = (float)((now * 1.1 + k * .5) % 1); renderer.AddSeaMark(new(centre + orientation.Rotate(_wash.Place.Normalized() * sea), size * 1.5f, k == 0 ? Math.Min(1, .35f + level) : 0, size * (1 + 2.2f * part), .30f * level * 4 * part * (1 - part), .25f * size + .2f)); }
     }
 }

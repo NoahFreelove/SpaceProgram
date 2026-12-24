@@ -33,9 +33,9 @@ internal sealed class FlightView(GameServices services) : IDisposable
         double time = TimeAt(session, alpha); var renderer = services.Renderer;
         _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
         var state = camera.State; double away = map && camera.Distance > MapView.Beyond ? state.WorldPosition.Length : 0, shrunk = away > Edge ? Edge / away : 1; if (shrunk < 1) state = state with { WorldPosition = state.WorldPosition * shrunk };
-        var ride = SeaRide.Of(session); ride.Update(session, camera.Position, alpha, renderer.SeaRises, AppearanceOf);
-        renderer.BeginFrame(SceneSuns.View(state, session.System, time, AppearanceOf, map ? Brighter(away) : 12) with { Waves = ride.Waves, Pace = ride.Pace, Clearing = map ? default : ClearingOf(session, alpha), Sky = Skies.Of(services.Content, session.World), Pulled = away > 0 ? camera.State.WorldPosition / Game.Core.World.Heavens.LightYear : default });
-        foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body) && (away == 0 || body.IsCentre)) DrawBody(session, body, time, shrunk);
+        var ride = SeaRide.Of(session); ride.Update(session, camera.Position, alpha, renderer.SeaRises, AppearanceOf, _events.StruckNow(session, session.Vessel.Parent, camera.Position, time));
+        renderer.BeginFrame(SceneSuns.View(state, session.System, time, AppearanceOf, map ? Brighter(away) : _events.Adapted(session, camera.Position, time)) with { Waves = ride.Waves, Pace = ride.Pace, Clearing = map ? default : ClearingOf(session, alpha), Sky = Skies.Of(services.Content, session.World), Pulled = away > 0 ? camera.State.WorldPosition / Game.Core.World.Heavens.LightYear : default });
+        foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body) && (away == 0 || body.IsCentre) && !(away == 0 && _events.DrawMet(session, body, camera.Position, time))) DrawBody(session, body, time, shrunk);
         if (away > 0) return;
         _events.Passing = Passing; _events.Draw(session, camera, map, alpha);
         if (!map) { ride.Report(session, renderer, alpha); _visuals.Draw(session, camera, alpha); }
@@ -46,6 +46,13 @@ internal sealed class FlightView(GameServices services) : IDisposable
         var vessel = session.Vessel; var feet = vessel.GroundContactPoints; if (feet.Count == 0 || session.Telemetry.AltitudeTerrain > 200) return default; QuatD turn = RenderAttitude(session, vessel, alpha); Vec3d middle = Vec3d.Zero; double widest = 0;
         foreach (var foot in feet) middle += foot / feet.Count; foreach (var foot in feet) widest = Math.Max(widest, (foot - middle).Length);
         return (RenderPosition(session, vessel, alpha) + turn.Rotate(middle - vessel.CenterOfMass), Math.Min(12, widest + .5));
+    }
+    /// <summary>How far from the middle of a world an eye has to be to stay out of its ground, and out of the waves of its sea.</summary>
+    internal double FloorAt(FlightSession session, CelestialBody body, in Vec3d eye, double time)
+    {
+        Vec3d local = eye - body.AbsolutePosition(time), direction = (body.Rotation?.ToBodyFixed(local, time) ?? local).Normalized(); double Waves() => SeaRide.Of(session).HeightAt(body, direction);
+        if (local.Length < body.Radius + 4000 && _events.StruckNow(session, body, eye, time) is { Old: true } struck && struck.Here(direction) is var here && struck.HasWater(here)) return struck.SurfaceAt(here) + .8 + Waves();
+        double floor = body.SurfaceRadiusAt(direction) + 1; return body.SeaLevelAltitude is { } sea && local.Length < body.Radius + sea + 30 ? Math.Max(floor, body.Radius + sea + .8 + Waves()) : floor;
     }
     /// <summary>Call after each simulation tick so effects keep pace.</summary>
     internal void Tick(FlightSession session) { _visuals.Update(session); _events.Watch(session); _events.Listen(session); }
@@ -85,7 +92,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
 
     internal PlanetAppearance AppearanceOf(CelestialBody body)
     {
-        if (_appearance.TryGetValue(body.Name, out var known)) return known;
+        if (_events.LookOf(body) is { } changed) return changed; if (_appearance.TryGetValue(body.Name, out var known)) return known;
         return _appearance[body.Name] = AppearanceOf(services.Content, body, _events.OriginOf(body.Name));
     }
     /// <summary>How a body looks, whether or not anybody has described it.</summary>
@@ -101,7 +108,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
     private readonly Dictionary<string, BodyGround?> _grounds = new(StringComparer.Ordinal);
     private void DrawBody(FlightSession session, CelestialBody body, double time, double shrunk = 1)
     {
-        var look = AppearanceOf(body); _grounds.TryGetValue(body.Name, out var known); var ground = _grounds[body.Name] = BodyGround.Of(body, look, session.World, known);
+        var look = AppearanceOf(body); _grounds.TryGetValue(body.Name, out var known); var ground = _grounds[body.Name] = BodyGround.Of(body, look, body.Remade ? null : session.World, known);
         services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius * shrunk, look) { Ground = ground, Gravity = SeaRide.GravityOf(body) });
     }
     public void Dispose() => _visuals.Dispose();

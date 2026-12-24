@@ -14,8 +14,9 @@ public sealed record WorldHeadline(string Text, bool StopWarp = false);
 /// <summary>A set of authored universe events from the <c>events</c> category (docs/EVENT-AUTHORING.md).</summary>
 /// <param name="Headlines">By event id, announced when that event happens.</param>
 /// <param name="LocalTime">Dates count from the start of a day at the launch site, for things meant to be seen at dusk.</param>
+/// <param name="OnTheCalendar">Dates count from the first day of the calendar as long as they are still ahead, for things composed for one evening: the worlds stand where they should, whatever hour the flight began at.</param>
 /// <param name="World">The system the set was written for; null for any.</param>
-public sealed record WorldEventSet(string Id, string Name, JsonArray Events, string Description = "", string? World = null, Dictionary<string, WorldHeadline>? Headlines = null, bool LocalTime = false)
+public sealed record WorldEventSet(string Id, string Name, JsonArray Events, string Description = "", string? World = null, Dictionary<string, WorldHeadline>? Headlines = null, bool LocalTime = false, bool OnTheCalendar = false)
 {
     /// <summary>The set as an engine scenario. <c>atTime</c> triggers count from <paramref name="startSeconds"/>,
     /// so one set can be used at the start of a new game or years into one.</summary>
@@ -34,6 +35,7 @@ public sealed record WorldEventSet(string Id, string Name, JsonArray Events, str
     /// midday to midday as the sun stands, not by the stars; time zero of a new game starts one.</summary>
     public double StartFor(CelestialBody home, double nowSeconds)
     {
+        if (OnTheCalendar) return nowSeconds + 600 <= Triggers(Events).Select(t => (double)t["seconds"]!).DefaultIfEmpty(0).Min() ? 0 : nowSeconds;
         if (!LocalTime || home.Rotation is not { } spin || home.Orbit is not { } orbit) return nowSeconds;
         double day = 1 / (1 / spin.SiderealPeriodSeconds - orbit.MeanMotion / (2 * Math.PI));
         double start = Math.Floor(nowSeconds / day) * day, first = Triggers(Events).Select(t => (double)t["seconds"]!).DefaultIfEmpty(0).Min();

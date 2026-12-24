@@ -11,7 +11,7 @@ using Silk.NET.Input;
 
 namespace Game.Client.Visuals;
 
-internal enum EventView { Approach, Fireball, Impact, DarkMass, Tide, Breakup, Ring, Stray }
+internal enum EventView { Approach, Fireball, Impact, DarkMass, Tide, Breakup, Ring, Stray, Meeting, Met }
 
 /// <summary>A place to stand for something the universe is doing. Changing <see cref="Cut"/> means the camera jumps.</summary>
 /// <param name="Subject">Name of the body it happens to.</param>
@@ -22,8 +22,13 @@ internal enum EventView { Approach, Fireball, Impact, DarkMass, Tide, Breakup, R
 internal readonly record struct EventShot(EventView View, int Cut, string Subject, Vec3d Place, Vec3d Focus, Vec3d Toward, double Distance, Vec3d Up,
     bool Live, bool Grand)
 {
+    /// <summary>The smaller of two worlds that meet.</summary>
+    internal string? Other { get; init; }
+    /// <summary>What became of them.</summary>
+    internal Engine.Sim.CollisionKind Kind { get; init; }
     internal string Title => View switch
     {
+        EventView.Meeting => $"{Other} is falling on {Subject}", EventView.Met => Kind switch { Engine.Sim.CollisionKind.Shattered => $"{Subject} and {Other} are no more", Engine.Sim.CollisionKind.HitAndRun => $"{Other} has struck {Subject} and gone on", _ => $"{Other} has come down on {Subject}" },
         EventView.Approach => $"Object approaching {Subject}", EventView.Fireball => $"Fireball over {Subject}", EventView.Impact
             => $"Impact on {Subject}", EventView.DarkMass => $"Dark mass near {Subject}",
         EventView.Stray => $"Passing {Subject}", EventView.Tide => $"{Subject} is coming apart", EventView.Breakup => $"Break-up of {Subject}", _ => $"Ring of {Subject}",
@@ -31,7 +36,7 @@ internal readonly record struct EventShot(EventView View, int Cut, string Subjec
 }
 
 /// <summary>Frames running universe events. It only looks: the craft stays under control, and one key goes back to it.</summary>
-internal sealed class EventCamera
+internal sealed partial class EventCamera
 {
     private const double HeadingUp = 9000, HeadingBack = 30000;
     private readonly FlightCamera _camera = new() { MinDistance = 3 };
@@ -59,6 +64,7 @@ internal sealed class EventCamera
     {
         var chronicle = EventChronicle.Of(session); chronicle.Update(session); double now = session.Clock.CurrentSeconds;
         Vec3d craft = session.Vessel.AbsolutePosition(now);
+        if (Meet(session, now, craft) is { } meeting) return meeting;
         Strike? next = null;
         foreach (var s in chronicle.Strikes) { double until = s.Landing - now; if (until is > -600 and < 130) return Falling(session, s, now, craft);
             if (until > 0 && until < WorldEventVisuals.Foreshadow && (next is null || s.Landing < next.Landing)) next = s; }
@@ -78,7 +84,7 @@ internal sealed class EventCamera
         if (dark is not null) return dark;
         if (next is not null) return FromCraft(session, new(EventView.Approach, 10, next.Body.Name, RockAt(next, now), default, default, 0, default,
             next.Landing - now < 900, false), craft, now);
-        foreach (var field in session.Bodies.DebrisFields) if (field.Particles.Count > 0) return Orbiting(EventView.Ring, 60 + field.Id,
+        foreach (var field in session.Bodies.DebrisFields) if (field.Particles.Count > 0 && !field.Parent.IsCentre) return Orbiting(EventView.Ring, 60 + field.Id,
             field.Parent.Name, field.Parent, field.Particles[0].Orbit.SemiMajorAxis * 2.6, now, false, .30);
         return null;
     }
@@ -161,9 +167,9 @@ internal sealed class EventCamera
         _shot = shot; if (!session.Paused) _seconds += Math.Min(frameSeconds, .1);
         Vec3d axis = Math.Abs(Vec3d.Dot(shot.Up, Vec3d.UnitY)) < .95 ? Vec3d.UnitY
             : Vec3d.UnitX, local = FlightCameraFrame.Upright(shot.Up, axis).Conjugate().Rotate(shot.Toward);
-        double settle = Math.Exp(-_seconds / 2.5), drift = shot.Grand && shot.Cut != 20 ? .006 * _seconds : 0;
+        double settle = Math.Exp(-_seconds / 2.5), drift = !shot.Grand || shot.Cut is 20 or Standing ? 0 : shot.Cut == Aside ? .16 * (1 - Math.Exp(-_seconds / 120)) : .006 * _seconds;
         _camera.Up = shot.Up; _camera.Axis = axis; _camera.Focus = shot.Focus;
-        _camera.Distance = shot.Distance * _zoom * (shot.Cut is 20 or 10 ? 1 : 1 + .12 * settle);
+        _camera.Distance = shot.Distance * _zoom * (shot.Cut is 20 or 10 or Standing ? 1 : 1 + .12 * settle);
         _camera.Yaw = Math.Atan2(local.X, local.Z) + drift + _yaw; _camera.Pitch = Math.Clamp(Math.Asin(Math.Clamp(local.Y, -1, 1)) + _pitch, -1.55, 1.55);
     }
 
@@ -190,6 +196,7 @@ internal sealed class EventCamera
     /// <summary>How far off, and on the same body which way.</summary>
     internal static string Where(FlightSession session, in EventShot shot)
     {
+        if (shot.View is EventView.Meeting or EventView.Met) return WhenTheyMeet(session);
         double now = session.Clock.CurrentSeconds; Vec3d craft = session.Vessel.AbsolutePosition(now), to = shot.Place - craft;
         string far = Format.Distance(to.Length) + " away";
         if (shot.View is not (EventView.Fireball or EventView.Impact) || session.Vessel.Parent.Name != shot.Subject

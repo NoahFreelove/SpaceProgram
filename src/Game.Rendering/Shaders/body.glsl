@@ -27,6 +27,8 @@ layout(std140, binding = 1) uniform Body {
     vec4 uToSun2;        // the lesser of two suns, from the centre; w = its angular radius
     vec4 uLight2;        // sunlight arriving from it; w = occluder count
     vec4 uOccluder2[4];  // bodies that can hide it
+    vec4 uEmber;           // light of molten ground in the air over it; w = angle from the site beyond which there is none
+    vec4 uEmberSite;       // where it began, world axes; w = angle it has come
 };
 #ifdef TWIN
 // For worlds under two suns every program has a second form. Whatever is written about "the sun" then means the one that
@@ -165,6 +167,10 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
         haze.light += haze.through * source * (1.0 - pass) / extinct; haze.through *= pass;
     }
     haze.light *= uLight.rgb;
+    if (uEmber.x > 0.0) {   // glowing ground lights the air from below
+        vec3 at = normalize(origin + direction * mix(from, to, lowest)); float away = acos(clamp(dot(at, uEmberSite.xyz), -1.0, 1.0));
+        haze.light += dot(vec3(1.0 / 3.0), 1.0 - haze.through) * uEmber.rgb * smoothstep(-0.16, 0.10, min(uEmberSite.w, uEmber.w) - away);
+    }
     haze.light += (1.0 - haze.through) * uMoonLight.rgb * vec3(0.05, 0.08, 0.12) * smoothstep(-0.10, 0.20, dot(normalize(origin), uMoon.xyz));   // the moonlit sky
     return haze;
 }
@@ -215,7 +221,8 @@ Weather weatherAt(vec3 p, vec3 q, float lod) {
     // Air dries out over deserts, towers grow over forests, and the even decks belong to the sea.
     float rain = below.r * (below.g - 0.45), cover = saturate((w.r - (1.0 - uClouds.z) * 0.92 + 0.05 + (shape - 0.5) * 0.45 + rain * 0.42 - below.r * 0.02) / 0.62);
     float tall = saturate(w.g + (shape - 0.657) * 1.2 + rain * 0.5); if (deck > 0.0) tall = mix(tall, 0.62 + 0.28 * w.g, deck);
-    return Weather(blastCover(p, cover), tall, max(w.b * mix(0.75, 0.50, below.r), deck), mix(1.0, mix(0.72, 1.06, smoothstep(0.25, 0.70, w.g)), deck));
+    cover = blastCover(p, cover); if (uBlastLook.y == 1.0) w.b *= smoothstep(0.0, 0.05, cover);   // nothing at all is left over molten ground
+    return Weather(cover, tall, max(w.b * mix(0.75, 0.50, below.r), deck), mix(1.0, mix(0.72, 1.06, smoothstep(0.25, 0.70, w.g)), deck));
 }
 // Where the noise has to rise above to be cloud. A sheet is cloud everywhere, and thin instead of broken.
 float cloudEdge(Weather w) { return 1.0 - 0.92 * mix(w.cover, 0.62 + 0.38 * w.cover, w.sheet); }

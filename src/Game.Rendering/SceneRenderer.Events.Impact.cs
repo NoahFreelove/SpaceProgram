@@ -29,7 +29,8 @@ public readonly record struct Burst(Vec3d Position, Vec3d Up, Vec3d Along, doubl
 /// <param name="Fallen">0..1, how much of the ejecta has come down.</param>
 /// <param name="Front">Distance in crater radii within which it has.</param>
 /// <param name="Soot">1 when fresh, less once weathered.</param>
-public readonly record struct Scar(Vec3d Position, Vec3d Up, Vec3d Along, double CraterRadius, float Kelvin, float Fallen, float Front, float Soot, float Seed);
+/// <param name="Open">Distance in crater radii within which nothing covers what is there, for a lake of melt that draws itself.</param>
+public readonly record struct Scar(Vec3d Position, Vec3d Up, Vec3d Along, double CraterRadius, float Kelvin, float Fallen, float Front, float Soot, float Seed, float Open = 0);
 
 /// <summary>A world being pulled apart.</summary>
 /// <param name="Body">Name as submitted with <see cref="SceneRenderer.DrawPlanet"/>.</param>
@@ -129,7 +130,7 @@ public sealed partial class SceneRenderer
             _scar!.Set("uSpot", new Vector4(CameraRelative.ToRenderDirection((s.Position - eye) / 1000), (float)(s.CraterRadius / 1000)));
             _scar.Set("uZenith", new Vector4(CameraRelative.ToRenderDirection(s.Up), s.Kelvin));
             _scar.Set("uAlong", new Vector4(CameraRelative.ToRenderDirection(s.Along), s.Seed));
-            _scar.Set("uAge", new Vector3(s.Fallen, s.Soot, s.Front)); DrawInBox(_scar, _scene, _budget.ScarReads);
+            _scar.Set("uAge", new Vector4(s.Fallen, s.Soot, s.Front, s.Open)); DrawInBox(_scar, _scene, _budget.ScarReads);
         }
         foreach (var s in _stresses)
         {

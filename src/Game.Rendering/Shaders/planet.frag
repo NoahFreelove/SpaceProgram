@@ -72,6 +72,10 @@ vec4 broad(vec3 d, float scale) { return textureLod(uGroundNoise, d * scale + uS
 
 vec3 bend(vec3 n, vec3 slope, float strength) { slope -= n * dot(n, slope); return normalize(n - slope * strength); }
 
+#ifdef MOLTEN
+#include "molten.glsl"
+#endif
+
 // Settlements as random lamps on nested grids. A lamp smaller than a pixel keeps its total light.
 vec3 cityLights(vec3 d, float footprint, float region) {
     vec3 sum = vec3(0.0); float town = broad(d, 47.0).w + 0.45 * region, sprawl = smoothstep(-0.05, 0.75, town);
@@ -192,6 +196,18 @@ void main() {
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
     Tile home = uTiles[uDraws[vDraw].slot.x]; Lie lie = lieOf(home.near.xyz, home.far.xyz, vLocal, d, dx, dy, radius * 1000.0, uGrain);
+#ifdef MOLTEN
+    mat3 turned = mat3(uBodyToWorld); Melt melt = meltAt(mat3(uMeltTurn) * d, vRelative * 0.001 - uCenter.xyz, lie, footprint); vec3 crust = vec3(0.0);
+    if (melt.share > 0.0) {
+        vec3 face = turned * bend(body, melt.slope, 0.8), high = turned * d; crust = melt.albedo * (vSun * saturate(dot(face, uToSun.xyz)) + vSky + uAmbient.rgb + moonOn(high, face)); pointLights(vRelative, face, -view, melt.albedo, vec3(0.03), 0.7, crust);
+#ifdef TWIN
+        crust += melt.albedo * vSun2 * saturate(dot(face, uToSun2.xyz));
+#endif
+    }
+    // Over the fire the air is full of soot, not blue.
+    vec3 sooty = mix(vHaze, dot(vHaze, vec3(0.45, 0.35, 0.20)) * vec3(1.0, 0.66, 0.44) * 0.55, melt.share * smoothstep(900.0, 1700.0, uMelt.x));
+    if (melt.share > 0.995) { oColor = vec4(min((crust + melt.light) * vThrough + sooty, vec3(400.0)), 1.0); return; }
+#endif
     Grain earth = grain(lie, SOIL, 3.2, 10.0, 0, 1); Soil soil = Soil(earth.slope, (earth.height - 0.5) * 3.0, earth.mark, 0.0);
 #ifndef LOW
     // Marks a dozen pixels wide as well, where the ground is seen from above. Near the horizon the same marks are long thin dashes.
@@ -301,6 +317,9 @@ void main() {
             if (night * people > 0.0) color += cityLights(d, footprint, n3.w) * uFeatures.z * night * people;
         }
         color += albedo * moonOn(up, normal) * shelter.y;
+#ifdef MOLTEN
+        color += albedo * melt.shine * cavity;
+#endif
         if (uGloss > 0.0) color += uGloss * ambient * 0.05 * pow(1.0 - nv, 4.0);
         if (uMirror > 0.0) {
             vec3 smoothed = normalize(mix(up, normal, 0.22)), seen = reflect(-v, smoothed); float level = uPlain.w > 0.0 ? g.rock.y : 1.0;
@@ -308,5 +327,11 @@ void main() {
         }
         pointLights(vRelative, normal, v, albedo, vec3(0.03), 0.8, color);
     }
-    oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), sea && vSunk > 0.02 ? 0.0 : 1.0);   // none where water is still to be drawn, see sea.frag
+    bool wet = sea && vSunk > 0.02;   // the water is still to be drawn over this, see sea.frag, and has the light of the fire itself
+#ifdef MOLTEN
+    if (!wet) color = mix(color + 0.02 * melt.shine, crust, melt.share) + melt.light;
+    oColor = vec4(min(color * vThrough + sooty, vec3(400.0)), wet ? 0.0 : 1.0);
+#else
+    oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), wet ? 0.0 : 1.0);
+#endif
 }

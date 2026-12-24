@@ -37,7 +37,7 @@ public sealed partial class FlightSession
         ArgumentNullException.ThrowIfNull(c);
         if (c.LargerIsGone) return $"{c.Smaller} and {c.Larger} have broken each other to pieces";
         if (!c.SmallerIsGone) return $"{c.Smaller} and {c.Larger} have grazed each other. Both go on, each on another way";
-        string rubble = c.RingKg > 0 ? $". There is a ring round it now" : c.Kind == CollisionKind.Erosion && c.LostKg > 0 ? $", and the pieces go round {c.Around}" : "";
+        string rubble = c.RingKg > 0 ? ". What flew up will be a ring" : c.Kind == CollisionKind.Erosion && c.LostKg > 0 ? $", and the pieces go round {c.Around}" : "";
         return c.NewGround ? $"{c.Smaller} has come down on {c.Larger}. {c.Larger} melts from end to end{rubble}" : $"{c.Smaller} has come down on {c.Larger} and leaves a basin {2 * c.CraterRadius / 1000:N0} km across{rubble}";
     }
 
@@ -77,7 +77,7 @@ public sealed partial class FlightSession
             felt |= Hit.Light; double horizon = Math.Acos(body.Radius / (body.Radius + 2 * fallen));
             if (arc < horizon) { End(craft, distance < 1.2 * fallen ? $"It came down on top of {craft.VesselName}" : $"Burned up in the flash, {Far(distance)} from where it came down", 1000); return all; }
         }
-        if (age < distance / MoltenGround.Front) return felt;
+        if (MoltenGround.Of(Bodies, body) is { } c ? MoltenGround.Reach(c, body.Name, age) < arc : age < distance / MoltenGround.Front) return felt;
         End(craft, $"The ground melted under {craft.VesselName}, {Far(distance)} from where it came down", 1000); return all;
     }
 
@@ -94,7 +94,7 @@ public sealed partial class FlightSession
                 if (!body.Remade || MoltenGround.Of(Bodies, body) is not { } c) continue; Vec3d down = body.AbsolutePosition(time) - at; double distance = Math.Max(body.Radius, down.Length); if (distance > 60 * body.Radius) continue;
                 double age = (Clock.TickCount - c.Tick) * TickSeconds, ground = MoltenGround.Temperature(age), load = MoltenGround.Radiation * ground * ground * ground * ground * Math.Pow(body.Radius / distance, 2); if (load < 2000) continue;
                 // As much of it glows as the front has reached of what can be seen from up here.
-                double front = MoltenGround.Front * age / body.Radius;
+                double front = MoltenGround.Reach(c, body.Name, age);
                 if (front < Math.PI)
                 {
                     Vec3d up = body.Rotation?.ToBodyFixed(-down / distance, time) ?? -down / distance, site = body.Name == c.Larger ? new(c.Site[0], c.Site[1], c.Site[2]) : new(c.FarSite[0], c.FarSite[1], c.FarSite[2]);
